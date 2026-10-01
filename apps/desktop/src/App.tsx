@@ -3,9 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { THEME_PRESETS, ThemeTokens, Modal, Switch, Slider } from "@saleha/ui";
 import {
-  ArrowUp, Box, Brain, Bug, CircleStop, FileDiff, FileText, FolderGit2, HardDrive, MessageSquare,
-  Mic, Network, Palette, PanelLeftClose, PanelLeftOpen, Paperclip, Puzzle, Search, Settings,
-  SquarePen, SquareTerminal,
+  ArrowUp, BookOpen, Brain, CircleStop, FileDiff, FlaskConical, FolderGit2, HardDrive, MessageSquare,
+  Mic, Network, PanelLeftClose, PanelLeftOpen, Paperclip, Puzzle, Search, Settings, ShieldCheck,
+  SquarePen, SquareTerminal, Wrench,
 } from "lucide-react";
 import "./App.css";
 
@@ -120,6 +120,8 @@ export function DesktopApp() {
   const [backendBaseUrl, setBackendBaseUrl] = useState<string>("");
   const [backendToken, setBackendToken] = useState<string>("");
   const [backendStatusMessage, setBackendStatusMessage] = useState<string>("Connecting to saleha backend...");
+  // Recent runs, read from the backend's own task history (/api/admin/history).
+  const [recentRuns, setRecentRuns] = useState<Array<{ goal?: string; success?: boolean; timestamp?: string }>>([]);
   const [selectedSoul, setSelectedSoul] = useState<string>("sovereign");
   const [isListening, setIsListening] = useState<boolean>(false);
   const [isSpotlightOpen, setIsSpotlightOpen] = useState<boolean>(false);
@@ -225,6 +227,17 @@ export function DesktopApp() {
         setAgentRosterIsLive(true);
       } catch {
         // Keep the fallback roster; the UI already labels it as such.
+      }
+    })();
+
+    (async () => {
+      try {
+        const resp = await fetch(`${backendBaseUrl}/api/admin/history?limit=8`, { headers });
+        if (!resp.ok || cancelled) return;
+        const data = await resp.json();
+        setRecentRuns(data.recent || []);
+      } catch {
+        // No history yet: the sidebar says so.
       }
     })();
 
@@ -504,13 +517,16 @@ export function DesktopApp() {
     }
   };
 
-  const pills = [
-    { label: "Swarm", icon: Network, action: () => { setPrompt("Synthesize ring buffer with ASan memory protection"); setActiveTab("topology"); } },
-    { label: "Vision", icon: Palette, action: () => { setPrompt("Dark mode crypto analytics dashboard with live price ticker"); setActiveTab("diff"); } },
-    { label: "Deep Research", icon: Search, action: () => { setPrompt("Analyze distributed consensus algorithms for p2p networks"); setActiveTab("chat"); } },
-    { label: "Docs", icon: FileText, action: () => { setPrompt("Scan codebase and synthesize Mermaid architecture diagrams"); setActiveTab("diff"); } },
-    { label: "Bug Solver", icon: Bug, action: () => { setPrompt("Fix race condition in distributed lock memory manager"); setActiveTab("diff"); } },
-    { label: "Sandbox", icon: Box, action: () => { setPrompt("Run sandboxed container execution benchmark"); setActiveTab("terminal"); } },
+  // What Saleha can actually do, as a first step: each card fills the prompt.
+  const startCards = [
+    { icon: Wrench, title: "Fix failing tests", desc: "Finds the cause, tries small fixes, keeps one only when your tests prove it.",
+      prompt: "Fix the failing tests in this repository and show me the proof receipt" },
+    { icon: ShieldCheck, title: "Review a change", desc: "A security and quality review of the files you point at.",
+      prompt: "Review my latest changes for security and quality issues" },
+    { icon: BookOpen, title: "Explain this codebase", desc: "Maps the modules, entry points and how they connect.",
+      prompt: "Explain how this codebase is structured" },
+    { icon: FlaskConical, title: "Write tests", desc: "Adds tests for a module and runs them.",
+      prompt: "Write tests for the billing module and run them" },
   ];
 
   return (
@@ -657,6 +673,43 @@ export function DesktopApp() {
               </button>
             ))}
           </div>
+
+          {/* Recent: the backend's real task history */}
+          {!isSidebarCollapsed && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem", marginTop: "0.5rem" }}>
+              <div style={{ fontSize: "0.7rem", fontWeight: 600, color: theme.textDim, padding: "0 0.65rem 0.35rem", letterSpacing: "0.02em" }}>Recent</div>
+              {recentRuns.length === 0 && (
+                <div style={{ fontSize: "0.76rem", color: theme.textDim, padding: "0.2rem 0.65rem" }}>Runs appear here after the engine starts.</div>
+              )}
+              {recentRuns.slice(0, 7).map((run, i) => (
+                <button
+                  key={`${run.timestamp || ""}-${i}`}
+                  onClick={() => { setPrompt(run.goal || ""); setActiveTab("chat"); }}
+                  title={run.goal}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: theme.textMain,
+                    padding: "0.4rem 0.65rem",
+                    borderRadius: "8px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.55rem",
+                    cursor: "pointer",
+                    fontSize: "0.78rem",
+                    textAlign: "left",
+                    fontFamily: "inherit",
+                  }}
+                >
+                  <span style={{ width: "6px", height: "6px", borderRadius: "50%", flex: "none", background: run.success ? theme.accentGreen : theme.accentRed }} />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>{run.goal}</span>
+                  <span style={{ fontSize: "0.68rem", color: theme.textDim, flex: "none" }}>
+                    {run.timestamp ? new Date(run.timestamp.replace(" ", "T")).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Profile Footer */}
@@ -1019,28 +1072,33 @@ export function DesktopApp() {
             </div>
           </div>
 
-          {/* Quick Action Pills */}
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "0.55rem", marginTop: "1.25rem", maxWidth: "760px" }}>
-            {pills.map((pill, idx) => (
+          {/* Start cards */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.75rem", marginTop: "1.5rem", width: "100%", maxWidth: "760px" }}>
+            {startCards.map((card) => (
               <button
-                key={idx}
-                onClick={pill.action}
+                key={card.title}
+                onClick={() => { setPrompt(card.prompt); setActiveTab("chat"); }}
                 style={{
                   background: theme.bgSurface,
                   border: `1px solid ${theme.borderSubtle}`,
-                  color: theme.textMain,
-                  padding: "0.35rem 0.85rem",
-                  borderRadius: "999px",
-                  fontSize: "0.78rem",
-                  fontWeight: 600,
-                  cursor: "pointer",
+                  borderRadius: "12px",
+                  padding: "0.95rem 1rem",
                   display: "flex",
-                  alignItems: "center",
-                  gap: "0.4rem",
+                  gap: "0.8rem",
+                  alignItems: "flex-start",
+                  textAlign: "left",
+                  cursor: "pointer",
+                  color: theme.textMain,
+                  fontFamily: "inherit",
                 }}
               >
-                <pill.icon size={14} strokeWidth={1.75} />
-                <span>{pill.label}</span>
+                <span style={{ width: "30px", height: "30px", flex: "none", borderRadius: "8px", background: theme.bgElevated, display: "flex", alignItems: "center", justifyContent: "center", color: theme.textBright }}>
+                  <card.icon size={16} strokeWidth={1.75} />
+                </span>
+                <span style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                  <span style={{ fontSize: "0.86rem", fontWeight: 600, color: theme.textBright }}>{card.title}</span>
+                  <span style={{ fontSize: "0.78rem", lineHeight: 1.45, color: theme.textDim }}>{card.desc}</span>
+                </span>
               </button>
             ))}
           </div>
