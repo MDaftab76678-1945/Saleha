@@ -1199,7 +1199,8 @@ body { margin: 0; background: #020617; color: #f8fafc; font-family: sans-serif; 
         '<body class="bg-slate-950 text-slate-100"><div id="root"></div>' +
         '<' + 'script type="text/babel">' + (VFS['App.jsx'] || '') +
         '\\ntry { ReactDOM.createRoot(document.getElementById("root")).render(<App />); } catch(err) {' +
-        ' document.getElementById("root").innerHTML = "<div style=\\"color:#ef4444; padding:20px; font-family:monospace;\\"><h3>Runtime Error:</h3><pre>" + err.message + "</pre></div>"; }' +
+        ' var r = document.getElementById("root"); r.style.cssText = "color:#ef4444;padding:20px;font-family:monospace;white-space:pre-wrap";' +
+        ' r.textContent = "Runtime Error: " + err.message; }' +
         '<' + '/script></body></html>';
       iframe.srcdoc = html;
     }

@@ -35,7 +35,10 @@ interface WebNotebookCell {
 // The number in AGENT_COUNT and the length of this list must agree; the
 // assertion below fails the build rather than letting the header claim one
 // number while the grid renders another (which is how "19"/"25"/"27" ended
-// up on three surfaces of the same page).
+// up on three surfaces of the same page). The list is the BaseAgent
+// subclasses in saleha/agents/: TesterAgent (not a BaseAgent) and the
+// issue resolver (saleha/core/github) are not; AGENT_COUNT went to 29 on
+// 2026-09-30 without this list, and the page answered 500 until it matched.
 const ALL_AGENT_NODES: SwarmNode[] = [
   { id: "arch", name: "ArchitectAgent", role: "ADR & Hexagonal Design", icon: "🏛️", status: "idle" },
   { id: "planner", name: "PlannerAgent", role: "Task Decomposition", icon: "🗺️", status: "idle" },
@@ -46,9 +49,7 @@ const ALL_AGENT_NODES: SwarmNode[] = [
   { id: "coder", name: "CoderAgent", role: "AST Valid Synthesis", icon: "⚡", status: "idle" },
   { id: "security", name: "SecurityGuardAgent", role: "SAST & OWASP Audit", icon: "🛡️", status: "idle" },
   { id: "qa", name: "QALeadAgent", role: "Pytest Suite Generator", icon: "🧪", status: "idle" },
-  { id: "tester", name: "TesterAgent", role: "Sandboxed Assertions", icon: "🔬", status: "idle" },
   { id: "debugger", name: "DebuggerAgent", role: "Traceback Diagnostics", icon: "🔍", status: "idle" },
-  { id: "resolver", name: "AutonomousIssueResolver", role: "GitHub Bug & PR Bot", icon: "🐙", status: "idle" },
   { id: "reviewer", name: "ReviewerAgent", role: "Senior Code Review", icon: "🧐", status: "idle" },
   { id: "refactor", name: "RefactorSpecialistAgent", role: "Modern PEP Typing", icon: "♻️", status: "idle" },
   { id: "finops", name: "FinOpsOptimizerAgent", role: "Token Compression", icon: "💰", status: "idle" },
@@ -64,6 +65,10 @@ const ALL_AGENT_NODES: SwarmNode[] = [
   { id: "voice", name: "VoiceArchitectAgent", role: "Real-Time Spoken Pair-Programmer", icon: "🎙️", status: "idle" },
   { id: "screen", name: "ScreenCopilotAgent", role: "Visual UI Debugger & WCAG Inspector", icon: "👁️", status: "idle" },
   { id: "chaos", name: "ChaosResilienceAgent", role: "Chaos Engineering & Circuit Breaker", icon: "💥", status: "idle" },
+  { id: "db_safety", name: "DatabaseSafetyAgent", role: "Schema & Migration Safety", icon: "🗄️", status: "idle" },
+  { id: "polyglot_ts", name: "PolyglotTSAgent", role: "TypeScript Monorepo Specialist", icon: "🟦", status: "idle" },
+  { id: "skill_creator", name: "NewSkillCreatorAgent", role: "Creates & Registers New Skills", icon: "🧩", status: "idle" },
+  { id: "visual_ui", name: "VisualUIAgent", role: "Visual Layout & Accessibility Check", icon: "🖼️", status: "idle" },
 ];
 
 if (ALL_AGENT_NODES.length !== AGENT_COUNT) {
