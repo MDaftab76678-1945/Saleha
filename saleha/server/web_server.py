@@ -138,27 +138,28 @@ HTML_PAGE = """<!DOCTYPE html>
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg-canvas: #090c15;
-      --bg-sidebar: #06080e;
-      --bg-surface: #0e1320;
-      --bg-elevated: #151b2e;
-      --bg-hover: #1c243d;
-      --border-subtle: rgba(255, 255, 255, 0.08);
-      --border-focus: #38bdf8;
-      --accent: #38bdf8;
-      --accent-glow: rgba(56, 189, 248, 0.25);
-      --accent-purple: #818cf8;
-      --accent-green: #10b981;
-      --accent-amber: #f59e0b;
-      --accent-red: #ef4444;
-      --text-bright: #ffffff;
-      --text-main: #cbd5e1;
-      --text-dim: #64748b;
-      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-mono: 'Fira Code', monospace;
+      --bg-canvas: #f7f6f2;
+      --bg-sidebar: #f1efe8;
+      --bg-surface: #ffffff;
+      --bg-elevated: #f1efe8;
+      --bg-hover: #e9e6dd;
+      --border-subtle: #e4e2db;
+      --border-focus: #1d5c46;
+      --accent: #1d5c46;
+      --accent-glow: rgba(29, 92, 70, 0.12);
+      --accent-purple: #4b5a8a;
+      --accent-green: #1f7a4d;
+      --accent-amber: #a86a12;
+      --accent-red: #b4472f;
+      --text-bright: #141413;
+      --text-main: #3d3d3a;
+      --text-dim: #6b6a66;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+      --font-serif: 'Newsreader', Georgia, serif;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -191,9 +192,9 @@ HTML_PAGE = """<!DOCTYPE html>
     .org-info { display: flex; align-items: center; gap: 0.65rem; font-weight: 700; font-size: 0.92rem; }
     .logo-icon {
       width: 30px; height: 30px;
-      background: linear-gradient(135deg, #0284c7, #6366f1);
+      background: var(--text-bright);
       border-radius: 8px; display: flex; align-items: center; justify-content: center;
-      color: #fff; font-size: 1rem; box-shadow: 0 0 16px var(--accent-glow);
+      color: var(--bg-canvas); font-size: 1.1rem; font-family: var(--font-serif);
     }
     .btn-new-session {
       background: var(--bg-surface);
@@ -253,7 +254,7 @@ HTML_PAGE = """<!DOCTYPE html>
       font-weight: 600;
       border: 1px solid var(--border-subtle);
     }
-    .nav-link-icon { font-size: 0.95rem; width: 18px; display: flex; align-items: center; justify-content: center; }
+    .nav-link-icon { display: none; font-size: 0.95rem; width: 18px; display: flex; align-items: center; justify-content: center; }
 
     .sidebar-footer {
       padding: 0.75rem 1rem;
@@ -261,16 +262,16 @@ HTML_PAGE = """<!DOCTYPE html>
       display: flex;
       flex-direction: column;
       gap: 0.5rem;
-      background: rgba(6, 8, 14, 0.8);
+      background: var(--bg-sidebar);
       position: relative;
     }
     .user-profile-bar { display: flex; align-items: center; justify-content: space-between; }
     .user-profile { display: flex; align-items: center; gap: 0.55rem; cursor: pointer; }
     .avatar-circle {
       width: 26px; height: 26px; border-radius: 50%;
-      background: linear-gradient(135deg, #f59e0b, #ef4444);
+      background: var(--bg-surface); border: 1px solid var(--border-subtle);
       display: flex; align-items: center; justify-content: center;
-      font-size: 0.72rem; font-weight: 800; color: #fff;
+      font-size: 0.72rem; font-weight: 600; color: var(--text-main);
     }
     .user-name { font-size: 0.78rem; font-weight: 600; color: var(--text-bright); }
     .pro-pill {
@@ -283,21 +284,21 @@ HTML_PAGE = """<!DOCTYPE html>
       background: transparent; border: none; color: var(--text-dim); cursor: pointer; font-size: 0.9rem;
       padding: 0.2rem; border-radius: 4px;
     }
-    .btn-footer-tool:hover { color: #fff; background: var(--bg-elevated); }
+    .btn-footer-tool:hover { color: var(--text-bright); background: var(--bg-elevated); }
 
     /* SETTINGS FLYOUT MENU */
     .settings-flyout {
       position: absolute; bottom: 58px; left: 10px; width: 240px;
       background: var(--bg-surface); border: 1px solid var(--border-subtle);
       border-radius: 12px; padding: 0.5rem; display: none; flex-direction: column; gap: 0.15rem;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.6); z-index: 100;
+      box-shadow: 0 12px 32px -12px rgba(20,20,19,0.28); z-index: 100;
     }
     .settings-flyout.open { display: flex; }
     .flyout-item {
       padding: 0.45rem 0.65rem; font-size: 0.76rem; color: var(--text-main);
       display: flex; align-items: center; justify-content: space-between; border-radius: 6px; cursor: pointer;
     }
-    .flyout-item:hover { background: var(--bg-elevated); color: #fff; }
+    .flyout-item:hover { background: var(--bg-elevated); color: var(--text-bright); }
 
     /* MAIN APP WORKSPACE */
     .main-workspace {
@@ -317,7 +318,7 @@ HTML_PAGE = """<!DOCTYPE html>
       align-items: center;
       justify-content: space-between;
       padding: 0 1.5rem;
-      background: rgba(9, 12, 21, 0.8);
+      background: var(--bg-canvas);
       backdrop-filter: blur(20px);
       z-index: 40;
     }
@@ -336,10 +337,10 @@ HTML_PAGE = """<!DOCTYPE html>
       cursor: pointer; font-size: 0.75rem; font-weight: 600; display: flex; align-items: center; gap: 0.35rem;
       transition: all 0.2s;
     }
-    .btn-header-action:hover { background: var(--bg-elevated); color: #fff; border-color: var(--accent); }
+    .btn-header-action:hover { background: var(--bg-elevated); color: var(--text-bright); border-color: var(--accent); }
     .btn-deploy-glow {
-      background: linear-gradient(135deg, #10b981, #059669);
-      color: #fff; border: 1px solid rgba(255, 255, 255, 0.2);
+      background: var(--text-bright);
+      color: var(--bg-canvas); border: 1px solid var(--text-bright);
       padding: 0.35rem 0.85rem; font-size: 0.75rem; font-weight: 700;
       border-radius: 7px; cursor: pointer; display: flex; align-items: center; gap: 0.35rem;
       box-shadow: 0 0 12px rgba(16, 185, 129, 0.3); transition: all 0.2s;
@@ -359,14 +360,9 @@ HTML_PAGE = """<!DOCTYPE html>
       padding: 2.5rem 1.5rem 1.5rem;
       overflow-y: auto;
     }
-    .hero-sparkle {
-      width: 44px; height: 44px; border-radius: 11px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-purple));
-      display: flex; align-items: center; justify-content: center;
-      font-size: 1.4rem; box-shadow: 0 0 24px var(--accent-glow); margin-bottom: 1rem;
-    }
+    .hero-sparkle { display: none; }
     .hero-title {
-      font-size: 2.1rem; font-weight: 800; color: var(--text-bright);
+      font-family: var(--font-serif); font-size: 2.6rem; font-weight: 400; color: var(--text-bright);
       text-align: center; letter-spacing: -0.02em; margin-bottom: 0.35rem;
     }
     .hero-subtitle {
@@ -377,16 +373,16 @@ HTML_PAGE = """<!DOCTYPE html>
     .omnibox-wrapper {
       width: 100%; max-width: 780px;
       background: var(--bg-surface);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      border: 1px solid var(--border-subtle);
       border-radius: 16px;
       padding: 0.9rem 1.15rem;
-      box-shadow: 0 10px 40px rgba(0,0,0,0.5), 0 0 0 1px rgba(56, 189, 248, 0.1);
+      box-shadow: 0 1px 2px rgba(20,20,19,0.04), 0 12px 32px -16px rgba(20,20,19,0.22);
       display: flex; flex-direction: column; gap: 0.75rem;
       transition: all 0.2s; position: relative;
     }
     .omnibox-wrapper:focus-within {
       border-color: var(--accent);
-      box-shadow: 0 12px 50px rgba(0,0,0,0.6), 0 0 20px var(--accent-glow);
+      box-shadow: 0 1px 2px rgba(20,20,19,0.05), 0 16px 40px -18px rgba(20,20,19,0.28);
     }
     .omnibox-top { display: flex; align-items: center; justify-content: space-between; }
     .mode-pills { display: flex; gap: 0.35rem; background: var(--bg-canvas); padding: 0.2rem; border-radius: 8px; border: 1px solid var(--border-subtle); }
@@ -411,27 +407,27 @@ HTML_PAGE = """<!DOCTYPE html>
       color: var(--text-main); width: 30px; height: 30px; border-radius: 7px;
       display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 0.85rem;
     }
-    .btn-tool-icon:hover { border-color: var(--accent); color: #fff; background: var(--bg-elevated); }
+    .btn-tool-icon:hover { border-color: var(--accent); color: var(--text-bright); background: var(--bg-elevated); }
     
     /* DEVIN STYLE PLUS ATTACHMENT DROPDOWN */
     .plus-dropdown {
       position: absolute; bottom: 38px; left: 0; width: 230px;
-      background: #0f1422; border: 1px solid var(--border-subtle);
+      background: var(--bg-surface); border: 1px solid var(--border-subtle);
       border-radius: 12px; padding: 0.4rem; display: none; flex-direction: column; gap: 0.15rem;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.6); z-index: 100;
+      box-shadow: 0 12px 32px -12px rgba(20,20,19,0.28); z-index: 100;
     }
     .plus-dropdown.open { display: flex; }
     .plus-item {
       padding: 0.45rem 0.65rem; font-size: 0.76rem; color: var(--text-main);
       display: flex; align-items: center; gap: 0.55rem; border-radius: 6px; cursor: pointer;
     }
-    .plus-item:hover { background: var(--bg-elevated); color: #fff; }
+    .plus-item:hover { background: var(--bg-elevated); color: var(--text-bright); }
 
     .btn-build-primary {
-      background: linear-gradient(135deg, #0284c7, #2563eb);
-      color: #fff; border: none; padding: 0.45rem 1.1rem; border-radius: 8px;
+      background: var(--text-bright);
+      color: var(--bg-canvas); border: none; padding: 0.45rem 1.1rem; border-radius: 8px;
       font-size: 0.8rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 0.35rem;
-      box-shadow: 0 0 16px rgba(2, 132, 199, 0.4); transition: all 0.2s;
+      transition: all 0.2s;
     }
     .btn-build-primary:hover { transform: translateY(-1px); opacity: 0.95; }
 
@@ -441,12 +437,12 @@ HTML_PAGE = """<!DOCTYPE html>
       margin-top: 1.25rem; max-width: 780px;
     }
     .starter-chip {
-      background: rgba(14, 19, 32, 0.7); border: 1px solid var(--border-subtle);
+      background: var(--bg-surface); border: 1px solid var(--border-subtle);
       color: var(--text-main); padding: 0.4rem 0.85rem; border-radius: 999px;
       font-size: 0.76rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.4rem;
       transition: all 0.2s;
     }
-    .starter-chip:hover { border-color: var(--accent); color: #fff; background: var(--bg-elevated); transform: translateY(-1px); }
+    .starter-chip:hover { border-color: var(--accent); color: var(--text-bright); background: var(--bg-elevated); transform: translateY(-1px); }
 
     /* 3-PANE WORKBENCH (DEVIN + BOLT.NEW STYLE) */
     .workbench-split {
@@ -454,10 +450,10 @@ HTML_PAGE = """<!DOCTYPE html>
     }
     .wb-pane-left { background: var(--bg-surface); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; }
     .wb-pane-center { background: var(--bg-canvas); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; }
-    .wb-pane-right { background: #000; display: flex; flex-direction: column; }
+    .wb-pane-right { background: var(--bg-surface); display: flex; flex-direction: column; }
 
     .file-tabs-bar {
-      display: flex; background: #080c16; border-bottom: 1px solid var(--border-subtle); overflow-x: auto;
+      display: flex; background: var(--bg-elevated); border-bottom: 1px solid var(--border-subtle); overflow-x: auto;
     }
     .file-tab {
       padding: 0.45rem 0.75rem; font-size: 0.75rem; font-family: var(--font-mono); color: var(--text-dim);
@@ -469,53 +465,53 @@ HTML_PAGE = """<!DOCTYPE html>
     .lab-container { flex: 1; padding: 1.5rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1.25rem; }
     .lab-card {
       background: var(--bg-surface); border: 1px solid var(--border-subtle);
-      border-radius: 12px; padding: 1.35rem; box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+      border-radius: 12px; padding: 1.35rem; box-shadow: 0 1px 2px rgba(20,20,19,0.04);
     }
     .filter-bar { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 1rem; }
     .filter-select {
-      background: #04060a; border: 1px solid var(--border-subtle); color: var(--text-bright);
+      background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-bright);
       padding: 0.4rem 0.75rem; border-radius: 7px; font-size: 0.78rem; outline: none;
     }
     .trace-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; font-family: var(--font-mono); margin-top: 0.5rem; }
-    .trace-table th { background: #04060a; color: var(--accent); padding: 0.6rem; text-align: left; border: 1px solid var(--border-subtle); }
-    .trace-table td { background: var(--bg-surface); color: #fff; padding: 0.5rem 0.6rem; border: 1px solid var(--border-subtle); }
+    .trace-table th { background: var(--bg-elevated); color: var(--accent); padding: 0.6rem; text-align: left; border: 1px solid var(--border-subtle); }
+    .trace-table td { background: var(--bg-surface); color: var(--text-bright); padding: 0.5rem 0.6rem; border: 1px solid var(--border-subtle); }
 
     /* CODE SNIPPET BOX */
     .code-tabs-box {
-      background: #04060a; border: 1px solid var(--border-subtle); border-radius: 10px; overflow: hidden; margin-top: 1rem;
+      background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; overflow: hidden; margin-top: 1rem;
     }
     .code-tabs-header {
-      background: #090d16; border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center; padding: 0 0.5rem;
+      background: var(--bg-elevated); border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center; padding: 0 0.5rem;
     }
     .code-tab-btns { display: flex; }
     .code-tab-btn {
       background: transparent; border: none; padding: 0.5rem 0.85rem; font-size: 0.75rem; font-weight: 700; color: var(--text-dim); cursor: pointer;
     }
-    .code-tab-btn.active { color: var(--accent); border-bottom: 2px solid var(--accent); background: #04060a; }
+    .code-tab-btn.active { color: var(--accent); border-bottom: 2px solid var(--accent); background: var(--bg-elevated); }
 
     /* GLASSMORHPIC MODALS */
     .modal-overlay {
-      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.75); backdrop-filter: blur(8px);
+      position: fixed; inset: 0; background: rgba(20, 20, 19, 0.35); backdrop-filter: blur(4px);
       display: none; align-items: center; justify-content: center; z-index: 1000;
     }
     .modal-overlay.open { display: flex; }
     .modal-card {
-      background: #0d1220; border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 16px;
-      padding: 1.5rem 1.75rem; width: 100%; max-width: 520px; box-shadow: 0 20px 60px rgba(0,0,0,0.8), 0 0 30px rgba(56, 189, 248, 0.2);
+      background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px;
+      padding: 1.5rem 1.75rem; width: 100%; max-width: 520px; box-shadow: 0 24px 60px -20px rgba(20,20,19,0.35);
     }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-    .modal-title { font-size: 1.15rem; font-weight: 700; color: #fff; }
+    .modal-title { font-size: 1.15rem; font-weight: 700; color: var(--text-bright); }
     .modal-close { background: transparent; border: none; color: var(--text-dim); font-size: 1.2rem; cursor: pointer; }
-    .modal-close:hover { color: #fff; }
+    .modal-close:hover { color: var(--text-bright); }
 
     /* NON-BLOCKING TOAST ENGINE */
     .toast-container {
       position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 9999; pointer-events: none;
     }
     .toast {
-      background: rgba(14, 19, 32, 0.95); border: 1px solid var(--accent); backdrop-filter: blur(16px);
-      color: #fff; padding: 0.65rem 1rem; border-radius: 9px; font-size: 0.8rem; font-weight: 600;
-      display: flex; align-items: center; gap: 0.6rem; box-shadow: 0 10px 30px rgba(0,0,0,0.6); pointer-events: auto;
+      background: var(--text-bright); border: 1px solid var(--text-bright);
+      color: var(--bg-canvas); padding: 0.65rem 1rem; border-radius: 9px; font-size: 0.8rem; font-weight: 600;
+      display: flex; align-items: center; gap: 0.6rem; box-shadow: 0 12px 32px -12px rgba(20,20,19,0.28); pointer-events: auto;
       animation: slideInToast 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
     @keyframes slideInToast {
@@ -533,16 +529,16 @@ HTML_PAGE = """<!DOCTYPE html>
   <div id="git-repo-modal" class="modal-overlay" onclick="if(event.target===this)closeModal('git-repo-modal')">
     <div class="modal-card">
       <div class="modal-header">
-        <span class="modal-title">📁 Connect Git Repository</span>
-        <button class="modal-close" onclick="closeModal('git-repo-modal')">✖</button>
+        <span class="modal-title">Connect Git Repository</span>
+        <button class="modal-close" onclick="closeModal('git-repo-modal')"></button>
       </div>
       <p style="color:var(--text-dim); font-size:0.8rem; margin-bottom:1rem;">Clone and index any GitHub / GitLab repository into Saleha AST workspace.</p>
-      <input id="git-repo-url" type="text" placeholder="https://github.com/MDaftab76678/saleha.git" style="width:100%; background:#04060a; border:1px solid var(--border-subtle); padding:0.6rem 0.8rem; border-radius:8px; color:#fff; font-family:var(--font-mono); font-size:0.8rem; margin-bottom:0.75rem;">
+      <input id="git-repo-url" type="text" placeholder="https://github.com/MDaftab76678/saleha.git" style="width:100%; background:var(--bg-elevated); border:1px solid var(--border-subtle); padding:0.6rem 0.8rem; border-radius:8px; color:var(--text-bright); font-family:var(--font-mono); font-size:0.8rem; margin-bottom:0.75rem;">
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem; margin-bottom:1.25rem;">
-        <input id="git-branch" type="text" value="main" placeholder="Branch (e.g. main)" style="background:#04060a; border:1px solid var(--border-subtle); padding:0.5rem 0.75rem; border-radius:8px; color:#fff; font-size:0.8rem;">
-        <input id="git-token" type="password" placeholder="Auth Token (optional)" style="background:#04060a; border:1px solid var(--border-subtle); padding:0.5rem 0.75rem; border-radius:8px; color:#fff; font-size:0.8rem;">
+        <input id="git-branch" type="text" value="main" placeholder="Branch (e.g. main)" style="background:var(--bg-elevated); border:1px solid var(--border-subtle); padding:0.5rem 0.75rem; border-radius:8px; color:var(--text-bright); font-size:0.8rem;">
+        <input id="git-token" type="password" placeholder="Auth Token (optional)" style="background:var(--bg-elevated); border:1px solid var(--border-subtle); padding:0.5rem 0.75rem; border-radius:8px; color:var(--text-bright); font-size:0.8rem;">
       </div>
-      <button class="btn-build-primary" style="width:100%; justify-content:center;" onclick="connectGitRepoAction()">⚡ Clone & Index AST Codebase</button>
+      <button class="btn-build-primary" style="width:100%; justify-content:center;" onclick="connectGitRepoAction()">Clone & Index AST Codebase</button>
     </div>
   </div>
 
@@ -550,12 +546,12 @@ HTML_PAGE = """<!DOCTYPE html>
   <div id="upload-attachment-modal" class="modal-overlay" onclick="if(event.target===this)closeModal('upload-attachment-modal')">
     <div class="modal-card">
       <div class="modal-header">
-        <span class="modal-title">📎 Attach File or Image</span>
-        <button class="modal-close" onclick="closeModal('upload-attachment-modal')">✖</button>
+        <span class="modal-title">Attach File or Image</span>
+        <button class="modal-close" onclick="closeModal('upload-attachment-modal')"></button>
       </div>
       <div style="border:2px dashed var(--border-subtle); border-radius:12px; padding:2rem 1rem; text-align:center; cursor:pointer;" onclick="document.getElementById('file-upload-input').click()">
-        <div style="font-size:2rem; margin-bottom:0.5rem;">📂</div>
-        <p style="color:#fff; font-size:0.85rem; font-weight:600;">Drag and drop files here, or browse</p>
+        <div style="font-size:2rem; margin-bottom:0.5rem;"></div>
+        <p style="color:var(--text-bright); font-size:0.85rem; font-weight:600;">Drag and drop files here, or browse</p>
         <p style="color:var(--text-dim); font-size:0.75rem; margin-top:0.25rem;">Supports PNG, JPG, PDF, Python, JavaScript, and C files</p>
         <input type="file" id="file-upload-input" style="display:none;" onchange="handleFileSelected(this)">
       </div>
@@ -566,24 +562,24 @@ HTML_PAGE = """<!DOCTYPE html>
   <div id="skills-modal" class="modal-overlay" onclick="if(event.target===this)closeModal('skills-modal')">
     <div class="modal-card" style="max-width:580px;">
       <div class="modal-header">
-        <span class="modal-title">🪶 Autonomous Skill Registry</span>
-        <button class="modal-close" onclick="closeModal('skills-modal')">✖</button>
+        <span class="modal-title">Autonomous Skill Registry</span>
+        <button class="modal-close" onclick="closeModal('skills-modal')"></button>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.6rem; max-height:300px; overflow-y:auto; padding-right:0.3rem;">
-        <div style="background:#04060a; padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
-          <div style="color:var(--accent); font-weight:700;">✦ BigQuery SQL Optimizer</div>
+        <div style="background:var(--bg-elevated); padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
+          <div style="color:var(--accent); font-weight:700;">BigQuery SQL Optimizer</div>
           <div style="color:var(--text-dim); font-size:0.7rem;">Active (Auto)</div>
         </div>
-        <div style="background:#04060a; padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
-          <div style="color:var(--accent-purple); font-weight:700;">✦ UNIMAX Quantum Sim</div>
+        <div style="background:var(--bg-elevated); padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
+          <div style="color:var(--accent-purple); font-weight:700;">UNIMAX Quantum Sim</div>
           <div style="color:var(--text-dim); font-size:0.7rem;">Active (Auto)</div>
         </div>
-        <div style="background:#04060a; padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
-          <div style="color:var(--accent-green); font-weight:700;">✦ Sentinel 65k Port Scanner</div>
+        <div style="background:var(--bg-elevated); padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
+          <div style="color:var(--accent-green); font-weight:700;">Sentinel 65k Port Scanner</div>
           <div style="color:var(--text-dim); font-size:0.7rem;">Active (Auto)</div>
         </div>
-        <div style="background:#04060a; padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
-          <div style="color:var(--accent-amber); font-weight:700;">✦ DooM Multi-Chain FinTech</div>
+        <div style="background:var(--bg-elevated); padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
+          <div style="color:var(--accent-amber); font-weight:700;">DooM Multi-Chain FinTech</div>
           <div style="color:var(--text-dim); font-size:0.7rem;">Active (Auto)</div>
         </div>
       </div>
@@ -595,15 +591,15 @@ HTML_PAGE = """<!DOCTYPE html>
   <div id="deploy-modal" class="modal-overlay" onclick="if(event.target===this)closeModal('deploy-modal')">
     <div class="modal-card">
       <div class="modal-header">
-        <span class="modal-title">🚀 1-Click Multi-Cloud Edge Deploy</span>
-        <button class="modal-close" onclick="closeModal('deploy-modal')">✖</button>
+        <span class="modal-title">1-Click Multi-Cloud Edge Deploy</span>
+        <button class="modal-close" onclick="closeModal('deploy-modal')"></button>
       </div>
       <p style="color:var(--text-dim); font-size:0.8rem; margin-bottom:0.75rem;">Builds Docker containers, verifies AST, and deploys to Netlify Edge / Cloudflare.</p>
-      <input type="text" value="saleha-app-prod" placeholder="Subdomain" style="width:100%; background:#04060a; border:1px solid var(--border-subtle); padding:0.6rem; border-radius:8px; color:#fff; font-size:0.8rem; margin-bottom:1rem;">
-      <div id="deploy-progress-box" style="display:none; background:#04060a; padding:0.75rem; border-radius:8px; border:1px solid var(--border-subtle); margin-bottom:1rem; font-family:var(--font-mono); font-size:0.75rem; color:#86efac;">
-        ⚡ Building AST Bundle... Done!<br>
-        ⚡ Synthesizing Dockerfile & K8s Manifest... Done!<br>
-        🚀 Deployed: <a href="https://saleha-app-prod.netlify.app" target="_blank" style="color:var(--accent);">https://saleha-app-prod.netlify.app</a>
+      <input type="text" value="saleha-app-prod" placeholder="Subdomain" style="width:100%; background:var(--bg-elevated); border:1px solid var(--border-subtle); padding:0.6rem; border-radius:8px; color:var(--text-bright); font-size:0.8rem; margin-bottom:1rem;">
+      <div id="deploy-progress-box" style="display:none; background:var(--bg-elevated); padding:0.75rem; border-radius:8px; border:1px solid var(--border-subtle); margin-bottom:1rem; font-family:var(--font-mono); font-size:0.75rem; color:#86efac;">
+        Building AST Bundle... Done!<br>
+        Synthesizing Dockerfile & K8s Manifest... Done!<br>
+        Deployed: <a href="https://saleha-app-prod.netlify.app" target="_blank" style="color:var(--accent);">https://saleha-app-prod.netlify.app</a>
       </div>
       <button class="btn-deploy-glow" style="width:100%; justify-content:center;" onclick="executeDeployAction()">Publish Live Production Service</button>
     </div>
@@ -615,10 +611,9 @@ HTML_PAGE = """<!DOCTYPE html>
       <div class="sidebar-top">
         <a href="#" class="org-badge">
           <div class="org-info">
-            <div class="logo-icon">👑</div>
-            <span>Saleha AI Studio</span>
+            <div class="logo-icon">S</div>
+            <span>Saleha</span>
           </div>
-          <span class="pro-pill">PRO</span>
         </a>
         <button class="btn-new-session" onclick="resetNewSession()">
           <span>+</span> New Session
@@ -628,25 +623,25 @@ HTML_PAGE = """<!DOCTYPE html>
       <nav class="nav-sections">
         <div>
           <div class="nav-group-title">Workspaces & Playgrounds</div>
-          <a class="nav-link active" onclick="switchView('view-studio', this)"><span class="nav-link-icon">⚡</span> Studio Playground</a>
-          <a class="nav-link" onclick="toggleWorkbenchView()"><span class="nav-link-icon">📝</span> 3-Pane Editor</a>
-          <a class="nav-link" onclick="switchView('view-playbooks', this)"><span class="nav-link-icon">🤖</span> Automations & Playbooks</a>
-          <a class="nav-link" onclick="switchView('view-sql', this)"><span class="nav-link-icon">🗄️</span> SQL Studio</a>
-          <a class="nav-link" onclick="switchView('view-secrets', this)"><span class="nav-link-icon">🔑</span> Secrets & .env</a>
+          <a class="nav-link active" onclick="switchView('view-studio', this)">Studio Playground</a>
+          <a class="nav-link" onclick="toggleWorkbenchView()">3-Pane Editor</a>
+          <a class="nav-link" onclick="switchView('view-playbooks', this)">Automations & Playbooks</a>
+          <a class="nav-link" onclick="switchView('view-sql', this)">SQL Studio</a>
+          <a class="nav-link" onclick="switchView('view-secrets', this)">Secrets & .env</a>
         </div>
 
         <div>
           <div class="nav-group-title">Observe & Analytics</div>
-          <a class="nav-link" onclick="switchView('view-logs', this)"><span class="nav-link-icon">📜</span> Logs & Datasets</a>
-          <a class="nav-link" onclick="switchView('view-docs', this)"><span class="nav-link-icon">📚</span> API Docs & Models</a>
+          <a class="nav-link" onclick="switchView('view-logs', this)">Logs & Datasets</a>
+          <a class="nav-link" onclick="switchView('view-docs', this)">API Docs & Models</a>
         </div>
 
         <div>
           <div class="nav-group-title">Frontier Silicon & Economy</div>
-          <a class="nav-link" onclick="switchView('view-unimax', this)"><span class="nav-link-icon">🔬</span> UNIMAX 2nm Silicon</a>
-          <a class="nav-link" onclick="switchView('view-sentinel', this)"><span class="nav-link-icon">🛡️</span> Sentinel-RS 65k Scanner</a>
-          <a class="nav-link" onclick="switchView('view-doom-fintech', this)"><span class="nav-link-icon">📈</span> DooM Vault FinTech</a>
-          <a class="nav-link" onclick="switchView('view-mukti', this)"><span class="nav-link-icon">💰</span> Mukti Web3 Insurance</a>
+          <a class="nav-link" onclick="switchView('view-unimax', this)">UNIMAX 2nm Silicon</a>
+          <a class="nav-link" onclick="switchView('view-sentinel', this)">Sentinel-RS 65k Scanner</a>
+          <a class="nav-link" onclick="switchView('view-doom-fintech', this)">DooM Vault FinTech</a>
+          <a class="nav-link" onclick="switchView('view-mukti', this)">Mukti Web3 Insurance</a>
         </div>
       </nav>
     </div>
@@ -655,27 +650,25 @@ HTML_PAGE = """<!DOCTYPE html>
     <div class="sidebar-footer">
       <div class="user-profile-bar">
         <div class="user-profile" onclick="toggleSettingsFlyout()">
-          <div class="avatar-circle">M</div>
+          <div class="avatar-circle">L</div>
           <div>
-            <div class="user-name">MDaftab76678</div>
-            <div style="font-size:0.65rem; color:var(--text-dim);">Saleha Sovereign</div>
+            <div class="user-name">Local workspace</div>
+            <div style="font-size:0.65rem; color:var(--text-dim);">Runs on this machine</div>
           </div>
         </div>
-        <span class="pro-pill">PRO</span>
       </div>
 
       <div class="footer-tools">
-        <button class="btn-footer-tool" onclick="showToast('Security Posture: 0 Vulnerabilities Detected', 'success')" title="Notifications">🔔</button>
-        <button class="btn-footer-tool" onclick="toggleSettingsFlyout()" title="Settings">⚙️</button>
-        <button class="btn-footer-tool" onclick="syncWorkspaceDisk()" title="Sync Disk">💾</button>
+        <button class="btn-footer-tool" onclick="toggleSettingsFlyout()" title="Settings">Settings</button>
+        <button class="btn-footer-tool" onclick="syncWorkspaceDisk()" title="Save the workspace to disk">Save</button>
       </div>
 
       <!-- SETTINGS FLYOUT MENU -->
       <div id="settings-flyout" class="settings-flyout">
-        <div class="flyout-item" onclick="toggleFocusMode()"><span>🌌 Cyberpunk Focus</span><span>Toggle</span></div>
-        <div class="flyout-item" onclick="toggleAudioTTS()"><span>🔊 Voice Audio TTS</span><span>Enabled</span></div>
-        <div class="flyout-item" onclick="toggleGameMode()"><span>🎮 Game Mode Shield</span><span>Auto</span></div>
-        <div class="flyout-item" onclick="syncWorkspaceDisk()"><span>💾 Sync Workspace</span><span>Disk</span></div>
+        <div class="flyout-item" onclick="toggleFocusMode()"><span>Focus mode</span><span>Toggle</span></div>
+        <div class="flyout-item" onclick="toggleAudioTTS()"><span>Voice Audio TTS</span><span>Enabled</span></div>
+        <div class="flyout-item" onclick="toggleGameMode()"><span>Game Mode Shield</span><span>Auto</span></div>
+        <div class="flyout-item" onclick="syncWorkspaceDisk()"><span>Sync Workspace</span><span>Disk</span></div>
       </div>
     </div>
   </aside>
@@ -692,68 +685,68 @@ HTML_PAGE = """<!DOCTYPE html>
 
       <div class="header-right">
         <select id="model-selector" class="model-selector" onchange="onModelSwitch(this.value)">
-          <option value="ollama">🦙 Ollama Local ($0)</option>
-          <option value="deepseek-r1">🔮 DeepSeek-R1 (Thinking 671B)</option>
-          <option value="claude-3-7-sonnet">⚡ Claude 3.7 Sonnet (UI Pro)</option>
-          <option value="gpt-4o">🧠 OpenAI GPT-4o (Multimodal)</option>
-          <option value="gemini-3-7-flash">💎 Gemini 3.7 Flash (Sub-100ms)</option>
+          <option value="ollama">Ollama (local)</option>
+          <option value="deepseek-r1">DeepSeek-R1</option>
+          <option value="claude-3-7-sonnet">Claude 3.7 Sonnet</option>
+          <option value="gpt-4o">GPT-4o</option>
+          <option value="gemini-3-7-flash">Gemini 3.7 Flash</option>
         </select>
 
-        <button class="btn-header-action" onclick="toggleFocusMode()">🌌 Cyberpunk Focus</button>
-        <button class="btn-deploy-glow" onclick="openModal('deploy-modal')">🚀 1-Click Deploy</button>
+        <button class="btn-header-action" onclick="toggleFocusMode()">Focus mode</button>
+        <button class="btn-deploy-glow" onclick="openModal('deploy-modal')">Deploy</button>
       </div>
     </header>
 
     <!-- VIEW 1: STUDIO PLAYGROUND HERO -->
     <div id="view-studio" class="view-panel active">
       <div class="studio-hero-container" id="hero-starter-view">
-        <div class="hero-sparkle">✦</div>
-        <h1 class="hero-title">Build your ideas with Saleha AI</h1>
+        <div class="hero-sparkle"></div>
+        <h1 class="hero-title">What should we work on?</h1>
         <p class="hero-subtitle">Local AI coding agents • Runs on your own machine with Ollama • A fix counts only when your tests prove it</p>
 
         <!-- OMNIBOX FLOATING CARD -->
         <div class="omnibox-wrapper">
           <div class="omnibox-top">
             <div class="mode-pills">
-              <button class="mode-pill active" onclick="setAgentMode('agent', this)">🤖 Autonomous Agent</button>
-              <button class="mode-pill" onclick="setAgentMode('ask', this)">💬 Fast Ask</button>
-              <button class="mode-pill" onclick="setAgentMode('cowork', this)">🤝 Cowork</button>
+              <button class="mode-pill active" onclick="setAgentMode('agent', this)">Autonomous Agent</button>
+              <button class="mode-pill" onclick="setAgentMode('ask', this)">Fast Ask</button>
+              <button class="mode-pill" onclick="setAgentMode('cowork', this)">Cowork</button>
             </div>
-            <span style="font-size:0.72rem; color:var(--accent); font-family:var(--font-mono);">⚡ Local · $0</span>
+            <span style="font-size:0.72rem; color:var(--accent); font-family:var(--font-mono);">Local · $0</span>
           </div>
 
-          <textarea id="main-omnibox-input" class="omnibox-textarea" placeholder="Ask Saleha to build fullstack web apps, simulate 2nm chips, compile C binaries, or scan 65k ports..."></textarea>
+          <textarea id="main-omnibox-input" class="omnibox-textarea" placeholder="Describe a task, paste an error, or ask about your code"></textarea>
 
           <div class="omnibox-bottom">
             <div class="omnibox-tools">
               <button class="btn-tool-icon" onclick="togglePlusDropdown()" title="Attach Modules">+</button>
-              <button class="btn-tool-icon" onclick="toggleVoiceDictation()" title="Voice Input">🎙️</button>
+              <button class="btn-tool-icon" onclick="toggleVoiceDictation()" title="Voice input"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></svg></button>
               
               <!-- DEVIN STYLE OPEN PLUS DROPDOWN -->
               <div id="plus-dropdown" class="plus-dropdown">
-                <div class="plus-item" onclick="openModal('upload-attachment-modal'); togglePlusDropdown();"><span>📎</span> Upload attachment</div>
-                <div class="plus-item" onclick="openModal('git-repo-modal'); togglePlusDropdown();"><span>📁</span> Repositories</div>
+                <div class="plus-item" onclick="openModal('upload-attachment-modal'); togglePlusDropdown();">Upload attachment</div>
+                <div class="plus-item" onclick="openModal('git-repo-modal'); togglePlusDropdown();">Repositories</div>
                 <div class="plus-item" onclick="toggleWorkbenchView(); togglePlusDropdown();"><span>&lt;/&gt;</span> Workspace Files</div>
-                <div class="plus-item" onclick="openModal('skills-modal'); togglePlusDropdown();"><span>🪶</span> Skill Registry</div>
-                <div class="plus-item" onclick="switchView('view-playbooks'); togglePlusDropdown();"><span>📖</span> Playbooks</div>
-                <div class="plus-item" onclick="switchView('view-secrets'); togglePlusDropdown();"><span>🔑</span> Secrets & .env</div>
+                <div class="plus-item" onclick="openModal('skills-modal'); togglePlusDropdown();">Skill Registry</div>
+                <div class="plus-item" onclick="switchView('view-playbooks'); togglePlusDropdown();">Playbooks</div>
+                <div class="plus-item" onclick="switchView('view-secrets'); togglePlusDropdown();">Secrets & .env</div>
               </div>
             </div>
 
             <div style="display:flex; gap:0.4rem;">
-              <button class="btn-header-action" onclick="feelingLuckyPrompt()">✦ I'm feeling lucky</button>
-              <button class="btn-build-primary" onclick="launchOmniboxBuild()">✨ Build & Launch</button>
+              <button class="btn-header-action" onclick="feelingLuckyPrompt()">I'm feeling lucky</button>
+              <button class="btn-build-primary" onclick="launchOmniboxBuild()">Build & Launch</button>
             </div>
           </div>
         </div>
 
         <!-- STARTER INTEGRATION PILLS -->
         <div class="starter-chips">
-          <div class="starter-chip" onclick="loadFrontierApp('saas')">🚀 Fullstack SaaS Dashboard</div>
-          <div class="starter-chip" onclick="loadFrontierApp('crypto')">💎 Multi-Chain Crypto Radar</div>
-          <div class="starter-chip" onclick="loadFrontierApp('unimax')">🔬 UNIMAX 2nm RTL Circuit</div>
-          <div class="starter-chip" onclick="switchView('view-sentinel')">🛡️ Sub-50ms Port Scanner</div>
-          <div class="starter-chip" onclick="loadFrontierApp('kanban')">📋 Realtime Kanban Flow</div>
+          <div class="starter-chip" onclick="loadFrontierApp('saas')">SaaS dashboard</div>
+          <div class="starter-chip" onclick="loadFrontierApp('crypto')">Crypto price tracker</div>
+          <div class="starter-chip" onclick="loadFrontierApp('unimax')">RTL circuit</div>
+          <div class="starter-chip" onclick="switchView('view-sentinel')">Port scanner</div>
+          <div class="starter-chip" onclick="loadFrontierApp('kanban')">Realtime Kanban Flow</div>
         </div>
       </div>
 
@@ -763,7 +756,7 @@ HTML_PAGE = """<!DOCTYPE html>
         <!-- LEFT: STREAMING AGENT REASONING TIMELINE -->
         <div class="wb-pane-left">
           <div style="padding:0.65rem 0.85rem; border-bottom:1px solid var(--border-subtle); font-size:0.8rem; font-weight:700; display:flex; justify-content:space-between; align-items:center;">
-            <span>🧠 Autonomous Swarm Reasoning</span>
+            <span>Autonomous Swarm Reasoning</span>
             <span id="wb-status-pill" style="color:var(--accent-green); font-size:0.72rem; background:rgba(16,185,129,0.15); padding:0.1rem 0.4rem; border-radius:4px;">100% Green</span>
           </div>
           <div id="wb-timeline" style="flex:1; padding:0.75rem; overflow-y:auto; font-size:0.78rem; display:flex; flex-direction:column; gap:0.55rem;">
@@ -774,24 +767,24 @@ HTML_PAGE = """<!DOCTYPE html>
         <!-- CENTER: MULTI-FILE VFS MONACO-STYLE EDITOR -->
         <div class="wb-pane-center">
           <div class="file-tabs-bar" id="wb-file-tabs">
-            <div class="file-tab active" onclick="switchVFSFile('App.jsx', this)">⚛️ App.jsx</div>
-            <div class="file-tab" onclick="switchVFSFile('index.html', this)">📄 index.html</div>
-            <div class="file-tab" onclick="switchVFSFile('styles.css', this)">🎨 styles.css</div>
+            <div class="file-tab active" onclick="switchVFSFile('App.jsx', this)">App.jsx</div>
+            <div class="file-tab" onclick="switchVFSFile('index.html', this)">index.html</div>
+            <div class="file-tab" onclick="switchVFSFile('styles.css', this)">styles.css</div>
           </div>
           <div style="padding:0.35rem 0.85rem; background:#0a0e1a; border-bottom:1px solid var(--border-subtle); display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.72rem;">
             <span id="wb-active-filename" style="color:var(--text-dim);">src/App.jsx</span>
-            <span style="color:var(--accent-green);">⚡ Live Babel + Tailwind Play Sandbox</span>
+            <span style="color:var(--accent-green);">Live Babel + Tailwind Play Sandbox</span>
           </div>
-          <textarea id="wb-code-editor" style="flex:1; background:#04060a; border:none; color:#e2e8f0; font-family:var(--font-mono); font-size:0.82rem; padding:0.85rem; outline:none; resize:none; line-height:1.6;" oninput="onWorkbenchEditorInput()"></textarea>
+          <textarea id="wb-code-editor" style="flex:1; background:var(--bg-elevated); border:none; color:#e2e8f0; font-family:var(--font-mono); font-size:0.82rem; padding:0.85rem; outline:none; resize:none; line-height:1.6;" oninput="onWorkbenchEditorInput()"></textarea>
         </div>
 
         <!-- RIGHT: LIVE INTERACTIVE COMPILED REACT SANDBOX -->
         <div class="wb-pane-right">
           <div style="padding:0.4rem 0.85rem; background:var(--bg-surface); border-bottom:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center; font-size:0.72rem;">
-            <span style="font-family:var(--font-mono); color:var(--text-dim);">🔒 http://localhost:3000/live-sandbox</span>
+            <span style="font-family:var(--font-mono); color:var(--text-dim);">http://localhost:3000/live-sandbox</span>
             <div style="display:flex; gap:0.4rem;">
-              <button style="background:#151b2e; border:1px solid var(--border-subtle); color:#fff; border-radius:4px; padding:0.2rem 0.4rem; cursor:pointer;" onclick="reloadLiveSandbox()">🔄 Refresh</button>
-              <button style="background:transparent; border:none; color:var(--accent); cursor:pointer;" onclick="toggleWorkbenchView()">Close ✖</button>
+              <button style="background:var(--bg-elevated); border:1px solid var(--border-subtle); color:var(--text-bright); border-radius:4px; padding:0.2rem 0.4rem; cursor:pointer;" onclick="reloadLiveSandbox()">Refresh</button>
+              <button style="background:transparent; border:none; color:var(--accent); cursor:pointer;" onclick="toggleWorkbenchView()">Close </button>
             </div>
           </div>
           <iframe id="wb-preview-iframe" style="flex:1; border:none; background:#090c15;"></iframe>
@@ -806,12 +799,12 @@ HTML_PAGE = """<!DOCTYPE html>
         <div class="lab-card">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
             <div>
-              <h2 style="color:var(--text-bright); font-size:1.3rem;">📜 Saleha API Logs & Datasets ⓘ</h2>
+              <h2 style="color:var(--text-bright); font-size:1.3rem;">Saleha API Logs & Datasets ⓘ</h2>
               <p style="color:var(--text-dim); font-size:0.82rem;">Real-time traces, AST validation scores, token latencies, and execution logs.</p>
             </div>
             <div style="display:flex; gap:0.4rem;">
-              <button class="btn-header-action" onclick="showToast('Dataset exported to saleha-traces.json', 'success')">📥 Export Dataset</button>
-              <button class="btn-deploy-glow" onclick="showToast('Connected Google Cloud Project: saleha-singularity-prod', 'success')">⚡ Connect Project</button>
+              <button class="btn-header-action" onclick="showToast('Dataset exported to saleha-traces.json', 'success')">Export Dataset</button>
+              <button class="btn-deploy-glow" onclick="showToast('Connected Google Cloud Project: saleha-singularity-prod', 'success')">Connect Project</button>
             </div>
           </div>
 
@@ -866,7 +859,7 @@ HTML_PAGE = """<!DOCTYPE html>
     <div id="view-docs" class="view-panel">
       <div class="lab-container">
         <div class="lab-card">
-          <h2 style="color:var(--text-bright); font-size:1.3rem;">📚 Saleha API Documentation & Model Specs</h2>
+          <h2 style="color:var(--text-bright); font-size:1.3rem;">Saleha API Documentation & Model Specs</h2>
           <p style="color:var(--text-dim); font-size:0.82rem; margin-top:0.2rem;">The fastest path to autonomous multi-agent engineering, silicon simulation, and formal proofs.</p>
 
           <div class="code-tabs-box">
@@ -876,7 +869,7 @@ HTML_PAGE = """<!DOCTYPE html>
                 <button class="code-tab-btn" onclick="switchCodeTab('js', this)">JavaScript</button>
                 <button class="code-tab-btn" onclick="switchCodeTab('rest', this)">REST / cURL</button>
               </div>
-              <button style="background:transparent; border:none; color:var(--accent); font-size:0.75rem; cursor:pointer;" onclick="showToast('Code copied to clipboard!', 'success')">📋 Copy</button>
+              <button style="background:transparent; border:none; color:var(--accent); font-size:0.75rem; cursor:pointer;" onclick="showToast('Code copied to clipboard!', 'success')">Copy</button>
             </div>
             <pre id="docs-code-snippet" style="padding:1rem; color:#93c5fd; font-family:var(--font-mono); font-size:0.8rem; overflow-x:auto;">
 from saleha.orchestrator import SalehaOrchestrator
@@ -889,16 +882,16 @@ print("Status:", result.success)
 
           <h3 style="color:var(--text-bright); font-size:1rem; margin-top:1.5rem; margin-bottom:0.75rem;">Meet the Models & Substrates</h3>
           <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.85rem;">
-            <div style="background:#04060a; padding:1rem; border-radius:8px; border:1px solid var(--border-subtle);">
-              <h4 style="color:var(--accent);">✦ UNIMAX 2nm GAAFET</h4>
+            <div style="background:var(--bg-elevated); padding:1rem; border-radius:8px; border:1px solid var(--border-subtle);">
+              <h4 style="color:var(--accent);">UNIMAX 2nm GAAFET</h4>
               <p style="color:var(--text-dim); font-size:0.75rem; margin-top:0.3rem;">120B Transistors, 6-Domain Compute, Landauer Thermodynamic Monitored.</p>
             </div>
-            <div style="background:#04060a; padding:1rem; border-radius:8px; border:1px solid var(--border-subtle);">
-              <h4 style="color:var(--accent-purple);">✦ DeepSeek-R1 (671B)</h4>
+            <div style="background:var(--bg-elevated); padding:1rem; border-radius:8px; border:1px solid var(--border-subtle);">
+              <h4 style="color:var(--accent-purple);">DeepSeek-R1 (671B)</h4>
               <p style="color:var(--text-dim); font-size:0.75rem; margin-top:0.3rem;">Deep mathematical thinking and formal theorem verification.</p>
             </div>
-            <div style="background:#04060a; padding:1rem; border-radius:8px; border:1px solid var(--border-subtle);">
-              <h4 style="color:var(--accent-green);">✦ Claude 3.7 Sonnet</h4>
+            <div style="background:var(--bg-elevated); padding:1rem; border-radius:8px; border:1px solid var(--border-subtle);">
+              <h4 style="color:var(--accent-green);">Claude 3.7 Sonnet</h4>
               <p style="color:var(--text-dim); font-size:0.75rem; margin-top:0.3rem;">Hybrid reasoning and elite frontend Web Studio synthesis.</p>
             </div>
           </div>
@@ -910,19 +903,19 @@ print("Status:", result.success)
     <div id="view-playbooks" class="view-panel">
       <div class="lab-container">
         <div class="lab-card">
-          <h2 style="color:var(--text-bright); font-size:1.3rem;">🤖 Automations & Reusable Playbooks</h2>
+          <h2 style="color:var(--text-bright); font-size:1.3rem;">Automations & Reusable Playbooks</h2>
           <p style="color:var(--text-dim); font-size:0.82rem; margin-top:0.2rem;">Execute complex, multi-agent automated pipelines with a single click.</p>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.85rem; margin-top:1rem;">
-            <div style="background:#04060a; padding:1rem; border-radius:8px; border:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center;">
+            <div style="background:var(--bg-elevated); padding:1rem; border-radius:8px; border:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center;">
               <div>
-                <h4 style="color:#fff;">🛡️ Full CI/CD Security & OWASP Audit</h4>
+                <h4 style="color:var(--text-bright);">Full CI/CD Security & OWASP Audit</h4>
                 <p style="color:var(--text-dim); font-size:0.75rem;">Scans 65k ports, fuzzes endpoints, checks AST leaks.</p>
               </div>
               <button class="btn-deploy-glow" onclick="executePlaybook('Security Audit')">Run</button>
             </div>
-            <div style="background:#04060a; padding:1rem; border-radius:8px; border:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center;">
+            <div style="background:var(--bg-elevated); padding:1rem; border-radius:8px; border:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center;">
               <div>
-                <h4 style="color:#fff;">🚀 1-Click Multi-Cloud Edge Deployment</h4>
+                <h4 style="color:var(--text-bright);">1-Click Multi-Cloud Edge Deployment</h4>
                 <p style="color:var(--text-dim); font-size:0.75rem;">Builds Docker containers, k8s manifests, and Netlify edge.</p>
               </div>
               <button class="btn-deploy-glow" onclick="executePlaybook('Edge Deployment')">Run</button>
@@ -938,22 +931,22 @@ print("Status:", result.success)
         <div class="lab-card">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
             <div>
-              <h2 style="color:var(--text-bright); font-size:1.3rem;">🔬 UNIMAX-ABSOLUTE Silicon & Quantum Co-Simulator</h2>
+              <h2 style="color:var(--text-bright); font-size:1.3rem;">UNIMAX-ABSOLUTE Silicon & Quantum Co-Simulator</h2>
               <p style="color:var(--text-dim); font-size:0.82rem;">TSMC 2nm GAAFET RTL Logic Waveform, 64-Qubit Quantum Gates, and Landauer Kill-Switch.</p>
             </div>
             <div style="display:flex; gap:0.4rem;">
-              <button class="btn-header-action" onclick="applyQuantumGate('H')">⚡ Apply Hadamard (H)</button>
-              <button class="btn-header-action" onclick="applyQuantumGate('X')">⚡ Apply Pauli-X</button>
-              <button class="btn-deploy-glow" style="background:#ef4444;" onclick="triggerOuroborosZeroize()">🛑 Ouroboros Kill-Switch</button>
+              <button class="btn-header-action" onclick="applyQuantumGate('H')">Apply Hadamard (H)</button>
+              <button class="btn-header-action" onclick="applyQuantumGate('X')">Apply Pauli-X</button>
+              <button class="btn-deploy-glow" style="background:#ef4444;" onclick="triggerOuroborosZeroize()">Ouroboros Kill-Switch</button>
             </div>
           </div>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
-            <div style="background:#04060a; border:1px solid var(--border-subtle); border-radius:8px; padding:1rem;">
-              <h4 style="color:var(--accent); margin-bottom:0.5rem; font-size:0.82rem;">📊 64-QUBIT QUANTUM STATE REPORT</h4>
+            <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem;">
+              <h4 style="color:var(--accent); margin-bottom:0.5rem; font-size:0.82rem;">64-QUBIT QUANTUM STATE REPORT</h4>
               <pre id="unimax-quantum-report" style="color:#86efac; font-family:var(--font-mono); font-size:0.8rem;">Loading quantum simulation...</pre>
             </div>
-            <div style="background:#04060a; border:1px solid var(--border-subtle); border-radius:8px; padding:1rem;">
-              <h4 style="color:var(--accent); margin-bottom:0.5rem; font-size:0.82rem;">🌊 RTL VCD LOGIC WAVEFORM TRACE</h4>
+            <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem;">
+              <h4 style="color:var(--accent); margin-bottom:0.5rem; font-size:0.82rem;">RTL VCD LOGIC WAVEFORM TRACE</h4>
               <pre id="unimax-vcd-trace" style="color:#93c5fd; font-family:var(--font-mono); font-size:0.75rem; height:180px; overflow-y:auto;">Loading waveform...</pre>
             </div>
           </div>
@@ -967,12 +960,12 @@ print("Status:", result.success)
         <div class="lab-card">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
             <div>
-              <h2 style="color:var(--text-bright); font-size:1.3rem;">🛡️ Sentinel-RS 2.0: Bare-Metal Network Scanner</h2>
+              <h2 style="color:var(--text-bright); font-size:1.3rem;">Sentinel-RS 2.0: Bare-Metal Network Scanner</h2>
               <p style="color:var(--text-dim); font-size:0.82rem;">Multi-threaded Rayon socket auditor scanning 65,535 ports in sub-50ms.</p>
             </div>
-            <button class="btn-deploy-glow" onclick="runSentinelScan()">⚡ Scan Localhost (Sub-50ms)</button>
+            <button class="btn-deploy-glow" onclick="runSentinelScan()">Scan Localhost (Sub-50ms)</button>
           </div>
-          <div id="sentinel-scan-output" style="background:#04060a; border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; font-family:var(--font-mono); font-size:0.82rem; color:#7dd3fc; height:240px; overflow-y:auto;">
+          <div id="sentinel-scan-output" style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; font-family:var(--font-mono); font-size:0.82rem; color:#7dd3fc; height:240px; overflow-y:auto;">
 Click 'Scan Localhost' to execute bare-metal parallel port scan...
           </div>
         </div>
@@ -985,30 +978,30 @@ Click 'Scan Localhost' to execute bare-metal parallel port scan...
         <div class="lab-card">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
             <div>
-              <h2 style="color:var(--text-bright); font-size:1.3rem;">📈 DooM Vault 2.0: Multi-Chain FinTech & Whale Radar</h2>
+              <h2 style="color:var(--text-bright); font-size:1.3rem;">DooM Vault 2.0: Multi-Chain FinTech & Whale Radar</h2>
               <p style="color:var(--text-dim); font-size:0.82rem;">Real-time price feeds, autonomous whale anomaly radar, and risk-bounded paper trading.</p>
             </div>
-            <button class="btn-header-action" onclick="triggerWhaleCheck()">🐳 Scan Whale Transactions</button>
+            <button class="btn-header-action" onclick="triggerWhaleCheck()">Scan Whale Transactions</button>
           </div>
           <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:0.85rem; margin-bottom:1rem;">
-            <div style="background:#04060a; padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
+            <div style="background:var(--bg-elevated); padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
               <div style="font-size:0.72rem; color:var(--text-dim);">Bitcoin (BTC)</div>
               <div style="font-size:1.5rem; font-weight:800; color:#38bdf8;">$96,420.00</div>
             </div>
-            <div style="background:#04060a; padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
+            <div style="background:var(--bg-elevated); padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
               <div style="font-size:0.72rem; color:var(--text-dim);">Ethereum (ETH)</div>
               <div style="font-size:1.5rem; font-weight:800; color:#10b981;">$3,480.50</div>
             </div>
-            <div style="background:#04060a; padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
+            <div style="background:var(--bg-elevated); padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
               <div style="font-size:0.72rem; color:var(--text-dim);">Solana (SOL)</div>
               <div style="font-size:1.5rem; font-weight:800; color:#818cf8;">$218.75</div>
             </div>
-            <div style="background:#04060a; padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
+            <div style="background:var(--bg-elevated); padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
               <div style="font-size:0.72rem; color:var(--text-dim);">Paper Portfolio</div>
               <div style="font-size:1.5rem; font-weight:800; color:#f59e0b;">$50,000.00</div>
             </div>
           </div>
-          <div id="whale-radar-box" style="background:#04060a; border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; font-family:var(--font-mono); font-size:0.82rem; color:#f59e0b;">
+          <div id="whale-radar-box" style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; font-family:var(--font-mono); font-size:0.82rem; color:#f59e0b;">
 Whale Radar Ready: Monitoring $1,000,000+ transfers...
           </div>
         </div>
@@ -1021,12 +1014,12 @@ Whale Radar Ready: Monitoring $1,000,000+ transfers...
         <div class="lab-card">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
             <div>
-              <h2 style="color:var(--text-bright); font-size:1.3rem;">💰 Mukti Autonomous Economy & Hallucination Insurance</h2>
+              <h2 style="color:var(--text-bright); font-size:1.3rem;">Mukti Autonomous Economy & Hallucination Insurance</h2>
               <p style="color:var(--text-dim); font-size:0.82rem;">Autonomous staking bonds insuring code quality. Slashing agent stake on AST errors.</p>
             </div>
-            <button class="btn-deploy-glow" onclick="createInsurancePolicy()">🛡️ Create 1000 MUKTI Policy</button>
+            <button class="btn-deploy-glow" onclick="createInsurancePolicy()">Create 1000 MUKTI Policy</button>
           </div>
-          <div id="mukti-policy-box" style="background:#04060a; border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; font-family:var(--font-mono); font-size:0.82rem; color:#86efac;">
+          <div id="mukti-policy-box" style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; font-family:var(--font-mono); font-size:0.82rem; color:#86efac;">
 Click 'Create 1000 MUKTI Policy' to lock autonomous code insurance bond...
           </div>
         </div>
@@ -1037,10 +1030,10 @@ Click 'Create 1000 MUKTI Policy' to lock autonomous code insurance bond...
     <div id="view-sql" class="view-panel">
       <div class="lab-container">
         <div class="lab-card">
-          <h2 style="color:var(--text-bright); font-size:1.3rem; margin-bottom:0.75rem;">🗄️ SQL Studio & Schema Explorer</h2>
-          <textarea id="sql-query-input" style="width:100%; height:75px; background:#04060a; border:1px solid var(--border-subtle); border-radius:8px; color:#93c5fd; font-family:var(--font-mono); font-size:0.82rem; padding:0.6rem;">SELECT 1 as live_status, 'Saleha DB Engine' as name, 99.98 as uptime_pct;</textarea>
+          <h2 style="color:var(--text-bright); font-size:1.3rem; margin-bottom:0.75rem;">SQL Studio & Schema Explorer</h2>
+          <textarea id="sql-query-input" style="width:100%; height:75px; background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; color:#93c5fd; font-family:var(--font-mono); font-size:0.82rem; padding:0.6rem;">SELECT 1 as live_status, 'Saleha DB Engine' as name, 99.98 as uptime_pct;</textarea>
           <button class="btn-deploy-glow" style="margin-top:0.5rem;" onclick="executeSQLQuery()">▶ Run SQL Query</button>
-          <div id="sql-result-box" style="margin-top:1rem; background:#04060a; border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; color:#fff; font-family:var(--font-mono); font-size:0.82rem;"></div>
+          <div id="sql-result-box" style="margin-top:1rem; background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; color:var(--text-bright); font-family:var(--font-mono); font-size:0.82rem;"></div>
         </div>
       </div>
     </div>
@@ -1049,9 +1042,9 @@ Click 'Create 1000 MUKTI Policy' to lock autonomous code insurance bond...
     <div id="view-secrets" class="view-panel">
       <div class="lab-container">
         <div class="lab-card">
-          <h2 style="color:var(--text-bright); font-size:1.3rem; margin-bottom:0.75rem;">🔑 Encrypted Secrets Vault</h2>
+          <h2 style="color:var(--text-bright); font-size:1.3rem; margin-bottom:0.75rem;">Encrypted Secrets Vault</h2>
           <p style="color:var(--text-dim); font-size:0.82rem; margin-bottom:1rem;">Environment variables and secure API credentials.</p>
-          <button class="btn-deploy-glow" onclick="showToast('Injected .env file into workspace!', 'success')">⚡ Inject .env File</button>
+          <button class="btn-deploy-glow" onclick="showToast('Injected .env file into workspace!', 'success')">Inject .env File</button>
         </div>
       </div>
     </div>
@@ -1216,7 +1209,7 @@ body { margin: 0; background: #020617; color: #f8fafc; font-family: sans-serif; 
       if (!isWorkbenchOpen) toggleWorkbenchView();
 
       const tl = document.getElementById('wb-timeline');
-      tl.innerHTML = `<div style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.3); padding:0.65rem; border-radius:7px; color:#fff;"><strong>User Goal:</strong> ${prompt}</div>`;
+      tl.innerHTML = `<div style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.3); padding:0.65rem; border-radius:7px; color:var(--text-bright);"><strong>User Goal:</strong> ${prompt}</div>`;
       
       const stages = [
         { name: 'Planner & Architect', text: 'Deconstructing intent into AST module graph...', icon: '🧠' },
@@ -1569,7 +1562,7 @@ body { margin: 0; background: #020617; color: #f8fafc; font-family: sans-serif; 
           const rows = d.rows || [];
           let html = `<table style="width:100%; border-collapse:collapse; font-size:0.78rem;">`;
           html += `<thead><tr>` + cols.map(c => `<th style="padding:0.4rem; background:#0e1320; color:var(--accent); text-align:left; border:1px solid var(--border-subtle);">${c}</th>`).join('') + `</tr></thead>`;
-          html += `<tbody>` + rows.map(r => `<tr>` + r.map(v => `<td style="padding:0.4rem; background:#04060a; border:1px solid var(--border-subtle);">${v}</td>`).join('') + `</tr>`).join('') + `</tbody></table>`;
+          html += `<tbody>` + rows.map(r => `<tr>` + r.map(v => `<td style="padding:0.4rem; background:var(--bg-elevated); border:1px solid var(--border-subtle);">${v}</td>`).join('') + `</tr>`).join('') + `</tbody></table>`;
           document.getElementById('sql-result-box').innerHTML = rows.length ? html : 'Query returned no rows.';
           showToast(`Query returned ${rows.length} row(s)`, 'success');
         } else {
