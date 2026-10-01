@@ -1,10 +1,10 @@
 ---
 // Saleha landing page.
 //
-// Every claim here is something the code does and a reader can check: the
-// terminal and receipt text is a real `saleha fix` run (paths shortened), and
-// the agent count comes from @saleha/core, the one place it is recorded.
-// No speed, accuracy or usage numbers appear until a benchmark backs them.
+// Every claim here is something the code does and a reader can check. The
+// terminal, search log, receipt and NOT_FIXED text are real `saleha fix`
+// runs (paths shortened); the studio picture is a screenshot of the real
+// app. No speed, accuracy or usage numbers until a benchmark backs them.
 import { AGENT_COUNT } from "@saleha/core";
 
 const REPO = "https://github.com/MDaftab76678-1945/Saleha";
@@ -15,222 +15,246 @@ const INSTALL = `pip install "git+${REPO}"`;
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Saleha — fixes failing tests, keeps only what the tests prove</title>
-  <meta name="description" content="Saleha is an open-source coding agent that runs on your machine. It fixes failing tests and keeps a change only when a clean checkout proves it; otherwise your code is left as it was." />
-  <meta name="theme-color" content="#f7f6f2" />
+  <title>Saleha — fixes you can prove</title>
+  <meta name="description" content="Saleha is an open-source coding agent that runs on your machine. It keeps a change only when your tests prove it; otherwise your code stays exactly as it was." />
+  <meta name="theme-color" content="#fbfaf7" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,500&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #f7f6f2;
-      --surface: #ffffff;
-      --ink: #141413;
-      --ink-2: #3d3d3a;
-      --muted: #6b6a66;
-      --line: #e4e2db;
-      --line-2: #d6d3ca;
-      --accent: #1d5c46;
-      --accent-soft: #e7efe9;
-      --term-bg: #16171a;
-      --term-ink: #e6e4dd;
-      --term-dim: #8b8a85;
-      --ok: #7fc59b;
-      --bad: #e58c7a;
+      --bg: #fbfaf7;
+      --panel: #ffffff;
+      --ink: #0f0f0e;
+      --ink-2: #3a3a37;
+      --muted: #6b6a65;
+      --line: #ebe9e3;
+      --line-2: #dcd9d0;
+      --ok: #157a52;
+      --ok-soft: #e6f2ec;
+      --bad: #c4513a;
+      --bad-soft: #f8e9e5;
+      --amber-soft: #fbf1dc;
+      --term: #121214;
+      --term-2: #1c1c20;
+      --term-ink: #e8e6df;
+      --term-dim: #85847e;
       --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-      --serif: "Newsreader", Georgia, "Times New Roman", serif;
-      --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-      --wrap: 1160px;
+      --serif: "Newsreader", Georgia, serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --wrap: 1200px;
     }
-    /* JetBrains Mono draws >= as one glyph; code must show what was typed. */
-    code, pre, .inline-code, .install, .term pre { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--ink);
-      font-family: var(--sans);
-      font-size: 16px;
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; }
+    code, pre, .mono { font-family: var(--mono); font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+    .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 32px; }
+
+    /* nav */
+    .nav { position: sticky; top: 0; z-index: 30; background: rgba(251, 250, 247, 0.82); backdrop-filter: saturate(150%) blur(12px); border-bottom: 1px solid transparent; transition: border-color .2s; }
+    .nav.scrolled { border-bottom-color: var(--line); }
+    .nav .wrap { height: 68px; display: flex; align-items: center; gap: 36px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; letter-spacing: -0.02em; }
+    .mark { width: 28px; height: 28px; border-radius: 8px; background: var(--ink); color: var(--bg); display: grid; place-items: center; font: italic 500 19px/1 var(--serif); }
+    .links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); }
+    .links a:hover { color: var(--ink); }
+    .nav-cta { margin-left: auto; display: flex; gap: 10px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 999px; font-size: 15px; font-weight: 500; border: 1px solid transparent; cursor: pointer; transition: background .15s, transform .15s; white-space: nowrap; }
+    .btn:active { transform: translateY(1px); }
+    .btn-ink { background: var(--ink); color: #fff; }
+    .btn-ink:hover { background: #2a2a28; }
+    .btn-soft { background: #eeece6; color: var(--ink); }
+    .btn-soft:hover { background: #e5e2da; }
+    .btn-lg { height: 50px; padding: 0 26px; font-size: 16px; }
+    .gh { width: 18px; height: 18px; }
+
+    /* hero */
+    .hero { padding: 96px 0 0; text-align: center; }
+    .pill { display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px 6px 8px; border: 1px solid var(--line-2); background: var(--panel); border-radius: 999px; font-size: 14px; color: var(--ink-2); }
+    .pill b { font-weight: 600; font-size: 12px; color: var(--ok); background: var(--ok-soft); padding: 2px 8px; border-radius: 999px; }
+    h1 { margin: 26px auto 22px; font-size: clamp(52px, 8.4vw, 104px); line-height: 0.98; letter-spacing: -0.045em; font-weight: 600; max-width: 12ch; }
+    h1 em { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.02em; }
+    .sub { margin: 0 auto; max-width: 620px; font-size: 20px; line-height: 1.55; color: var(--ink-2); }
+    .hero-cta { margin-top: 36px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .install { margin: 22px auto 0; display: inline-flex; align-items: center; gap: 12px; max-width: 100%; padding: 8px 8px 8px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 13.5px; color: var(--ink-2); }
+    .install code { overflow-x: auto; white-space: nowrap; scrollbar-width: none; min-width: 0; }
+    .install code::-webkit-scrollbar { display: none; }
+    .install .p { color: var(--muted); margin-right: 8px; user-select: none; }
+    .copy { flex: none; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--bg); font: 500 12.5px var(--sans); color: var(--ink-2); cursor: pointer; }
+    .copy:hover { background: #f1efe9; }
+
+    /* stage */
+    .stage { position: relative; margin: 72px auto 0; max-width: 1280px; padding: 0 24px; }
+    .stage-bg {
+      position: relative; border-radius: 28px; overflow: hidden; padding: 72px 56px 0; min-height: 640px;
+      background:
+        radial-gradient(55% 75% at 12% 18%, #ffd8c4 0%, rgba(255,216,196,0) 62%),
+        radial-gradient(48% 70% at 88% 14%, #dcd7ff 0%, rgba(220,215,255,0) 60%),
+        radial-gradient(60% 70% at 55% 105%, #c8efdb 0%, rgba(200,239,219,0) 62%),
+        #f2eee6;
     }
-    a { color: inherit; }
-    .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 28px; }
+    .stage-bg::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(15,15,14,0.07) 1px, transparent 1px); background-size: 16px 16px; mask-image: linear-gradient(#000, rgba(0,0,0,0.35)); pointer-events: none; }
+    .app-shot { position: relative; margin-left: auto; width: 76%; border-radius: 14px 14px 0 0; overflow: hidden; box-shadow: 0 30px 80px -30px rgba(40, 30, 20, 0.45), 0 0 0 1px rgba(15,15,14,0.08); background: #fff; }
+    .app-shot .bar { height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 14px; background: #f3f1ec; border-bottom: 1px solid var(--line); }
+    .app-shot .bar span { width: 10px; height: 10px; border-radius: 50%; background: #dad6cc; }
+    .app-shot .bar em { margin-left: 10px; font: normal 500 12px var(--sans); color: var(--muted); }
+    .app-shot img { display: block; width: 100%; height: auto; }
+    .term { position: absolute; left: 56px; bottom: 56px; width: min(560px, 52%); background: var(--term); color: var(--term-ink); border-radius: 14px; box-shadow: 0 40px 90px -30px rgba(10, 10, 12, 0.6), 0 0 0 1px rgba(255,255,255,0.06); overflow: hidden; text-align: left; }
+    .term .bar { height: 36px; display: flex; align-items: center; gap: 7px; padding: 0 14px; background: var(--term-2); }
+    .term .bar span { width: 10px; height: 10px; border-radius: 50%; background: #3b3b41; }
+    .term .bar em { margin-left: 10px; font: normal 500 12px var(--sans); color: var(--term-dim); }
+    .term pre { margin: 0; padding: 18px 20px 22px; font-size: 13px; line-height: 1.75; white-space: pre; overflow-x: auto; }
+    .term .l { display: block; opacity: 0; animation: line .35s ease forwards; }
+    .d { color: var(--term-dim); } .g { color: #84d1a6; } .r { color: #ee9a87; } .w { color: #fff; font-weight: 500; }
+    @keyframes line { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-    /* Navigation */
-    .nav {
-      position: sticky; top: 0; z-index: 20;
-      background: rgba(247, 246, 242, 0.86);
-      backdrop-filter: saturate(140%) blur(10px);
-      border-bottom: 1px solid var(--line);
-    }
-    .nav .wrap { display: flex; align-items: center; height: 64px; gap: 28px; }
-    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 600; font-size: 17px; letter-spacing: -0.01em; }
-    .mark {
-      width: 26px; height: 26px; border-radius: 7px; background: var(--ink);
-      display: grid; place-items: center; color: var(--bg); font-family: var(--serif); font-size: 17px; line-height: 1;
-    }
-    .nav-links { display: flex; gap: 24px; margin-left: 12px; }
-    .nav-links a { text-decoration: none; color: var(--ink-2); font-size: 14.5px; }
-    .nav-links a:hover { color: var(--ink); }
-    .nav-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+    /* works with */
+    .works { padding: 64px 0 24px; text-align: center; }
+    .works p { margin: 0 0 22px; font-size: 14px; color: var(--muted); }
+    .works ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 46px; }
+    .works li { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; color: #8a8882; }
+    .works li.mono { font-size: 19px; font-weight: 500; letter-spacing: 0; }
 
-    .btn {
-      display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px;
-      border-radius: 9px; font-size: 14.5px; font-weight: 500; text-decoration: none; cursor: pointer;
-      border: 1px solid transparent; transition: background .15s ease, border-color .15s ease;
-    }
-    .btn-dark { background: var(--ink); color: #fff; }
-    .btn-dark:hover { background: #2b2b29; }
-    .btn-line { background: transparent; border-color: var(--line-2); color: var(--ink); }
-    .btn-line:hover { background: #efede6; }
-    .btn-lg { height: 48px; padding: 0 22px; font-size: 15.5px; border-radius: 10px; }
+    /* feature rows */
+    section.block { padding: 120px 0; }
+    .eyebrow { font: 600 13px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 16px; }
+    h2 { margin: 0 0 18px; font-size: clamp(36px, 4.6vw, 56px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 600; }
+    h2 em { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.015em; }
+    .lead { margin: 0; font-size: 18.5px; line-height: 1.6; color: var(--ink-2); max-width: 34em; }
+    .row { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 72px; align-items: center; }
+    .row > * { min-width: 0; }
+    .row + .row { margin-top: 140px; }
+    .row.flip .copy-col { order: 2; }
+    .note { margin-top: 22px; font-size: 14.5px; color: var(--muted); }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 1px 2px rgba(15,15,14,0.03), 0 24px 60px -36px rgba(15,15,14,0.25); overflow: hidden; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
+    .card-head b { color: var(--ink); font-weight: 600; }
 
-    /* Hero */
-    .hero { padding: 88px 0 72px; }
-    .hero .wrap { display: grid; grid-template-columns: 1fr 1.08fr; gap: 56px; align-items: center; }
-    .hero .wrap > *, .split > *, .grid4 > *, .limits > * { min-width: 0; }
-    .eyebrow {
-      display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--accent);
-      background: var(--accent-soft); border: 1px solid #cfe0d6; padding: 4px 10px; border-radius: 999px; font-weight: 500;
-    }
-    h1 {
-      font-family: var(--serif); font-weight: 400; font-size: clamp(40px, 5.2vw, 64px);
-      line-height: 1.04; letter-spacing: -0.02em; margin: 20px 0 20px;
-    }
-    .lede { font-size: 18.5px; color: var(--ink-2); max-width: 34em; margin: 0 0 30px; }
-    .install {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 12px 12px 16px;
-      font-family: var(--mono); font-size: 13.5px; color: var(--ink); max-width: 520px; min-width: 0;
-    }
-    .install code { min-width: 0; }
-    .install code { white-space: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
-    .install .dollar { color: var(--muted); user-select: none; margin-right: 8px; }
-    .copy {
-      flex: none; height: 30px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line-2);
-      background: var(--bg); font: 500 12.5px var(--sans); color: var(--ink-2); cursor: pointer;
-    }
-    .copy:hover { background: #efede6; }
-    .hero-cta { display: flex; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
-    .hero-note { margin-top: 16px; font-size: 13.5px; color: var(--muted); }
+    .code { margin: 0; padding: 14px 0; font-size: 13.5px; line-height: 1.85; overflow-x: auto; }
+    .code div { display: grid; grid-template-columns: 52px 1fr auto; padding-right: 18px; white-space: pre; }
+    .code .n { color: #a8a69f; text-align: right; padding-right: 18px; user-select: none; }
+    .code .hot { background: var(--amber-soft); }
+    .code .hot .n { color: #a86a12; }
+    .tag { font: 500 11.5px var(--sans); color: #a86a12; align-self: center; padding-left: 12px; }
+    .card-foot { padding: 12px 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); background: #fcfbf8; }
 
-    /* Terminal */
-    .term {
-      background: var(--term-bg); color: var(--term-ink); border-radius: 14px;
-      box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 24px 60px -24px rgba(20,20,19,.35);
-      border: 1px solid #26272b; overflow: hidden;
-    }
-    .term-bar { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #26272b; }
-    .dot { width: 11px; height: 11px; border-radius: 50%; background: #3a3b40; }
-    .term-title { margin-left: 8px; font: 500 12px var(--sans); color: var(--term-dim); }
-    .term pre {
-      margin: 0; padding: 18px 20px 20px; font: 400 13px/1.7 var(--mono); white-space: pre; overflow-x: auto;
-      font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0;
-    }
-    .t-dim { color: var(--term-dim); }
-    .t-ok { color: var(--ok); }
-    .t-bad { color: var(--bad); }
-    .t-strong { color: #fff; font-weight: 500; }
+    .tries { list-style: none; margin: 0; padding: 8px 0; }
+    .tries li { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 10px 18px; font-size: 13.5px; border-top: 1px solid var(--line); }
+    .tries li:first-child { border-top: 0; }
+    .tries code { font-size: 13px; color: var(--ink); white-space: pre; }
+    .tries .res { font-size: 12.5px; color: var(--muted); }
+    .x, .v { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+    .x { background: var(--bad-soft); color: var(--bad); }
+    .v { background: var(--ok-soft); color: var(--ok); }
+    .tries li.win { background: #f6fbf8; }
+    .tries li.win .res { color: var(--ok); font-weight: 600; }
 
-    /* Promises */
-    .band { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface); }
-    .promises { display: grid; grid-template-columns: repeat(3, 1fr); }
-    .promise { padding: 34px 28px; border-left: 1px solid var(--line); }
-    .promise:first-child { border-left: 0; }
-    .promise h3 { margin: 0 0 8px; font-size: 16.5px; font-weight: 600; letter-spacing: -0.01em; }
-    .promise p { margin: 0; color: var(--ink-2); font-size: 15px; }
+    .duo { display: grid; gap: 16px; }
+    .rc dl { margin: 0; padding: 6px 18px 10px; display: grid; grid-template-columns: 1fr auto; font-size: 14px; }
+    .rc dt { padding: 10px 0; color: var(--ink-2); border-top: 1px solid var(--line); }
+    .rc dd { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); text-align: right; font: 500 12.5px var(--mono); }
+    .rc dt:first-of-type, .rc dd:first-of-type { border-top: 0; }
+    .ok { color: var(--ok); } .bad { color: var(--bad); }
+    .badge { font: 600 11.5px var(--sans); padding: 3px 10px; border-radius: 999px; letter-spacing: 0.02em; }
+    .badge.ok { background: var(--ok-soft); }
+    .badge.bad { background: var(--bad-soft); }
+    .nf { padding: 16px 18px; font-size: 14px; color: var(--ink-2); }
+    .nf code { font-size: 12.5px; background: #f4f2ec; padding: 2px 6px; border-radius: 6px; }
 
-    /* Sections */
-    section.block { padding: 104px 0; }
-    .kicker { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
-    h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(32px, 3.6vw, 44px); line-height: 1.1; letter-spacing: -0.015em; margin: 0 0 16px; }
-    .section-lede { font-size: 17.5px; color: var(--ink-2); max-width: 40em; margin: 0; }
+    /* dark band */
+    .band { background: #0f0f0e; color: #f3f1ea; padding: 120px 0; }
+    .band .eyebrow { color: #8f8d86; }
+    .band h2 { color: #fff; max-width: 14ch; }
+    .band .lead { color: #c9c6bd; }
+    .checks { margin-top: 64px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 1px solid #2a2a27; }
+    .checks div { padding: 28px 28px 0 0; }
+    .checks div + div { padding-left: 28px; border-left: 1px solid #2a2a27; }
+    .checks .k { font: 500 13px var(--mono); color: #84d1a6; }
+    .checks h3 { margin: 12px 0 8px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; color: #fff; }
+    .checks p { margin: 0; font-size: 15px; color: #b3b0a7; }
+    .fine { margin-top: 48px; font-size: 14.5px; color: #8f8d86; }
 
-    .steps { margin-top: 56px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; border-top: 1px solid var(--line-2); }
-    .step { padding: 22px 22px 0 0; }
-    .step + .step { padding-left: 22px; border-left: 1px solid var(--line); }
-    .step .n { font: 500 13px var(--mono); color: var(--muted); }
-    .step h3 { margin: 10px 0 8px; font-size: 17px; font-weight: 600; }
-    .step p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+    /* everywhere */
+    .three { margin-top: 56px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 26px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .tile h3 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
+    .tile p { margin: 0; font-size: 15px; color: var(--ink-2); }
+    .tile .demo { margin-top: auto; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+    .tile .demo pre { margin: 0; padding: 14px 16px; background: var(--term); color: var(--term-ink); font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; }
+    .pr { padding: 14px 16px; background: #fcfbf8; font-size: 13px; }
+    .pr .t { font-weight: 600; color: var(--ink); }
+    .pr .m { color: var(--muted); font-size: 12px; margin: 2px 0 10px; }
+    .pr .bx { border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 10px 12px; }
+    .pr .bx b { color: var(--ok); }
+    .tile img { display: block; width: 100%; height: auto; }
 
-    .split { display: grid; grid-template-columns: 0.95fr 1.05fr; gap: 64px; align-items: start; }
-    .checklist { list-style: none; padding: 0; margin: 28px 0 0; }
-    .checklist li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 15.5px; color: var(--ink-2); }
-    .checklist li:last-child { border-bottom: 1px solid var(--line); }
-    .tick { width: 18px; height: 18px; margin-top: 3px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+    /* faq */
+    .faq { max-width: 860px; margin: 48px auto 0; }
+    details { border-top: 1px solid var(--line-2); padding: 22px 4px; }
+    details:last-child { border-bottom: 1px solid var(--line-2); }
+    summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; font-weight: 400; font-size: 24px; color: var(--muted); transition: transform .2s; }
+    details[open] summary::after { transform: rotate(45deg); }
+    details p { margin: 14px 0 0; font-size: 16.5px; color: var(--ink-2); max-width: 46em; }
 
-    .receipt { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 18px 40px -28px rgba(20,20,19,.3); }
-    .receipt-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); }
-    .receipt-head strong { font-size: 15px; }
-    .badge { font: 600 12px var(--sans); color: var(--accent); background: var(--accent-soft); border: 1px solid #cfe0d6; padding: 3px 9px; border-radius: 999px; letter-spacing: .02em; }
-    .receipt dl { margin: 0; padding: 6px 20px 8px; display: grid; grid-template-columns: 1fr auto; font-size: 14.5px; }
-    .receipt dt { padding: 11px 0; color: var(--ink-2); border-top: 1px solid var(--line); }
-    .receipt dd { margin: 0; padding: 11px 0; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 13px; text-align: right; }
-    .receipt dt:first-of-type, .receipt dd:first-of-type { border-top: 0; }
-    .pass { color: #1f7a4d; } .fail { color: #b4472f; }
-    .receipt-foot { padding: 14px 20px 18px; font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--line); background: #fbfaf7; }
+    /* closing */
+    .closing { text-align: center; padding: 140px 0 120px; }
+    .closing h2 { font-size: clamp(44px, 6.5vw, 84px); max-width: 13ch; margin: 0 auto 22px; }
+    footer { border-top: 1px solid var(--line); padding: 56px 0 64px; }
+    .foot { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 32px; font-size: 14.5px; }
+    .foot h4 { margin: 0 0 14px; font-size: 13px; font-weight: 600; color: var(--ink); }
+    .foot a { display: block; color: var(--muted); margin: 0 0 10px; }
+    .foot a:hover { color: var(--ink); }
+    .foot a.brand { display: flex; color: var(--ink); }
+    .foot p { margin: 14px 0 0; color: var(--muted); max-width: 26em; }
+    .legal { margin-top: 48px; font-size: 13px; color: var(--muted); }
 
-    .grid4 { margin-top: 48px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 26px 26px 24px; }
-    .card h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
-    .card p { margin: 0 0 14px; color: var(--ink-2); font-size: 15px; }
-    .card code, .inline-code { font-family: var(--mono); font-size: 13px; background: #f1efe8; border: 1px solid var(--line); padding: 2px 7px; border-radius: 6px; color: var(--ink); }
-    .card .cmds { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+    /* reveal */
+    .reveal { opacity: 0; transform: translateY(16px); transition: opacity .7s ease, transform .7s ease; }
+    .reveal.in { opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } .term .l { animation: none; opacity: 1; } }
 
-    .platform { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 48px; border-top: 1px solid var(--line-2); }
-    .platform div { padding: 22px 22px 0 0; }
-    .platform div + div { padding-left: 22px; border-left: 1px solid var(--line); }
-    .platform h3 { margin: 0 0 8px; font-size: 16.5px; font-weight: 600; }
-    .platform p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
-
-    .limits { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 32px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
-    .limits h3 { margin: 0 0 10px; font-size: 16.5px; font-weight: 600; }
-    .limits ul { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 15px; }
-    .limits li { margin: 6px 0; }
-
-    .cta { text-align: center; padding: 112px 0; border-top: 1px solid var(--line); }
-    .cta h2 { margin-bottom: 14px; }
-    .cta .install { margin: 28px auto 0; text-align: left; }
-
-    footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--muted); font-size: 14px; }
-    footer .wrap { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
-    footer a { text-decoration: none; color: var(--ink-2); margin-left: 22px; }
-    footer a:hover { color: var(--ink); }
-
-    @media (max-width: 960px) {
-      .hero .wrap, .split { grid-template-columns: 1fr; gap: 40px; }
-      .hero { padding-top: 56px; }
-      .steps, .platform { grid-template-columns: 1fr 1fr; }
-      .step, .platform div { padding: 22px 16px 22px 0 !important; border-left: 0 !important; border-bottom: 1px solid var(--line); }
-      .promises { grid-template-columns: 1fr; }
-      .promise { border-left: 0; border-top: 1px solid var(--line); }
-      .promise:first-child { border-top: 0; }
-      .grid4, .limits { grid-template-columns: 1fr; }
-      .nav-links { display: none; }
+    @media (max-width: 1000px) {
+      .links { display: none; }
+      .row, .row.flip { grid-template-columns: 1fr; gap: 40px; }
+      .row.flip .copy-col { order: 0; }
+      .checks { grid-template-columns: 1fr 1fr; }
+      .checks div { padding: 24px 16px 24px 0 !important; border-left: 0 !important; border-bottom: 1px solid #2a2a27; }
+      .three { grid-template-columns: 1fr; }
+      .stage-bg { padding: 40px 20px 24px; min-height: 0; }
+      .app-shot { width: 100%; border-radius: 14px; }
+      .term { position: relative; left: auto; bottom: auto; width: 100%; margin-top: -40px; }
+      .foot { grid-template-columns: 1fr 1fr; }
     }
     @media (max-width: 560px) {
       .wrap { padding: 0 18px; }
-      .steps, .platform { grid-template-columns: 1fr; }
+      .hero { padding-top: 56px; }
+      .sub { font-size: 17.5px; }
+      .nav-cta .btn-soft { display: none; }
+      .checks { grid-template-columns: 1fr; }
       .term pre { font-size: 11.5px; }
-      footer a { margin: 0 18px 0 0; }
+      .stage { padding: 0 12px; }
     }
   </style>
 </head>
 <body>
-  <header class="nav">
+  <header class="nav" id="nav">
     <div class="wrap">
       <a class="brand" href="#top"><span class="mark">S</span>Saleha</a>
-      <nav class="nav-links">
+      <nav class="links">
         <a href="#how">How it works</a>
-        <a href="#proof">Proof receipt</a>
-        <a href="#where">Where it runs</a>
-        <a href="#platform">Platform</a>
+        <a href="#proof">Proof</a>
+        <a href="#everywhere">Where it runs</a>
+        <a href="#faq">FAQ</a>
       </nav>
-      <div class="nav-right">
-        <a class="btn btn-line" href={REPO}>GitHub</a>
-        <a class="btn btn-dark" href="#install">Install</a>
+      <div class="nav-cta">
+        <a class="btn btn-soft" href={REPO}>
+          <svg class="gh" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.4-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          GitHub
+        </a>
+        <a class="btn btn-ink" href="#get-started">Get started</a>
       </div>
     </div>
   </header>
@@ -238,218 +262,186 @@ const INSTALL = `pip install "git+${REPO}"`;
   <main id="top">
     <section class="hero">
       <div class="wrap">
-        <div>
-          <span class="eyebrow">Open source · MIT · runs on your machine</span>
-          <h1>Fixes failing tests. Keeps only what the tests prove.</h1>
-          <p class="lede">
-            Saleha traces your failing tests to the lines most likely at fault, tries small fixes,
-            and asks a local model when it needs to. A change stays only when a clean checkout
-            proves it — otherwise your code is left exactly as it was.
-          </p>
-          <div class="install" id="install">
-            <code><span class="dollar">$</span>{INSTALL}</code>
-            <button class="copy" type="button" data-copy={INSTALL}>Copy</button>
-          </div>
-          <div class="hero-cta">
-            <a class="btn btn-dark btn-lg" href="#how">See how it works</a>
-            <a class="btn btn-line btn-lg" href={REPO}>View on GitHub</a>
-          </div>
-          <p class="hero-note">Then run <span class="inline-code">saleha fix</span> in any git repo with a failing test.</p>
+        <span class="pill"><b>Open source</b> A coding agent that runs on your machine</span>
+        <h1>Fixes you can <em>prove.</em></h1>
+        <p class="sub">Saleha finds why your tests fail and fixes it. It keeps a change only when your tests prove it — otherwise your code stays exactly as it was.</p>
+        <div class="hero-cta">
+          <a class="btn btn-ink btn-lg" href="#get-started">Get started</a>
+          <a class="btn btn-soft btn-lg" href="#how">See how it works</a>
         </div>
+      </div>
 
-        <div class="term" aria-label="A real saleha fix run">
-          <div class="term-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="term-title">saleha fix</span></div>
-<pre><span class="t-dim">$</span> saleha fix
-<span class="t-dim">baseline</span>  1 failing test
-<span class="t-dim">localize</span>  pricing.py:3, pricing.py:5
-<span class="t-dim">search  </span>  pricing.py:3  '&gt;' → '&gt;='  whole suite passes
-<span class="t-dim">          1 edit tried in 1.5s, no model</span>
-<span class="t-dim">receipt </span>  proving the fix against HEAD
-
-<span class="t-strong">FIXED</span>  pricing.py
-
-<span class="t-dim">@@ -1,5 +1,5 @@</span>
- def bulk_discount(quantity):
-<span class="t-bad">-    if quantity &gt; 10:</span>
-<span class="t-ok">+    if quantity &gt;= 10:</span>
-         return 0.10
-
-<span class="t-strong">Proof receipt: PROVEN</span>
-  <span class="t-ok">✓</span> tests with the change          PASS
-  <span class="t-ok">✓</span> same tests without it          FAIL
-  <span class="t-ok">✓</span> clean checkout of the base     PASS
-  <span class="t-ok">✓</span> test weakening                 none</pre>
+      <div class="stage reveal">
+        <div class="stage-bg">
+          <div class="app-shot">
+            <div class="bar"><span></span><span></span><span></span><em>Saleha Studio</em></div>
+            <img src="/app-home.png" alt="The Saleha studio: a prompt box, start cards and recent runs" width="2560" height="1600" />
+          </div>
+          <div class="term" aria-label="A real saleha fix run">
+            <div class="bar"><span></span><span></span><span></span><em>~/shop — saleha fix</em></div>
+<pre><span class="l" style="animation-delay:.2s"><span class="d">$</span> saleha fix</span><span class="l" style="animation-delay:.6s"><span class="d">baseline </span> 1 failing test</span><span class="l" style="animation-delay:1s"><span class="d">localize </span> pricing.py:3, pricing.py:5</span><span class="l" style="animation-delay:1.4s"><span class="d">search   </span> pricing.py:3  '&gt;' → '&gt;='  <span class="g">suite passes</span></span><span class="l" style="animation-delay:1.8s"><span class="d">receipt  </span> proving the fix against HEAD</span><span class="l" style="animation-delay:2.2s"> </span><span class="l" style="animation-delay:2.4s"><span class="r">-    if quantity &gt; 10:</span></span><span class="l" style="animation-delay:2.5s"><span class="g">+    if quantity &gt;= 10:</span></span><span class="l" style="animation-delay:2.7s"> </span><span class="l" style="animation-delay:2.9s"><span class="w">Proof receipt: PROVEN</span></span><span class="l" style="animation-delay:3.1s">  <span class="g">✓</span> passes with the change, fails without it</span><span class="l" style="animation-delay:3.3s">  <span class="g">✓</span> passes in a clean checkout · no test weakened</span></pre>
+          </div>
         </div>
       </div>
     </section>
 
-    <div class="band">
-      <div class="wrap promises">
-        <div class="promise">
-          <h3>Local by default</h3>
-          <p>Runs with Ollama on your own hardware. With <span class="inline-code">--no-model</span> it needs no model at all.</p>
-        </div>
-        <div class="promise">
-          <h3>Proven, or untouched</h3>
-          <p>A fix is kept only when its receipt says PROVEN. Anything else is taken back out, and you are told why.</p>
-        </div>
-        <div class="promise">
-          <h3>A receipt you can read</h3>
-          <p>Every result lists what ran, what passed and what failed — and says plainly what it does not prove.</p>
-        </div>
+    <section class="works">
+      <div class="wrap">
+        <p>Works with the tools you already use</p>
+        <ul>
+          <li>Ollama</li><li class="mono">pytest</li><li>Jest</li><li>Vitest</li><li class="mono">cargo</li><li>GitHub Actions</li><li>VS Code</li>
+        </ul>
       </div>
-    </div>
+    </section>
 
     <section class="block" id="how">
       <div class="wrap">
-        <p class="kicker">How it works</p>
-        <h2>From a red test to a proven change</h2>
-        <p class="section-lede">Saleha does the cheap, checkable work first and asks a model only when it has to. Every step can say no.</p>
-        <div class="steps">
-          <div class="step">
-            <span class="n">01</span>
-            <h3>Reproduce</h3>
-            <p>Runs the failing tests again. If they pass on a re-run they are flaky, and nothing is changed.</p>
-          </div>
-          <div class="step">
-            <span class="n">02</span>
-            <h3>Localize</h3>
-            <p>Traces each Python test line by line, or reads the stack traces of other runners, and ranks the likely lines.</p>
-          </div>
-          <div class="step">
-            <span class="n">03</span>
-            <h3>Search</h3>
-            <p>Tries small one-edit fixes at those lines — a comparison, an operator, an off-by-one — with no model.</p>
-          </div>
-          <div class="step">
-            <span class="n">04</span>
-            <h3>Ask a model</h3>
-            <p>If the search finds nothing, a local model edits the code with exact patches. Default: qwen2.5-coder:3b.</p>
-          </div>
-          <div class="step">
-            <span class="n">05</span>
-            <h3>Prove</h3>
-            <p>Checks the change in a clean checkout of HEAD. Unproven changes are reverted before you see them.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="block" id="proof" style="padding-top: 0;">
-      <div class="wrap split">
-        <div>
-          <p class="kicker">Proof receipt</p>
-          <h2>What PROVEN means</h2>
-          <p class="section-lede">A passing test suite is not proof that a change fixed anything. Saleha's receipt checks the change from every side a test run can see.</p>
-          <ul class="checklist">
-            <li><span class="tick">✓</span><span>The tests pass with the change.</span></li>
-            <li><span class="tick">✓</span><span>The same tests fail without it — the change is what made them pass.</span></li>
-            <li><span class="tick">✓</span><span>They pass again in a clean checkout of the base, so nothing local leaked in.</span></li>
-            <li><span class="tick">✓</span><span>No test was deleted, skipped or loosened to get there.</span></li>
-            <li><span class="tick">✓</span><span>A mutation check asks whether the tests would also accept a slightly wrong version. <span class="inline-code">--harden</span> writes the test that tells them apart.</span></li>
-          </ul>
-        </div>
-        <div class="receipt">
-          <div class="receipt-head"><strong>Proof receipt</strong><span class="badge">PROVEN</span></div>
-          <dl>
-            <dt>Compared against</dt><dd>HEAD</dd>
-            <dt>Changed files</dt><dd>1 source, 0 test</dd>
-            <dt>Tests with the change</dt><dd class="pass">PASS · 1.2s</dd>
-            <dt>Same tests without the change</dt><dd class="fail">FAIL · 0.8s</dd>
-            <dt>Clean checkout of the base, with the change</dt><dd class="pass">PASS · 0.7s</dd>
-            <dt>Test weakening</dt><dd>none found</dd>
-            <dt>Concurrency warnings</dt><dd>none found</dd>
-          </dl>
-          <div class="receipt-foot">What this does not prove: that the tests cover every behaviour that matters, or that untested code paths are correct.</div>
-        </div>
-      </div>
-    </section>
-
-    <section class="block" id="where" style="padding-top: 0;">
-      <div class="wrap">
-        <p class="kicker">Where it runs</p>
-        <h2>In your terminal, your CI, and your pull requests</h2>
-        <div class="grid4">
-          <div class="card">
-            <h3>Command line</h3>
-            <p>Point it at a repo with a failing test. Tests are found automatically.</p>
-            <div class="cmds"><code>saleha fix</code><code>saleha fix --no-model</code></div>
+        <div class="row reveal">
+          <div class="copy-col">
+            <p class="eyebrow">01 · Localize</p>
+            <h2>It finds <em>the line.</em></h2>
+            <p class="lead">Saleha runs your tests line by line and ranks the lines your failing tests run but your passing tests don't. For other runners it reads the stack traces.</p>
+            <p class="note">Every failing test is re-run first. A failure that doesn't repeat is reported as flaky, and nothing is touched.</p>
           </div>
           <div class="card">
-            <h3>From a bug report</h3>
-            <p>Give it an issue. It first writes a test that fails because of the bug, then fixes the code against that test.</p>
-            <div class="cmds"><code>saleha fix --issue https://github.com/owner/repo/issues/7</code></div>
-          </div>
-          <div class="card">
-            <h3>GitHub Action</h3>
-            <p><span class="inline-code">mode: fix</span> opens a pull request with the receipt. <span class="inline-code">mode: verify</span> proves or disproves any pull request — from a person or another AI — by running its tests.</p>
-          </div>
-          <div class="card">
-            <h3>Your models, your choice</h3>
-            <p>Any Ollama model locally, a bigger one to escalate to when the first cannot prove a fix, or a cloud model when you choose one.</p>
-            <div class="cmds"><code>saleha fix --escalate qwen3.5:9b</code></div>
+            <div class="card-head"><b>grades.py</b><span>3 tests · 1 failing</span></div>
+<pre class="code mono"><div><span class="n">1</span><span>def average(scores):</span><span></span></div><div><span class="n">2</span><span>    """Mean of a non-empty list."""</span><span></span></div><div class="hot"><span class="n">3</span><span>    total = 0</span><span class="tag">suspect</span></div><div class="hot"><span class="n">4</span><span>    for s in scores:</span><span class="tag">suspect</span></div><div class="hot"><span class="n">5</span><span>        total += s</span><span class="tag">suspect</span></div><div class="hot"><span class="n">6</span><span>    return total / (len(scores) - 1)</span><span class="tag">suspect</span></div><div><span class="n">7</span><span> </span><span></span></div><div><span class="n">8</span><span>def grade(score):</span><span></span></div><div><span class="n">9</span><span>    if score &gt;= 90:</span><span></span></div></pre>
+            <div class="card-foot">Ranked from 1 failing and 2 passing tests in test_grades.py</div>
           </div>
         </div>
-      </div>
-    </section>
 
-    <section class="block" id="platform" style="padding-top: 0;">
-      <div class="wrap">
-        <p class="kicker">Platform</p>
-        <h2>Fix is where it starts</h2>
-        <p class="section-lede">Saleha is a local-first platform for software work. The same rule runs through all of it: an answer counts when a program has checked it.</p>
-        <div class="platform">
-          <div>
-            <h3>{AGENT_COUNT} specialist agents</h3>
-            <p>Planning, review, security, data, docs and more, with program checks on their output and a report of what was verified.</p>
+        <div class="row flip reveal">
+          <div class="copy-col">
+            <p class="eyebrow">02 · Search</p>
+            <h2>The smallest fix <em>first.</em></h2>
+            <p class="lead">At those lines it tries one-edit fixes — a comparison, an operator, an off-by-one — and runs your tests after each. A model is asked only when the search comes up empty; then a local model edits the code.</p>
+            <p class="note">Default model: qwen2.5-coder:3b through Ollama. Bring a bigger one, or a cloud model if you choose.</p>
           </div>
-          <div>
-            <h3>Web Studio</h3>
-            <p>Run <span class="inline-code">saleha serve</span> for a local studio in your browser, with run history and an audit of what executed.</p>
-          </div>
-          <div>
-            <h3>Desktop app</h3>
-            <p>The studio as a native app, with the Saleha engine bundled inside and started for you.</p>
-          </div>
-          <div>
-            <h3>VS Code</h3>
-            <p>Fix, review and codebase search as editor commands, next to your code.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="block" style="padding-top: 0;">
-      <div class="wrap">
-        <div class="limits">
-          <div>
-            <h3>Works with</h3>
-            <ul>
-              <li>Python with pytest</li>
-              <li>JavaScript and TypeScript through <span class="inline-code">npm test</span> — node --test, Jest, Vitest</li>
-              <li>Rust with cargo test</li>
-              <li>Any other runner: pass its command, e.g. <span class="inline-code">saleha fix "go test ./..."</span></li>
-            </ul>
-          </div>
-          <div>
-            <h3>Good to know</h3>
-            <ul>
-              <li>The model-free search edits Python; other languages go straight to the model.</li>
-              <li>It needs a clean git tree, so every change after the run is Saleha's and can be taken back.</li>
-              <li>A receipt is only as strong as your tests. When they are weak, Saleha says so.</li>
+          <div class="card">
+            <div class="card-head"><b>search, no model</b><span>6 edits · 4.0s</span></div>
+            <ul class="tries">
+              <li><span class="x">✕</span><code>grades.py:3  0 → 1</code><span class="res">still fails</span></li>
+              <li><span class="x">✕</span><code>grades.py:5  += → -=</code><span class="res">still fails</span></li>
+              <li><span class="x">✕</span><code>grades.py:6  / → //</code><span class="res">still fails</span></li>
+              <li><span class="x">✕</span><code>grades.py:6  / → *</code><span class="res">still fails</span></li>
+              <li><span class="x">✕</span><code>grades.py:6  - → +</code><span class="res">still fails</span></li>
+              <li class="win"><span class="v">✓</span><code>grades.py:6  "- 1" dropped</code><span class="res">whole suite passes</span></li>
             </ul>
           </div>
         </div>
+
+        <div class="row reveal" id="proof">
+          <div class="copy-col">
+            <p class="eyebrow">03 · Prove</p>
+            <h2>Proven, or <em>put back.</em></h2>
+            <p class="lead">A passing suite isn't proof. Saleha checks the change from every side a test run can see, and keeps it only if the receipt says PROVEN. Anything else is reverted before you look.</p>
+            <p class="note">Every receipt also says what it doesn't prove — that your tests cover everything that matters.</p>
+          </div>
+          <div class="duo">
+            <div class="card rc">
+              <div class="card-head"><b>Proof receipt</b><span class="badge ok">PROVEN</span></div>
+              <dl>
+                <dt>Tests with the change</dt><dd class="ok">PASS · 1.2s</dd>
+                <dt>Same tests without it</dt><dd class="bad">FAIL · 0.8s</dd>
+                <dt>Clean checkout of the base</dt><dd class="ok">PASS · 0.7s</dd>
+                <dt>Test weakening</dt><dd>none found</dd>
+              </dl>
+            </div>
+            <div class="card">
+              <div class="card-head"><b>slug.py</b><span class="badge bad">NOT FIXED</span></div>
+              <div class="nf">None of the 2 small edits made the tests pass, and no model was asked (<code>--no-model</code>). Your working tree is exactly as it was.</div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="cta">
+    <section class="band">
+      <div class="wrap reveal">
+        <p class="eyebrow">The receipt</p>
+        <h2>A receipt, not a promise.</h2>
+        <p class="lead">What PROVEN means, check by check.</p>
+        <div class="checks">
+          <div><span class="k">01</span><h3>It passes</h3><p>Your tests pass with the change in place.</p></div>
+          <div><span class="k">02</span><h3>It mattered</h3><p>The same tests fail without it — the change is what made them pass.</p></div>
+          <div><span class="k">03</span><h3>It's clean</h3><p>They pass again in a clean checkout of the base, so nothing local leaked in.</p></div>
+          <div><span class="k">04</span><h3>Nothing loosened</h3><p>No test was deleted, skipped or weakened to get there.</p></div>
+        </div>
+        <p class="fine">Then a mutation check asks whether your tests would also accept a slightly wrong version. With <span class="mono">--harden</span>, Saleha writes the test that tells them apart.</p>
+      </div>
+    </section>
+
+    <section class="block" id="everywhere">
       <div class="wrap">
-        <h2>Try it on your next red test</h2>
-        <p class="section-lede" style="margin: 0 auto;">Free and open source. Nothing leaves your machine unless you choose a cloud model.</p>
+        <div class="reveal">
+          <p class="eyebrow">Where it runs</p>
+          <h2>Wherever your tests <em>run.</em></h2>
+          <p class="lead">One engine, three ways in. The same receipt every time.</p>
+        </div>
+        <div class="three reveal">
+          <div class="tile">
+            <h3>Terminal</h3>
+            <p>Run it in any git repo with a failing test. Give it a bug report, and it writes the failing test first.</p>
+            <div class="demo"><pre class="mono">$ saleha fix
+$ saleha fix --issue owner/repo#7
+$ saleha fix --no-model</pre></div>
+          </div>
+          <div class="tile">
+            <h3>Pull requests</h3>
+            <p>The GitHub Action opens a pull request with the receipt — or proves any pull request, from a person or another AI.</p>
+            <div class="demo pr">
+              <div class="t">fix: make failing tests pass</div>
+              <div class="m">opened by the Saleha action · 1 file changed</div>
+              <div class="bx">Proof receipt: <b>PROVEN</b><br /><span style="color:var(--muted)">passes with it · fails without it · clean checkout</span></div>
+            </div>
+          </div>
+          <div class="tile">
+            <h3>Studio</h3>
+            <p>The same engine in your browser with <span class="mono">saleha serve</span>, or as a desktop app — with {AGENT_COUNT} agents for review, tests, docs and more.</p>
+            <div class="demo"><img src="/app-home.png" alt="Saleha Studio home" width="2560" height="1600" loading="lazy" /></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="faq" style="padding-top:0">
+      <div class="wrap">
+        <div class="reveal" style="text-align:center">
+          <p class="eyebrow">FAQ</p>
+          <h2>Questions, answered.</h2>
+        </div>
+        <div class="faq reveal">
+          <details open>
+            <summary>Does my code leave my machine?</summary>
+            <p>No. Saleha runs locally and talks to Ollama on your machine. Code goes elsewhere only if you choose a cloud model yourself, for example with <span class="mono">-m gemini:…</span>.</p>
+          </details>
+          <details>
+            <summary>What happens when it can't prove a fix?</summary>
+            <p>You get NOT FIXED with the reason, and every change it made is taken back out. It needs a clean git tree to start, so that every change after the run is its own.</p>
+          </details>
+          <details>
+            <summary>Which languages and test runners work?</summary>
+            <p>Python with pytest, JavaScript and TypeScript through npm test (node --test, Jest, Vitest), and Rust with cargo test. Any other runner works when you pass its command. The model-free search edits Python; other languages go to the model.</p>
+          </details>
+          <details>
+            <summary>How good is a PROVEN fix?</summary>
+            <p>As good as your tests. The receipt shows the change made them pass and that nothing was loosened — not that they cover every case. When your tests would also accept a wrong version, Saleha says so, and <span class="mono">--harden</span> adds the missing test.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="closing" id="get-started">
+      <div class="wrap reveal">
+        <h2>Try it on your next red test.</h2>
+        <p class="sub">Free and open source, MIT licensed.</p>
         <div class="install">
-          <code><span class="dollar">$</span>{INSTALL}</code>
+          <code><span class="p">$</span>{INSTALL}</code>
           <button class="copy" type="button" data-copy={INSTALL}>Copy</button>
+        </div>
+        <div class="hero-cta">
+          <a class="btn btn-ink btn-lg" href={REPO}>View on GitHub</a>
+          <a class="btn btn-soft btn-lg" href={`${REPO}/blob/main/action.yml`}>GitHub Action</a>
         </div>
       </div>
     </section>
@@ -457,25 +449,48 @@ const INSTALL = `pip install "git+${REPO}"`;
 
   <footer>
     <div class="wrap">
-      <span>© 2026 Saleha · MIT License</span>
-      <span>
-        <a href={REPO}>GitHub</a>
-        <a href={`${REPO}/issues`}>Issues</a>
-        <a href={`${REPO}/blob/main/action.yml`}>GitHub Action</a>
-      </span>
+      <div class="foot">
+        <div>
+          <a class="brand" href="#top"><span class="mark">S</span>Saleha</a>
+          <p>A coding agent that runs on your machine and keeps only the fixes your tests prove.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <a href="#how">How it works</a>
+          <a href="#proof">Proof receipt</a>
+          <a href="#everywhere">Where it runs</a>
+        </div>
+        <div>
+          <h4>Open source</h4>
+          <a href={REPO}>GitHub</a>
+          <a href={`${REPO}/issues`}>Issues</a>
+          <a href={`${REPO}/blob/main/action.yml`}>GitHub Action</a>
+        </div>
+        <div>
+          <h4>More</h4>
+          <a href="#faq">FAQ</a>
+          <a href={REPO}>MIT License</a>
+        </div>
+      </div>
+      <div class="legal">© 2026 Saleha</div>
     </div>
   </footer>
 
   <script>
+    const nav = document.getElementById("nav");
+    const onScroll = () => nav?.classList.toggle("scrolled", window.scrollY > 8);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+    }, { threshold: 0.12 });
+    document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+
     document.querySelectorAll<HTMLButtonElement>("button[data-copy]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        const text = btn.dataset.copy ?? "";
-        try {
-          await navigator.clipboard.writeText(text);
-          btn.textContent = "Copied";
-        } catch {
-          btn.textContent = "Select and copy";
-        }
+        try { await navigator.clipboard.writeText(btn.dataset.copy ?? ""); btn.textContent = "Copied"; }
+        catch { btn.textContent = "Select and copy"; }
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });
     });
