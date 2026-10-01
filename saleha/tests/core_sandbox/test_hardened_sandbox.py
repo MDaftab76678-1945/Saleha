@@ -31,6 +31,7 @@ class HardenedSandboxTests(unittest.TestCase):
 
         self.assertFalse(res.success)
         self.assertIn("ValueError: Intentional sandbox exception", res.error)
+        assert res.resource_usage is not None
         self.assertNotEqual(res.resource_usage.exit_code, 0)
 
     def test_execute_infinite_loop_times_out(self):
@@ -38,6 +39,7 @@ class HardenedSandboxTests(unittest.TestCase):
         res = self.sandbox.execute_code(code, timeout=1)
 
         self.assertFalse(res.success)
+        assert res.resource_usage is not None
         self.assertTrue(res.resource_usage.timed_out)
         self.assertIn("timed out", res.error.lower())
 

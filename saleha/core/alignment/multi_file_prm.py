@@ -56,7 +56,7 @@ class MultiFilePRM:
             )
 
         # 1. Parse AST for all files
-        trees: Dict[str, ast.AST] = {}
+        trees: Dict[str, ast.Module] = {}
         for filename, content in file_contents.items():
             try:
                 trees[filename] = ast.parse(content)

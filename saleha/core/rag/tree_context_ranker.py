@@ -124,7 +124,7 @@ class TreeContextRanker:
                 for node in ast.walk(tree):
                     if isinstance(node, ast.ClassDef):
                         defs.append((node.lineno, f"class {node.name}"))
-                    elif isinstance(node, ast.FunctionDef) or isinstance(node, getattr(ast, "AsyncFunctionDef", ast.FunctionDef)):
+                    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                         defs.append((node.lineno, f"def {node.name}"))
                     elif isinstance(node, ast.Name):
                         refs.add(node.id)

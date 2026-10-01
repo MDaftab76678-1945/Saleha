@@ -130,7 +130,7 @@ class MechInterpReport:
 
     @property
     def most_complex(self) -> Optional[FunctionProfile]:
-        return max(self.functions, key=lambda f: f.complexity, default=None)
+        return max(self.functions, key=lambda f: f.complexity) if self.functions else None
 
 
 # AST node types that are decision points for cyclomatic complexity.

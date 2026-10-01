@@ -66,6 +66,7 @@ class MenuBuildTests(unittest.TestCase):
         opts = self.loop.build_menu("fix the charge bug in billing")
         paths = [o.args.get("path") for o in opts if o.tool == "read_file"]
         for p in paths:
+            assert p is not None
             self.assertTrue(os.path.isfile(os.path.join(self.tmp, p)),
                             f"menu offered a non-existent file: {p}")
         self.assertIn("billing.py", paths)

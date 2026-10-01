@@ -14,6 +14,7 @@ import threading
 import unittest
 import urllib.request
 from http.server import HTTPServer
+from typing import Any, Dict
 
 from saleha.core.vision.visual_diff import visual_diff_engine
 from saleha.server import web_server
@@ -35,7 +36,7 @@ class BlindspotImprovementsTests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
 
-    def _post(self, path: str, payload: dict) -> None:
+    def _post(self, path: str, payload: dict) -> Dict[str, Any]:
         req = urllib.request.Request(
             self.base + path,
             data=json.dumps(payload).encode("utf-8"),
@@ -44,7 +45,7 @@ class BlindspotImprovementsTests(unittest.TestCase):
         with urllib.request.urlopen(req, timeout=5) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    def _get(self, path: str) -> None:
+    def _get(self, path: str) -> Dict[str, Any]:
         req = urllib.request.Request(
             self.base + path,
             headers={"X-Saleha-Token": self.token},

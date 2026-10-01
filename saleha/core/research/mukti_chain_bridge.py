@@ -129,7 +129,7 @@ class MuktiChainBridge:
         self._contract = None
         self._abi_error: Optional[str] = None
 
-        if _WEB3_AVAILABLE:
+        if Web3 is not None:
             try:
                 self._w3 = Web3(Web3.HTTPProvider(self.rpc_url, request_kwargs={"timeout": 5}))
             except Exception as exc:  # pragma: no cover - defensive
@@ -177,12 +177,20 @@ class MuktiChainBridge:
                 "to your local chain and set that env var to the resulting address."
             )
 
+    @property
+    def _chain(self) -> Any:
+        """The web3 client. Every public call checks _require_ready() first; this is
+        the same check where the client is used."""
+        if self._w3 is None:
+            raise ChainUnavailableError("web3 is not installed, or its client could not be created.")
+        return self._w3
+
     def _get_contract(self):
         if self._contract is not None:
             return self._contract
         abi = _load_abi()
-        checksum_addr = self._w3.to_checksum_address(self.contract_address)
-        self._contract = self._w3.eth.contract(address=checksum_addr, abi=abi)
+        checksum_addr = self._chain.to_checksum_address(self.contract_address)
+        self._contract = self._chain.eth.contract(address=checksum_addr, abi=abi)
         return self._contract
 
     def _resolve_address(self, addr: Optional[str], default_account_index: int) -> str:
@@ -194,9 +202,9 @@ class MuktiChainBridge:
         back to one of Hardhat's well-known default unlocked dev accounts so the
         on-chain path can still be exercised locally.
         """
-        if addr and self._w3.is_address(addr):
-            return self._w3.to_checksum_address(addr)
-        accounts = self._w3.eth.accounts
+        if addr and self._chain.is_address(addr):
+            return self._chain.to_checksum_address(addr)
+        accounts = self._chain.eth.accounts
         if len(accounts) > default_account_index:
             return accounts[default_account_index]
         raise ChainUnavailableError(
@@ -206,8 +214,8 @@ class MuktiChainBridge:
 
     def _stake_to_wei(self, stake_amount: float) -> int:
         if self.stake_unit == "ether":
-            return self._w3.to_wei(stake_amount, "ether")
-        return self._w3.to_wei(stake_amount, "gwei")
+            return self._chain.to_wei(stake_amount, "ether")
+        return self._chain.to_wei(stake_amount, "gwei")
 
     # -- public API ------------------------------------------------------
 
@@ -231,7 +239,7 @@ class MuktiChainBridge:
             tx_hash = contract.functions.createEscrow(
                 escrow_id, seller, code_hash
             ).transact({"from": buyer, "value": value_wei})
-            receipt = self._w3.eth.wait_for_transaction_receipt(tx_hash, timeout=30)
+            receipt = self._chain.eth.wait_for_transaction_receipt(tx_hash, timeout=30)
         except Web3Exception as exc:
             raise ChainUnavailableError(f"createEscrow transaction failed: {exc}") from exc
         except Exception as exc:
@@ -241,7 +249,7 @@ class MuktiChainBridge:
             escrow_id=escrow_id,
             tx_hash=tx_hash.hex(),
             block_number=receipt.get("blockNumber"),
-            contract_address=self.contract_address,
+            contract_address=self.contract_address or "",
             rpc_url=self.rpc_url,
             function="createEscrow",
             raw_receipt_status=receipt.get("status", 0),
@@ -265,7 +273,7 @@ class MuktiChainBridge:
         try:
             fn = getattr(contract.functions, fn_name)
             tx_hash = fn(escrow_id).transact({"from": buyer})
-            receipt = self._w3.eth.wait_for_transaction_receipt(tx_hash, timeout=30)
+            receipt = self._chain.eth.wait_for_transaction_receipt(tx_hash, timeout=30)
         except Web3Exception as exc:
             raise ChainUnavailableError(f"{fn_name} transaction failed: {exc}") from exc
         except Exception as exc:
@@ -275,7 +283,7 @@ class MuktiChainBridge:
             escrow_id=escrow_id,
             tx_hash=tx_hash.hex(),
             block_number=receipt.get("blockNumber"),
-            contract_address=self.contract_address,
+            contract_address=self.contract_address or "",
             rpc_url=self.rpc_url,
             function=fn_name,
             raw_receipt_status=receipt.get("status", 0),

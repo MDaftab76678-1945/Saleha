@@ -173,7 +173,7 @@ def validate_environment() -> Dict[str, bool]:
 
     # GPU Check
     try:
-        import pynvml
+        import pynvml  # type: ignore[import-not-found]  # optional
         pynvml.nvmlInit()
         checks["gpu"] = True
         pynvml.nvmlShutdown()
@@ -190,7 +190,7 @@ def validate_environment() -> Dict[str, bool]:
 
     # Audio Check
     try:
-        import pyaudio
+        import pyaudio  # type: ignore[import-not-found]  # optional
         pa = pyaudio.PyAudio()
         checks["audio"] = pa.get_device_count() > 0
         pa.terminate()

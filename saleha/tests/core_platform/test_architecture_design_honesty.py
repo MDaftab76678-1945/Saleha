@@ -18,6 +18,7 @@ reported -24,381,440 parameters.
 """
 
 import unittest
+from typing import Any, Dict, Tuple
 
 from saleha.core.platform.model_provider import OllamaProvider
 from saleha.core.research.neural_designer import (
@@ -43,7 +44,6 @@ class DebateWithoutAModelTests(unittest.TestCase):
         for agent in (self.debater.advocate_agent,
                       self.debater.skeptic_agent,
                       self.debater.judge_agent):
-            agent.inference = None
             agent.provider = _DeadProvider()
 
     def test_an_unreachable_model_does_not_produce_an_accepted_adr(self) -> None:
@@ -108,13 +108,14 @@ class TransformerSpecValidationTests(unittest.TestCase):
         self.assertIn("divisible", str(ctx.exception))
 
     def test_zero_and_negative_dimensions_are_refused(self) -> None:
-        for field_name, kwargs in (
+        cases: Tuple[Tuple[str, Dict[str, Any]], ...] = (
             ("d_model", dict(d_model=0, n_heads=8)),
             ("d_model", dict(d_model=-512, n_heads=8)),
             ("n_heads", dict(d_model=512, n_heads=0)),
             ("n_layers", dict(d_model=512, n_heads=8, n_layers=0)),
             ("vocab_size", dict(d_model=512, n_heads=8, vocab_size=0)),
-        ):
+        )
+        for field_name, kwargs in cases:
             with self.subTest(**kwargs):
                 spec = NeuralArchitectureSpec(model_name="M", **kwargs)
                 with self.assertRaises(InvalidArchitectureError) as ctx:

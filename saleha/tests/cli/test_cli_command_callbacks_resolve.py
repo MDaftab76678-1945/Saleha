@@ -79,5 +79,55 @@ class EveryCommandCallbackResolvesItsGlobalsTests(unittest.TestCase):
         self.assertEqual(offenders, [], f"unresolvable global loads: {offenders}")
 
 
+class CommandsCallWhatTheirObjectsHaveTests(unittest.TestCase):
+    """`saleha deploy` called cloud_deployer.generate_package and `saleha mcp serve`
+    called MCPServer.run_stdio. Neither exists, so both commands died with
+    AttributeError on every run -- past the global-name sweep above, since
+    the names were attributes."""
+
+    def test_no_command_calls_an_attribute_its_cmds_object_lacks(self) -> None:
+        import dis
+
+        from saleha.cli import commands as _cmds
+
+        offenders = []
+
+        def walk(group, prefix: str) -> None:
+            for name, command in group.commands.items():
+                cb = getattr(command, "callback", None)
+                if cb is not None and hasattr(cb, "__code__"):
+                    ins = list(dis.get_instructions(cb.__code__))
+                    for i, a in enumerate(ins[:-2]):
+                        if (a.opname == "LOAD_GLOBAL" and a.argval == "_cmds"
+                                and ins[i + 1].opname == "LOAD_ATTR"
+                                and ins[i + 2].opname in ("LOAD_ATTR", "LOAD_METHOD")):
+                            obj = getattr(_cmds, ins[i + 1].argval, None)
+                            if obj is not None and not hasattr(obj, ins[i + 2].argval):
+                                offenders.append(f"{prefix}{name}: _cmds.{ins[i + 1].argval}"
+                                                 f".{ins[i + 2].argval}")
+                if hasattr(command, "commands"):
+                    walk(command, f"{prefix}{name} ")
+
+        walk(cli, "")
+        self.assertEqual(offenders, [], f"attributes the objects do not have: {offenders}")
+
+    def test_deploy_writes_the_files_its_target_names(self) -> None:
+        import os
+        from pathlib import Path
+
+        runner = CliRunner()
+        with runner.isolated_filesystem():
+            Path("pyproject.toml").write_text("[project]\nname = 'x'\n", encoding="utf-8")
+            result = runner.invoke(cli, ["deploy", "-t", "docker", "-o", "out", "--json"])
+            self.assertEqual(result.exit_code, 0, f"{result.output}{result.exception!r}")
+            self.assertEqual(sorted(os.listdir("out")), ["Dockerfile", "docker-compose.yml"])
+
+    def test_mcp_serve_answers_a_request_and_stops_at_end_of_input(self) -> None:
+        request = '{"jsonrpc": "2.0", "id": 7, "method": "tools/list"}\n'
+        result = CliRunner().invoke(cli, ["mcp", "serve"], input=request)
+        self.assertEqual(result.exit_code, 0, repr(result.exception))
+        self.assertIn('"id": 7', result.output)
+
+
 if __name__ == "__main__":
     unittest.main()

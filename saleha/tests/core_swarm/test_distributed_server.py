@@ -18,17 +18,20 @@ class DistributedServerTests(unittest.TestCase):
         self.assertEqual(item.status, "PENDING")
 
         fetched = self.server.get_task(item.task_id)
+        assert fetched is not None
         self.assertEqual(fetched.task_id, item.task_id)
 
     def test_update_task_lifecycle(self):
         item = self.server.submit_task("Run security audit")
         self.server.update_task_status(item.task_id, status="RUNNING", log_message="Scanning AST nodes...")
         running_item = self.server.get_task(item.task_id)
+        assert running_item is not None
         self.assertEqual(running_item.status, "RUNNING")
         self.assertEqual(len(running_item.logs), 1)
 
         self.server.update_task_status(item.task_id, status="COMPLETED", result_output="0 Vulnerabilities found")
         done_item = self.server.get_task(item.task_id)
+        assert done_item is not None
         self.assertEqual(done_item.status, "COMPLETED")
         self.assertIn("0 Vulnerabilities", done_item.result_output)
 

@@ -52,6 +52,7 @@ class TestSoulEngine(unittest.TestCase):
             self.assertEqual(sec.name, "sentinel")
             self.assertEqual(soul_engine.get_active_soul_name(), "sentinel")
             active_obj = soul_engine.get_active_soul()
+            assert active_obj is not None
             self.assertEqual(active_obj.name, "sentinel")
         finally:
             # Revert to original

@@ -29,6 +29,7 @@ SCRIPT = os.path.join(
 
 def load_script() -> Any:
     spec = importlib.util.spec_from_file_location("verify_all_live_proofs", SCRIPT)
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

@@ -15,6 +15,7 @@ import threading
 import unittest
 import urllib.request
 from http.server import HTTPServer
+from typing import Any, Dict
 
 from saleha.server import web_server
 from saleha.server.web_server import SalehaAPIHandler
@@ -35,7 +36,7 @@ class NextGenFeaturesTests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
 
-    def _post(self, path: str, payload: dict) -> None:
+    def _post(self, path: str, payload: dict) -> Dict[str, Any]:
         req = urllib.request.Request(
             self.base + path,
             data=json.dumps(payload).encode("utf-8"),

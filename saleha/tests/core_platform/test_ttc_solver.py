@@ -231,6 +231,7 @@ def test_no_generator_calls_a_real_model_not_a_stub() -> None:
         problem="merge two sorted lists", num_candidates=3)
     assert fi.run_batch.call_count == 1
     assert res.candidate_count == 3
+    assert res.best_trajectory is not None
     assert "return 'solved'" not in (res.best_trajectory.code or "")
     assert "def merge" in res.best_trajectory.code
 
@@ -253,6 +254,7 @@ def test_unreachable_model_does_not_report_success() -> None:
     fi = _fake_engine([None, None, None])
     res = TTCTrajectorySolver(inference=fi).solve(problem="p", num_candidates=3)
     assert res.passed is False
+    assert res.best_trajectory is not None
     assert res.best_trajectory.overall_score == 0.0
 
 
@@ -263,5 +265,6 @@ def test_passed_requires_executed_tests_not_a_score() -> None:
         provided_candidates=[CandidateTrajectory(
             trajectory_id="C", strategy_name="s",
             code=REAL_CODE, explanation="ok")])
+    assert res.best_trajectory is not None
     assert res.best_trajectory.overall_score > 70.0
     assert res.passed is False        # nothing was ever executed

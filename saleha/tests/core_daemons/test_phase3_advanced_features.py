@@ -67,6 +67,7 @@ class TestSalehaWasmRuntime:
         )
         assert res.success is False
         assert res.is_blocked is True
+        assert res.security_reason is not None
         assert "Network Socket Not Permitted" in res.security_reason
 
 

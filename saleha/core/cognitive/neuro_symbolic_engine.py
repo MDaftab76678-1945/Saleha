@@ -29,7 +29,7 @@ import ast
 import re
 import time
 from dataclasses import dataclass, field
-from typing import List
+from typing import List, Optional
 
 
 @dataclass
@@ -62,6 +62,7 @@ class NeuroSymbolicEngine:
         # 1. AST Syntax Correctness (30% weight)
         ast_valid = False
         ast_points = 0.0
+        tree: Optional[ast.Module] = None
         try:
             tree = ast.parse(code)
             ast_valid = True
@@ -72,7 +73,7 @@ class NeuroSymbolicEngine:
 
         # 2. Type Safety & Modern PEP Conformance (20% weight)
         type_points = 0.0
-        if ast_valid:
+        if tree is not None:      # parsed, i.e. ast_valid
             has_annotations = False
             for node in ast.walk(tree):
                 if isinstance(node, ast.FunctionDef):
@@ -102,7 +103,7 @@ class NeuroSymbolicEngine:
         # problem neither this check nor saleha/core/security_scanner.py's
         # ASTSecurityScanner attempts.
         aliased_shell_call_used = False
-        if ast_valid:
+        if tree is not None:
             dangerous_shell_names = set()
             for node in ast.walk(tree):
                 if isinstance(node, ast.ImportFrom) and node.module in ("os", "subprocess"):

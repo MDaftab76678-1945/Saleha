@@ -151,7 +151,7 @@ class EvolutionResult:
 
 def extract_code(text: str) -> str:
     """Largest fenced block, else the raw reply."""
-    blocks = re.findall(r"```(?:python|py)?\s*(.*?)```", text or "", re.DOTALL)
+    blocks: List[str] = re.findall(r"```(?:python|py)?\s*(.*?)```", text or "", re.DOTALL)
     if blocks:
         return max(blocks, key=len).strip()
     return (text or "").strip()

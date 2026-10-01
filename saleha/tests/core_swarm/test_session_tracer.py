@@ -54,6 +54,7 @@ def test_tracer_context_manager():
         raise ValueError("Something went wrong")
 
     assert fs.status == "ERROR"
+    assert fs.error_message is not None
     assert "Something went wrong" in fs.error_message
 
 

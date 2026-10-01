@@ -57,8 +57,11 @@ class TaskSchedulerTests(unittest.TestCase):
             return_value=fake_result,
         ):
             result = self.engine.trigger_task_now(t.task_id)
+        assert result is not None
         self.assertEqual(result["status"], "SUCCESS")
-        self.assertEqual(self.engine.get_task(t.task_id).total_executions, 1)
+        task = self.engine.get_task(t.task_id)
+        assert task is not None
+        self.assertEqual(task.total_executions, 1)
 
     def test_register_rejects_malformed_cron_with_clear_reason(self) -> None:
         with self.assertRaises(ValueError) as ctx:

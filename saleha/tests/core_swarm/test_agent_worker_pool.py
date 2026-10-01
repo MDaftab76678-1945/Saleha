@@ -48,6 +48,7 @@ class TestAgentWorkerPool:
         result = pool.execute_task("t4", raises, timeout_sec=2.0)
 
         assert result.success is False
+        assert result.error_message is not None
         assert "boom" in result.error_message
         pool.shutdown()
 

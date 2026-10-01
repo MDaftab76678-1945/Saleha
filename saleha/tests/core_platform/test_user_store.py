@@ -154,9 +154,14 @@ class UserStoreTests(unittest.TestCase):
         self.store.create_user("alice", GOOD_PASSWORD, ROLE_ADMIN)
         self.store.create_user("bob", GOOD_PASSWORD, ROLE_ADMIN)
         session = self.store.authenticate("bob", GOOD_PASSWORD)
-        self.assertEqual(self.store.resolve_session(session.token).role, ROLE_ADMIN)
+        assert session is not None
+        user = self.store.resolve_session(session.token)
+        assert user is not None
+        self.assertEqual(user.role, ROLE_ADMIN)
         self.store.set_role("bob", ROLE_USER)
-        self.assertEqual(self.store.resolve_session(session.token).role, ROLE_USER)
+        user = self.store.resolve_session(session.token)
+        assert user is not None
+        self.assertEqual(user.role, ROLE_USER)
 
     def test_deleted_user_cannot_keep_using_a_session(self) -> None:
         self.store.create_user("alice", GOOD_PASSWORD, ROLE_ADMIN)

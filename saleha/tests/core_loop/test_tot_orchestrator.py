@@ -25,6 +25,15 @@ class TreeOfThoughtsOrchestratorTests(unittest.TestCase):
         self.assertTrue(passed)
         self.assertGreaterEqual(score, 0.9)
 
+    def test_the_security_check_tells_clean_code_from_eval(self) -> None:
+        """scan_code returns a list; reading .is_safe on it raised, and the except gave
+        every candidate the same 0.1, so clean code topped out at 0.9."""
+        tests = "assert f(1) == 1"
+        clean, _, _ = self.tot.evaluate_code_node("def f(x): return x", tests)
+        risky, _, _ = self.tot.evaluate_code_node("def f(x): return eval(str(x))", tests)
+        self.assertAlmostEqual(clean, 1.0)
+        self.assertLess(risky, clean)
+
     def test_evaluate_node_failing_code(self):
         code = "def add(a, b): return a - b"
         tests = "assert add(2, 3) == 5"

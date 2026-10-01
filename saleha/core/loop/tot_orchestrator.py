@@ -107,9 +107,11 @@ class TreeOfThoughtsOrchestrator:
             return 0.0, False, f"SyntaxError: {e}"
 
         # 2. SAST Security Check (0.2)
+        # scan_code returns the findings list. This read `.is_safe` off it, which
+        # raised, so the except gave every candidate 0.1 -- eval() scored like clean code.
         try:
-            sec_res = self.security.scan_code(code)
-            if sec_res.is_safe:
+            findings = self.security.scan_code(code)
+            if not any(f.severity == "HIGH" for f in findings):
                 score += 0.2
             else:
                 score += 0.1

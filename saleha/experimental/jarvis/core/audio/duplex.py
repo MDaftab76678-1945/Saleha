@@ -12,7 +12,11 @@ from enum import Enum
 from typing import Any, Callable, Optional
 
 import numpy as np
-import sounddevice as sd
+
+try:
+    import sounddevice as sd  # type: ignore[import-not-found]
+except ImportError:  # optional: pip install sounddevice; start() and playback say so
+    sd = None
 
 
 # =============================================================================
@@ -124,8 +128,8 @@ class SileroVADDetector:
         
         # State tracking
         self.is_speech = False
-        self.speech_start_time = 0
-        self.silence_start_time = 0
+        self.speech_start_time = 0.0
+        self.silence_start_time = 0.0
         self.triggered = False
     
     def initialize(self) -> None:
@@ -149,7 +153,7 @@ class SileroVADDetector:
         Detect speech in audio chunk.
         Returns dict with speech probability and state.
         """
-        if not self._initialized:
+        if not self._initialized or self.model is None:
             # Fallback: energy-based detection
             energy = np.mean(np.abs(audio_chunk.astype(np.float32))) / 32768.0
             return {
@@ -339,7 +343,7 @@ class FullDuplexAudioEngine:
         
         # Buffers
         self.speech_buffer = []
-        self.speech_start_time = 0
+        self.speech_start_time = 0.0
         
         # Callbacks
         self.on_speech_end = None
@@ -370,6 +374,9 @@ class FullDuplexAudioEngine:
         self.state = AudioState.LISTENING
         
         # Start input stream
+        if sd is None:
+            self.running = False
+            raise RuntimeError("audio capture needs sounddevice: pip install sounddevice")
         self.input_stream = sd.InputStream(
             samplerate=self.config.SAMPLE_RATE,
             channels=self.config.CHANNELS,
@@ -497,6 +504,8 @@ class FullDuplexAudioEngine:
         
         # Play audio
         try:
+            if sd is None:
+                raise RuntimeError("playback needs sounddevice: pip install sounddevice")
             sd.play(audio_data, self.config.SAMPLE_RATE)
             sd.wait()
         except Exception as e:

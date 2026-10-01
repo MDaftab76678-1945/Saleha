@@ -24,7 +24,7 @@ from __future__ import annotations
 import os
 import time
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from saleha.core.training.dpo_dataset_engine import MIN_DPO_PAIRS
 from saleha.core.training.lora_tuner import LoRATuner, TuningConfig, TuningResult
@@ -149,7 +149,7 @@ class FrontierTrainer:
         from trl import DPOConfig, DPOTrainer  # type: ignore
 
         hf_base = self.tuner._resolve_hf_base(base_model)
-        tokenizer = AutoTokenizer.from_pretrained(hf_base)
+        tokenizer: Any = AutoTokenizer.from_pretrained(hf_base)
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
 

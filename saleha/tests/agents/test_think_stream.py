@@ -1,10 +1,10 @@
 """A2: Token-level streaming (think_stream) tests."""
 import unittest
-from typing import Any, Optional
+from typing import Any, Optional, cast
 from unittest.mock import patch
 
 from saleha.agents.base_agent import BaseAgent
-from saleha.core.platform.model_provider import ProviderResponse
+from saleha.core.platform.model_provider import ModelProvider, ProviderResponse
 
 
 class _StreamProvider:
@@ -32,7 +32,7 @@ class _NoStreamProvider:
 
 class ThinkStreamTests(unittest.TestCase):
     def test_tokens_fire_and_full_response_returned(self) -> None:
-        agent = BaseAgent(role="T", model="fixed-model", provider=_StreamProvider())
+        agent = BaseAgent(role="T", model="fixed-model", provider=cast(ModelProvider, _StreamProvider()))
         seen = []
         resp = agent.think_stream("hi", on_token=seen.append)
 
@@ -42,7 +42,7 @@ class ThinkStreamTests(unittest.TestCase):
         self.assertEqual(resp.model_used, "fixed-model")
 
     def test_fallback_when_provider_has_no_stream(self) -> None:
-        agent = BaseAgent(role="T", model="fixed-model", provider=_NoStreamProvider())
+        agent = BaseAgent(role="T", model="fixed-model", provider=cast(ModelProvider, _NoStreamProvider()))
         seen = []
         resp = agent.think_stream("hi", on_token=seen.append)
 
@@ -52,7 +52,7 @@ class ThinkStreamTests(unittest.TestCase):
 
     def test_router_stats_recorded_on_stream_path(self) -> None:
         provider = _StreamProvider()
-        agent = BaseAgent(role="T", model="auto", provider=provider)
+        agent = BaseAgent(role="T", model="auto", provider=cast(ModelProvider, provider))
         with patch.object(agent.router, "select_model", return_value="qwen3:4b") as sel, \
              patch.object(agent.router, "record_result") as rec:
             agent.think_stream("hello task")
@@ -72,7 +72,7 @@ class ThinkStreamTests(unittest.TestCase):
             return ProviderResponse(success=True, content="ok", response_time=0.01)
 
         provider.stream_generate = spy_stream
-        agent = BaseAgent(role="T", model="m", provider=provider)
+        agent = BaseAgent(role="T", model="m", provider=cast(ModelProvider, provider))
         agent.think_stream("fix it", previous_error_reflexion="SELF HEAL HINT")
         self.assertIn("SELF HEAL HINT", captured["prompt"])
 

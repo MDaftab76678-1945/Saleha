@@ -15,17 +15,20 @@ Ye sirf ek udaharan hai -- isi pattern se future me "file_read_skill",
 import ast
 import operator
 import re
+from typing import Callable, Dict
 
 from saleha.core.skills.skill_base import Skill, SkillResult
 
 # Safe operators only -- eval() bilkul use nahi karte (security risk),
 # iske bajaye ek chhota safe expression evaluator likha hai.
-_SAFE_OPS = {
+_BINARY_OPS: Dict[type, Callable[[float, float], float]] = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
     ast.Mult: operator.mul,
     ast.Div: operator.truediv,
     ast.Pow: operator.pow,
+}
+_UNARY_OPS: Dict[type, Callable[[float], float]] = {
     ast.USub: operator.neg,
 }
 
@@ -36,10 +39,10 @@ def _safe_evaluate_ast_node(node: ast.AST) -> float:
         if isinstance(node.value, (int, float)):
             return float(node.value)
         raise ValueError("Only numeric constants allowed")
-    if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_OPS:
-        return _SAFE_OPS[type(node.op)](_safe_evaluate_ast_node(node.left), _safe_evaluate_ast_node(node.right))
-    if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_OPS:
-        return _SAFE_OPS[type(node.op)](_safe_evaluate_ast_node(node.operand))
+    if isinstance(node, ast.BinOp) and type(node.op) in _BINARY_OPS:
+        return _BINARY_OPS[type(node.op)](_safe_evaluate_ast_node(node.left), _safe_evaluate_ast_node(node.right))
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
+        return _UNARY_OPS[type(node.op)](_safe_evaluate_ast_node(node.operand))
     raise ValueError(f"Unsupported expression: {ast.dump(node)}")
 
 

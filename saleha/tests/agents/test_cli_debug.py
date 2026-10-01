@@ -78,6 +78,7 @@ class DebugCliTests(unittest.TestCase):
                 ])
 
             self.assertEqual(result.exit_code, 0, result.output)
+            assert FakeDebugger.last_instance is not None
             self.assertEqual(FakeDebugger.last_instance.error_log,
                              "Traceback (most recent call last):\nNameError: x")
 

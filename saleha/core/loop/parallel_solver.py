@@ -91,7 +91,7 @@ def extract_code(text: str) -> str:
     example alongside the real implementation, and taking the first block
     grabs the example. Falls back to the raw text when unfenced.
     """
-    blocks = _CODE_FENCE.findall(text or "")
+    blocks: List[str] = _CODE_FENCE.findall(text or "")
     if blocks:
         return max(blocks, key=len).strip()
     return (text or "").strip()

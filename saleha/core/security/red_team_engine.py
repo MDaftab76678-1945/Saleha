@@ -119,7 +119,7 @@ class RedTeamEngine:
                 category="Sandbox Security Violation",
                 severity="CRITICAL",
                 payload="Arbitrary code execution payload",
-                crash_traceback=exec_res.block_reason,
+                crash_traceback=exec_res.block_reason or "",
                 description=f"Security sandbox blocked malicious execution: {exec_res.block_reason}",
                 remediation="Ensure input sanitization prevents arbitrary code/shell execution.",
             ))

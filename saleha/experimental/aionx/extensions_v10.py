@@ -20,7 +20,7 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
 _client = None
 
@@ -300,7 +300,7 @@ Format:
 # ══════════════════════════════════════════════════════════════════════════════
 def formal_verify_python(code:str) -> dict:
     """Deep AST analysis — far beyond simple pattern matching"""
-    results = {"passed":True,"issues":[],"metrics":{}}
+    results: Dict[str, Any] = {"passed":True,"issues":[],"metrics":{}}
     try:
         tree = ast.parse(code)
     except SyntaxError as e:

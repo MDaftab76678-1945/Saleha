@@ -1,5 +1,6 @@
 import io
 import unittest
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 from saleha.core.swarm.team_orchestrator import TeamResult
@@ -13,7 +14,7 @@ class SSEStreamingTests(unittest.TestCase):
         handler = SalehaAPIHandler.__new__(SalehaAPIHandler)
         handler.wfile = io.BytesIO()
         handler.path = "/api/stream/team?goal=Build+Cache"
-        handler.headers = {"X-Saleha-Token": "sse-test-token"}
+        handler.headers = cast(Any, {"X-Saleha-Token": "sse-test-token"})     # only .get() is read
 
         captured_callbacks = []
 

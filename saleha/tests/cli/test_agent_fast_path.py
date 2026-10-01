@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from click.testing import CliRunner
+from click.testing import CliRunner, Result
 
 from saleha.cli.commands import cli
 from saleha.core import tourist_solver as ts
@@ -32,7 +32,7 @@ class AgentFastPathTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def _run(self, *extra: str) -> object:
+    def _run(self, *extra: str) -> Result:
         return CliRunner().invoke(cli, ["agent", "make the tests pass", "--dir", self.root,
                                         "--json", *extra])
 

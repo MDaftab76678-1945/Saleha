@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import unittest
+from typing import cast
 
 from saleha.agents import artifact_check as ac
 from saleha.core.platform.agent_profile_loader import ProfileAgent, profile_registry
+from saleha.core.platform.model_provider import ModelProvider
 from saleha.tests.agents.test_checked_agents import F, Scripted
 
 
 def persona(answers: list) -> ProfileAgent:
     profile = profile_registry.get("agent_programmer") or profile_registry.list_profiles()[0]
     a = ProfileAgent(profile, model="scripted")
-    a.provider = Scripted(answers)
+    a.provider = cast(ModelProvider, Scripted(answers))     # a test double, by duck typing
     return a
 
 
@@ -40,8 +42,9 @@ class ProfileWorkTests(unittest.TestCase):
         work = a.work("write add")
         self.assertTrue(work.verified, work.checks)
         self.assertEqual(work.repair_rounds, 1)
-        self.assertIn("failed these checks", a.provider.prompts[1])
-        self.assertIn("AGENT ROLE", a.provider.prompts[0], "the persona prompt is still used")
+        prompts = cast(Scripted, a.provider).prompts
+        self.assertIn("failed these checks", prompts[1])
+        self.assertIn("AGENT ROLE", prompts[0], "the persona prompt is still used")
 
     def test_prose_only_is_never_called_verified(self) -> None:
         work = persona(["Split the service in two."]).work("advise")

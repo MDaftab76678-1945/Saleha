@@ -203,7 +203,7 @@ class _FunctionScan(ast.NodeVisitor):
         self.generic_visit(node)
 
     # Nested defs are scanned on their own.
-    def visit_FunctionDef(self, _node: ast.FunctionDef) -> None:
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         return
 
     visit_AsyncFunctionDef = visit_FunctionDef  # type: ignore[assignment]

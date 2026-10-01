@@ -59,12 +59,12 @@ class StatefulREPL:
         try:
             # Check if code is a single expression (like `2 + 2` or `my_var`)
             parsed = ast.parse(code_str)
-            is_single_expr = len(parsed.body) == 1 and isinstance(parsed.body[0], ast.Expr)
+            only = parsed.body[0] if len(parsed.body) == 1 else None
 
             with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
-                if is_single_expr:
+                if isinstance(only, ast.Expr):
                     # Evaluate expression and store/print result
-                    expr_code = compile(ast.Expression(parsed.body[0].value), "<saleha-repl>", "eval")
+                    expr_code = compile(ast.Expression(only.value), "<saleha-repl>", "eval")
                     result_val = eval(expr_code, self.globals_dict)  # noqa: SEC002 -- saleha: allow-exec; this IS the interactive REPL's core feature
                     if result_val is not None:
                         stdout_buf.write(repr(result_val) + "\n")

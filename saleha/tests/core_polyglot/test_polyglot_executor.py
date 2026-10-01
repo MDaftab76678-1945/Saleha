@@ -63,6 +63,7 @@ class PolyglotExecutorTests(unittest.TestCase):
         escaped execute(); _run_proc already turned a run timeout into a result."""
         import subprocess
         from unittest import mock
+
         from saleha.core.polyglot import polyglot_executor as pe
         for lang, code in (("rust", "fn main() {}"), ("java", "class Solution {}")):
             with mock.patch.object(self.executor, "_find_compiler", return_value="compiler"), \

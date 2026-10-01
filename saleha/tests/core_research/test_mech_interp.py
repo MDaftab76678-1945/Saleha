@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import textwrap
 import unittest
+from typing import Dict
 
 from saleha.core.research.mech_interp import (
     CONTROL_FLOW,
@@ -37,7 +38,7 @@ class ClassificationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.engine = CodeStructureEngine()
 
-    def _types_by_line(self, code: str) -> None:
+    def _types_by_line(self, code: str) -> Dict[int, str]:
         rep = self.engine.explain_code(code)
         return {a.line_number: a.circuit_type for a in rep.attributions}
 

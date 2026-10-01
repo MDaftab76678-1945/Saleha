@@ -139,7 +139,7 @@ class CoderThinkingSwitchTests(unittest.TestCase):
     timeout on this box; the swarm's escalation tier needs the switch.
     """
 
-    def _sent(self, **kwargs: bool) -> Dict[str, Any]:
+    def _sent(self, **kwargs: Any) -> Dict[str, Any]:
         from unittest.mock import patch
 
         from saleha.agents.coder import CoderAgent

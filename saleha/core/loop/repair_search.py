@@ -394,8 +394,9 @@ def _hinted(src: _Source, line: int, names: List[Tuple[str, str]], raises: List[
     if func is None:
         return out
     body = func.body
-    if body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant) \
-            and isinstance(body[0].value.value, str):
+    first = body[0] if body else None
+    if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) \
+            and isinstance(first.value.value, str):
         body = body[1:]
     if not body or body[0].lineno == func.lineno:
         return out

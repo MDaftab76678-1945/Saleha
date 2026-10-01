@@ -57,13 +57,14 @@ def run_bounded(argv: List[str], cwd: Optional[str] = None, timeout: Optional[fl
                             text=True, encoding="utf-8", errors="replace", **extra)
     try:
         out, err = proc.communicate(input=input, timeout=timeout)
-    except subprocess.TimeoutExpired as exc:
+    except subprocess.TimeoutExpired:
         kill_tree(proc)
+        out = err = None
         try:
-            exc.stdout, exc.stderr = proc.communicate(timeout=10)
+            out, err = proc.communicate(timeout=10)
         except subprocess.TimeoutExpired:
             pass        # a process outside the tree still holds the pipes: its output is lost
-        raise
+        raise subprocess.TimeoutExpired(argv, timeout or 0, output=out, stderr=err) from None
     except BaseException:
         kill_tree(proc)
         raise

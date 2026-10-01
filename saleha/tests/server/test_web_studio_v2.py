@@ -8,6 +8,7 @@ import threading
 import unittest
 import urllib.request
 from http.server import HTTPServer
+from typing import Any, Dict
 
 from saleha.server import web_server
 from saleha.server.web_server import SalehaAPIHandler
@@ -28,7 +29,7 @@ class WebStudioV2Tests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
 
-    def _get(self, path: str) -> None:
+    def _get(self, path: str) -> Dict[str, Any]:
         req = urllib.request.Request(
             self.base + path,
             headers={"X-Saleha-Token": self.token},
@@ -36,7 +37,7 @@ class WebStudioV2Tests(unittest.TestCase):
         with urllib.request.urlopen(req, timeout=5) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    def _post(self, path: str, payload: dict) -> None:
+    def _post(self, path: str, payload: dict) -> Dict[str, Any]:
         req = urllib.request.Request(
             self.base + path,
             data=json.dumps(payload).encode("utf-8"),

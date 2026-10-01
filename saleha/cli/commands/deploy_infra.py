@@ -1,11 +1,6 @@
 """Auto-extracted from the former monolithic saleha/cli/commands.py.
 
-Imports `cli` to register commands against the same Click group, and `_cmds`
-(the package module itself) so any reference to a lazily-imported name (see
-_LAZY_IMPORT_MAP in __init__.py) or a shared helper resolves through the
-original module -- this keeps mock.patch("saleha.cli.commands.X") working
-for tests that patch those names, and preserves the PEP 562 lazy-loading
-behavior for whatever this file's commands use.
+Imports `cli` to register commands against the same Click group.
 """
 import json
 import os
@@ -15,7 +10,6 @@ from typing import Optional
 import click
 from rich.panel import Panel
 
-from saleha.cli import commands as _cmds
 from saleha.cli.commands import cli, console
 
 
@@ -27,8 +21,12 @@ from saleha.cli.commands import cli, console
 @click.option('--json', 'as_json', is_flag=True, help='Output as JSON')
 def deploy_cmd(target, output_dir, name, port, as_json):
     """Generate production-ready Dockerfile, Compose, and Kubernetes manifests."""
-    pkg = _cmds.cloud_deployer.generate_package(root_dir='.', app_name=name, port=port)
-    written = _cmds.cloud_deployer.export_package(pkg, output_dir=output_dir)
+    # devops.deployer, not saleha.cli.commands.cloud_deployer: that one is
+    # devops.cloud_deployer (Dockerfile + CI, no package API), and calling
+    # generate_package on it made every `saleha deploy` die with AttributeError.
+    from saleha.core.devops.deployer import cloud_deployer as package_deployer
+    pkg = package_deployer.generate_package(root_dir='.', app_name=name, port=port)
+    written = package_deployer.export_package(pkg, output_dir=output_dir, target=target)
     if as_json:
         click.echo(json.dumps({'app_name': pkg.app_name, 'runtime': pkg.runtime, 'port': pkg.port, 'output_dir': output_dir, 'files_generated': [os.path.basename(f) for f in written]}, ensure_ascii=True))
         return

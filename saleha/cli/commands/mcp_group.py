@@ -65,5 +65,5 @@ def mcp_serve_cmd():
     """Start Saleha's standard JSON-RPC 2.0 stdio MCP server."""
     server = _cmds.MCPServer()
     console.print('[bold green]🚀 Saleha MCP Server running over stdio (JSON-RPC 2.0)...[/bold green]')
-    server.run_stdio()
+    server.run_stdio_loop()     # was run_stdio(), which MCPServer never had
 

@@ -94,6 +94,7 @@ class ResumeFlowTests(unittest.TestCase):
             self.assertEqual(result.final_code, "value = 42\nprint(value)")
             # Checkpoint complete hoke clear-mark ho gaya
             final = store.load()
+            assert final is not None
             self.assertEqual(final.status, "completed")
 
     def test_resume_without_session_fails_gracefully(self) -> None:

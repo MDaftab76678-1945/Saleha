@@ -62,7 +62,7 @@ def ensure_trl_dpo_importable() -> None:
         class FSDPModule:  # noqa: N801 -- matching torch's real (newer) class name
             """Placeholder only: real FSDP2 code never runs on this single-GPU setup."""
             pass
-        _fsdp_mod.FSDPModule = FSDPModule
+        setattr(_fsdp_mod, "FSDPModule", FSDPModule)
 
 def _find_llama_cpp_converter() -> Optional[str]:
     """
@@ -331,7 +331,7 @@ class LoRATuner:
         device = "cuda" if torch.cuda.is_available() else "cpu"
         dtype = torch.bfloat16 if device == "cuda" else torch.float32
 
-        tokenizer = AutoTokenizer.from_pretrained(hf_base)
+        tokenizer: Any = AutoTokenizer.from_pretrained(hf_base)
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
 
@@ -365,7 +365,8 @@ class LoRATuner:
         after_metrics = trainer.evaluate()
 
         os.makedirs(adapter_path, exist_ok=True)
-        trainer.model.save_pretrained(adapter_path)
+        trained: Any = trainer.model
+        trained.save_pretrained(adapter_path)
         tokenizer.save_pretrained(adapter_path)
 
         before_loss = before_metrics.get("eval_loss", 0.0)
@@ -462,7 +463,7 @@ class LoRATuner:
                 bnb_4bit_compute_dtype=dtype, bnb_4bit_use_double_quant=True,
             )
 
-        tokenizer = AutoTokenizer.from_pretrained(hf_base)
+        tokenizer: Any = AutoTokenizer.from_pretrained(hf_base)
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
 
@@ -529,7 +530,7 @@ class LoRATuner:
         )
         trainer.train()
 
-        trained_model = trainer.model
+        trained_model: Any = trainer.model
         after_loss = self._eval_loss(trained_model, tokenizer, eval_ds, to_text)
 
         os.makedirs(adapter_path, exist_ok=True)
@@ -681,7 +682,7 @@ class LoRATuner:
             merged_dir = os.path.join(self.work_dir, f"{model_name}_merged")
             os.makedirs(merged_dir, exist_ok=True)
             merged.save_pretrained(merged_dir, safe_serialization=True)
-            tok = AutoTokenizer.from_pretrained(base_id)
+            tok: Any = AutoTokenizer.from_pretrained(base_id)
             tok.save_pretrained(merged_dir)
 
             gguf_path = os.path.join(self.work_dir, f"{model_name}.gguf")
@@ -762,7 +763,7 @@ class LoRATuner:
             cast_state = {k: v.to(final_model.state_dict()[k].dtype) for k, v in averaged_state.items()}
             final_model.load_state_dict(cast_state, strict=True)
 
-            tokenizer = AutoTokenizer.from_pretrained(hf_base_model)
+            tokenizer: Any = AutoTokenizer.from_pretrained(hf_base_model)
             sanity_prompt = "Write a Python function to check if a number is prime."
             enc = tokenizer(
                 tokenizer.apply_chat_template([{"role": "user", "content": sanity_prompt}],

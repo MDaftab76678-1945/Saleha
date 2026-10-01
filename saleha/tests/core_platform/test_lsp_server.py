@@ -38,6 +38,7 @@ class LSPServerTests(unittest.TestCase):
             }
         }
         res = self.server.handle_request(req)
+        assert res is not None
         self.assertEqual(res["method"], "textDocument/publishDiagnostics")
         self.assertEqual(len(res["params"]["diagnostics"]), 0)
 
@@ -53,6 +54,7 @@ class LSPServerTests(unittest.TestCase):
             }
         }
         res_invalid = self.server.handle_request(req_invalid)
+        assert res_invalid is not None
         self.assertEqual(len(res_invalid["params"]["diagnostics"]), 1)
         self.assertEqual(res_invalid["params"]["diagnostics"][0]["severity"], 1)
 

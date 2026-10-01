@@ -156,8 +156,13 @@ class CloudDeployer:
             k8s_ingress=k8s_ing
         )
 
-    def export_package(self, pkg: DeploymentPackage, output_dir: str) -> List[str]:
-        """Writes deployment configuration files to disk."""
+    def export_package(self, pkg: DeploymentPackage, output_dir: str, target: str = "all") -> List[str]:
+        """Writes deployment configuration files to disk.
+
+        target: "docker" (Dockerfile, compose), "k8s" (the three manifests) or "all".
+        """
+        if target not in ("docker", "k8s", "all"):
+            raise ValueError(f"target must be docker, k8s or all, not {target!r}")
         os.makedirs(output_dir, exist_ok=True)
         files_written = []
 
@@ -170,6 +175,8 @@ class CloudDeployer:
         }
 
         for filename, content in mapping.items():
+            if target != "all" and filename.startswith("k8s-") != (target == "k8s"):
+                continue
             p = os.path.join(output_dir, filename)
             tmp_p = f"{p}.tmp.{os.getpid()}"
             with open(tmp_p, "w", encoding="utf-8") as f:

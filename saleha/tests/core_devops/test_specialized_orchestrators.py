@@ -47,6 +47,7 @@ class SpecializedOrchestratorsTests(unittest.TestCase):
         self.assertIn("terraform {", plan.terraform_code)
         self.assertIn("apiVersion: apps/v1", plan.kubernetes_manifests)
         self.assertIn("replicaCount: 3", plan.helm_values)
+        assert plan.finops_estimated_monthly_cost is not None
         self.assertGreater(plan.finops_estimated_monthly_cost, 0)
         self.assertEqual(plan.cloud_provider, "aws")
         # `assertGreaterEqual(plan.security_score, 90)` used to be here. It

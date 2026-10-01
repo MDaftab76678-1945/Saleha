@@ -129,6 +129,7 @@ class ReproducibilityTests(unittest.TestCase):
         for _ in range(3):
             result = _evolver().evolve("You are a coder.", _tasks(),
                                        generations=2)
+            assert result.best is not None
             outcomes.add((result.best.fitness, result.best.genome_id,
                           result.improvement))
         self.assertEqual(len(outcomes), 1)
@@ -153,6 +154,7 @@ class EvolutionOutcomeTests(unittest.TestCase):
         result = _evolver().evolve("You are a coder.", _tasks(),
                                    generations=2)
         self.assertEqual(result.seed_fitness, 0.0)
+        assert result.best is not None
         self.assertEqual(result.best.fitness, 1.0)
         self.assertEqual(result.improvement, 1.0)
 

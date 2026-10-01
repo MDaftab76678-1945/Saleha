@@ -131,7 +131,8 @@ class RustInferenceRouterBridge:
     """Wraps the compiled `inference_router.InferenceRouter` PyO3 class."""
 
     def __init__(self):
-        self._router = _rust_ext.InferenceRouter() if _EXT_AVAILABLE else None
+        # The class lives in the compiled .pyd, which a type checker cannot read.
+        self._router = _rust_ext.InferenceRouter() if _rust_ext is not None else None  # type: ignore
 
     def is_available(self) -> bool:
         return _EXT_AVAILABLE
@@ -147,14 +148,14 @@ class RustInferenceRouterBridge:
         cost_per_token: float,
         supports_fhe: bool,
     ) -> None:
-        if not _EXT_AVAILABLE:
+        if self._router is None:
             raise RustInferenceRouterUnavailable(build_instructions())
         self._router.register_node(
             peer_id, current_load, avg_latency_ms, cost_per_token, supports_fhe
         )
 
     def get_node_count(self) -> int:
-        if not _EXT_AVAILABLE:
+        if self._router is None:
             raise RustInferenceRouterUnavailable(build_instructions())
         return self._router.get_node_count()
 
@@ -172,7 +173,7 @@ class RustInferenceRouterBridge:
         of silently returning a fabricated routing decision when the extension
         isn't built.
         """
-        if not _EXT_AVAILABLE:
+        if self._router is None:
             raise RustInferenceRouterUnavailable(build_instructions())
         return self._router.route_request(
             {
