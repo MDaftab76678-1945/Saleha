@@ -22,9 +22,17 @@ import time
 from pathlib import Path
 from typing import Optional
 
-import anthropic
+_client = None
 
-client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY",""))
+
+def _anthropic_client():
+    """Made on first call: `anthropic` is not a Saleha dependency, and building the
+    client at import made this whole module fail to import without it."""
+    global _client
+    if _client is None:
+        import anthropic  # type: ignore[import-not-found]  # optional: pip install anthropic
+        _client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY", ""))
+    return _client
 
 PRICES = {
     "claude-haiku-4-5-20251001": {"in":0.80/1e6,"out":4.00/1e6},
@@ -42,6 +50,10 @@ MODEL_ROUTES = {
 async def ai_call(agent_id:str, system:str, user:str, max_tokens:int=900, search:bool=False) -> dict:
     model = MODEL_ROUTES.get(agent_id,"claude-sonnet-4-20250514")
     p = PRICES[model]
+    try:
+        client = _anthropic_client()
+    except ImportError as e:      # not installed: say so now, not after four retries
+        return{"text":f"# Error: {e} (pip install anthropic)","model":model,"inTok":0,"outTok":0,"cost":0}
     for attempt in range(4):
         try:
             kwargs = dict(model=model,max_tokens=max_tokens,system=system,
