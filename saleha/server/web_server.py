@@ -1838,17 +1838,19 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/agents":
-            profiles = [
-                {
-                    "name": p.name,
-                    "persona": getattr(p, "persona", p.name),
-                    "specialties": getattr(p, "specialties", []),
-                    "tools": getattr(p, "tools", []),
-                    "system_prompt_preview": getattr(p, "system_prompt", "")[:120] + "..."
-                }
-                for p in profile_registry.list_profiles()
-            ]
-            self._send_json(200, {"profiles": profiles})
+            # AgentProfile has no persona/specialties/tools attributes, so the
+            # old getattr defaults sent every agent with empty fields.
+            from saleha.server.studio_api import agents_payload
+            self._send_json(200, {"profiles": agents_payload()})
+            return
+
+        if path.startswith("/api/fix/"):
+            from saleha.server.studio_api import fix_jobs
+            job = fix_jobs.get(path[len("/api/fix/"):])
+            if job is None:
+                self._send_json(404, {"error": "no such fix run"})
+            else:
+                self._send_json(200, job)
             return
 
         if path == "/api/tools":
@@ -2182,6 +2184,35 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
                 return
 
         if self._handle_collab_post(path, payload):
+            return
+
+        if path == "/api/agents/run":
+            from saleha.server.studio_api import run_agent
+            try:
+                result = run_agent(str(payload.get("agent", "")), str(payload.get("task", "")),
+                                   str(payload.get("model") or "auto"))
+            except LookupError as err:
+                self._send_json(404, {"error": str(err)})
+                return
+            except ValueError as err:
+                self._send_json(400, {"error": str(err)})
+                return
+            except Exception as err:
+                self._send_json(500, {"error": f"{type(err).__name__}: {err}"})
+                return
+            self._send_json(200, result)
+            return
+
+        if path == "/api/fix":
+            from saleha.server.studio_api import fix_jobs
+            try:
+                job_id = fix_jobs.start(str(payload.get("repo", "")), payload.get("model") or None,
+                                        use_model=not bool(payload.get("no_model")),
+                                        harden=bool(payload.get("harden")))
+            except ValueError as err:
+                self._send_json(400, {"error": str(err)})
+                return
+            self._send_json(202, {"job_id": job_id})
             return
 
         if path == "/api/scan":

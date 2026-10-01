@@ -11,7 +11,12 @@ export default defineConfig({
     alias: {
       "@saleha/core": fileURLToPath(new URL("../../packages/core/src/index.ts", import.meta.url)),
       "@saleha/ui": fileURLToPath(new URL("../../packages/ui/src/index.ts", import.meta.url)),
+      // The Studio UI is shared with the web app; one copy, used by both.
+      "@studio": fileURLToPath(new URL("../web/src/components/studio", import.meta.url)),
     },
+    // The shared files live under apps/web; without this they would load
+    // apps/web's own React next to this app's, and hooks would break.
+    dedupe: ["react", "react-dom", "lucide-react"],
   },
   build: {
     outDir: "dist",

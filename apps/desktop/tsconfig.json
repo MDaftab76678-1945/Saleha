@@ -2,7 +2,11 @@
   "compilerOptions": {
     "target": "ES2022",
     "useDefineForClassFields": true,
-    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "lib": [
+      "DOM",
+      "DOM.Iterable",
+      "ES2022"
+    ],
     "allowJs": false,
     "skipLibCheck": true,
     "esModuleInterop": false,
@@ -16,11 +20,25 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "paths": {
-      "@saleha/core": ["../../packages/core/src/index.ts"],
-      "@saleha/core/*": ["../../packages/core/src/*"],
-      "@saleha/ui": ["../../packages/ui/src/index.ts"],
-      "@saleha/ui/*": ["../../packages/ui/src/*"]
+      "@saleha/core": [
+        "../../packages/core/src/index.ts"
+      ],
+      "@saleha/core/*": [
+        "../../packages/core/src/*"
+      ],
+      "@saleha/ui": [
+        "../../packages/ui/src/index.ts"
+      ],
+      "@saleha/ui/*": [
+        "../../packages/ui/src/*"
+      ],
+      "@studio/*": [
+        "../web/src/components/studio/*"
+      ]
     }
   },
-  "include": ["src"]
+  "include": [
+    "src",
+    "../web/src/components/studio"
+  ]
 }
