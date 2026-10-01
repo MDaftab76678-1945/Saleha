@@ -13,7 +13,7 @@ body {
   overflow: hidden;
   background-color: var(--bg-base);
   color: var(--text-main);
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 .web-studio-header {

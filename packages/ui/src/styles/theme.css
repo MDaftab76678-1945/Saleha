@@ -4,6 +4,26 @@
    ============================================================================== */
 
 :root,
+[data-theme="paper"] {
+  --bg-base: #f7f6f2;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1efe8;
+  --bg-hover: #e9e6dd;
+  --border-subtle: #e4e2db;
+  --border-bright: #c9c5b9;
+  --accent: #1d5c46;
+  --accent-glow: rgba(29, 92, 70, 0.12);
+  --accent-purple: #4b5a8a;
+  --accent-green: #1f7a4d;
+  --accent-amber: #a86a12;
+  --accent-red: #b4472f;
+  --text-bright: #141413;
+  --text-main: #3d3d3a;
+  --text-dim: #6b6a66;
+  --glass-blur: blur(10px);
+  --glass-bg: rgba(255, 255, 255, 0.8);
+}
+
 [data-theme="obsidian"] {
   --bg-base: #06080d;
   --bg-surface: #0c101a;

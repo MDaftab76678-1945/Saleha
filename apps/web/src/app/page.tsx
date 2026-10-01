@@ -4,6 +4,11 @@ import React, { useState, useEffect, useRef } from "react";
 import { THEME_PRESETS, ThemeTokens, Modal, Switch, Slider } from "@saleha/ui";
 import { AGENT_COUNT } from "@saleha/core";
 import { DEFAULT_BASE_URL, getStoredToken } from "../lib/api";
+import {
+  Activity, ArrowUp, CircleStop, FileDiff, FolderGit2, GitPullRequest, HardDrive, KeyRound,
+  MessageSquare, Mic, Monitor, Network, Palette, PanelLeftClose, PanelLeftOpen, Paperclip,
+  Puzzle, ScanSearch, Search, Settings, SquarePen, SquareTerminal,
+} from "lucide-react";
 
 interface SwarmNode {
   id: string;
@@ -80,8 +85,8 @@ if (ALL_AGENT_NODES.length !== AGENT_COUNT) {
 }
 
 export default function WebStudioPage() {
-  const [themeKey, setThemeKey] = useState<string>("obsidian");
-  const theme: ThemeTokens = THEME_PRESETS[themeKey] || THEME_PRESETS.obsidian;
+  const [themeKey, setThemeKey] = useState<string>("paper");
+  const theme: ThemeTokens = THEME_PRESETS[themeKey] || THEME_PRESETS.paper;
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState<"chat" | "topology" | "diff" | "preview" | "events" | "terminal">("chat");
@@ -361,11 +366,11 @@ export default function WebStudioPage() {
   };
 
   const quickActionPills = [
-    { label: "Swarm", icon: "🌌", action: () => { setPrompt("Synthesize a distributed lock with AST safety"); setActiveTab("topology"); } },
-    { label: "Voice", icon: "🎙️", action: () => { setPrompt("Walk me through our system architecture verbally"); setActiveTab("chat"); } },
-    { label: "Vision", icon: "🎨", action: () => { setPrompt("Dark mode crypto analytics dashboard with live price ticker"); setActiveTab("diff"); } },
-    { label: "Deep Research", icon: "🔬", action: () => { setPrompt("Analyze distributed consensus algorithms for p2p networks"); setActiveTab("events"); } },
-    { label: "Auto-PR", icon: "🐙", action: () => { setPrompt("Synthesize distributed rate limiter with Redis backend"); setActiveTab("diff"); } },
+    { label: "Swarm", icon: Network, action: () => { setPrompt("Synthesize a distributed lock with AST safety"); setActiveTab("topology"); } },
+    { label: "Voice", icon: Mic, action: () => { setPrompt("Walk me through our system architecture verbally"); setActiveTab("chat"); } },
+    { label: "Vision", icon: Palette, action: () => { setPrompt("Dark mode crypto analytics dashboard with live price ticker"); setActiveTab("diff"); } },
+    { label: "Deep Research", icon: Search, action: () => { setPrompt("Analyze distributed consensus algorithms for p2p networks"); setActiveTab("events"); } },
+    { label: "Auto-PR", icon: GitPullRequest, action: () => { setPrompt("Synthesize distributed rate limiter with Redis backend"); setActiveTab("diff"); } },
   ];
 
   return (
@@ -375,22 +380,11 @@ export default function WebStudioPage() {
         color: theme.textMain,
         height: "100vh",
         display: "flex",
-        fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+        fontFamily: "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif",
         position: "relative",
         overflow: "hidden",
       }}
     >
-      {/* 3D Neural Particle Canvas Background */}
-      <canvas
-        ref={canvasRef}
-        style={{
-          position: "absolute",
-          inset: 0,
-          pointerEvents: "none",
-          zIndex: 0,
-          opacity: 0.5,
-        }}
-      />
 
       {/* Sovereign Navigation Sidebar */}
       <aside
@@ -416,21 +410,20 @@ export default function WebStudioPage() {
                   width: "32px",
                   height: "32px",
                   borderRadius: "8px",
-                  background: `linear-gradient(135deg, ${theme.accent}, ${theme.accentPurple})`,
-                  color: "#000",
-                  fontWeight: 900,
-                  fontSize: "1.1rem",
+                  background: theme.textBright,
+                  color: theme.bgBase,
+                  fontFamily: "'Newsreader', Georgia, serif",
+                  fontSize: "1.2rem",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  boxShadow: `0 0 12px ${theme.accentGlow}`,
                 }}
               >
                 S
               </div>
               {!isSidebarCollapsed && (
-                <span style={{ fontWeight: 800, fontSize: "1rem", color: theme.textBright, letterSpacing: "-0.02em" }}>
-                  SALEHA
+                <span style={{ fontWeight: 600, fontSize: "1rem", color: theme.textBright, letterSpacing: "-0.01em" }}>
+                  Saleha
                 </span>
               )}
             </div>
@@ -446,7 +439,7 @@ export default function WebStudioPage() {
               }}
               title="Toggle Sidebar"
             >
-              {isSidebarCollapsed ? "◧" : "◨"}
+              {isSidebarCollapsed ? <PanelLeftOpen size={16} strokeWidth={1.75} /> : <PanelLeftClose size={16} strokeWidth={1.75} />}
             </button>
           </div>
 
@@ -469,7 +462,7 @@ export default function WebStudioPage() {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <span style={{ fontSize: "1rem" }}>💬</span>
+              <SquarePen size={16} strokeWidth={1.75} />
               {!isSidebarCollapsed && <span>New Session</span>}
             </div>
             {!isSidebarCollapsed && (
@@ -482,12 +475,12 @@ export default function WebStudioPage() {
           {/* Navigation Capabilities */}
           <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}>
             {[
-              { id: "chat", label: "Studio Canvas", icon: "⚡" },
-              { id: "topology", label: `${AGENT_COUNT}-Agent Swarm`, icon: "🌌" },
-              { id: "preview", label: "Live Sandbox", icon: "🌐" },
-              { id: "diff", label: "AST Code Patch", icon: "📝" },
-              { id: "terminal", label: "Sandbox Terminal", icon: "💻" },
-              { id: "events", label: "EventBus Stream", icon: "📡" },
+              { id: "chat", label: "Workspace", icon: MessageSquare },
+              { id: "topology", label: `Agents (${AGENT_COUNT})`, icon: Network },
+              { id: "preview", label: "Preview", icon: Monitor },
+              { id: "diff", label: "Code changes", icon: FileDiff },
+              { id: "terminal", label: "Terminal", icon: SquareTerminal },
+              { id: "events", label: "Activity", icon: Activity },
             ].map((item) => (
               <button
                 key={item.id}
@@ -507,7 +500,7 @@ export default function WebStudioPage() {
                   justifyContent: isSidebarCollapsed ? "center" : "flex-start",
                 }}
               >
-                <span>{item.icon}</span>
+                <item.icon size={16} strokeWidth={1.75} />
                 {!isSidebarCollapsed && <span>{item.label}</span>}
               </button>
             ))}
@@ -522,21 +515,22 @@ export default function WebStudioPage() {
                 width: "26px",
                 height: "26px",
                 borderRadius: "50%",
-                background: `linear-gradient(135deg, ${theme.accentAmber || "#f59e0b"}, ${theme.accent || "#38bdf8"})`,
-                color: "#000",
+                background: theme.bgElevated,
+                border: `1px solid ${theme.borderSubtle}`,
+                color: theme.textMain,
                 fontSize: "0.75rem",
-                fontWeight: 800,
+                fontWeight: 600,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              M
+              <HardDrive size={13} strokeWidth={1.75} />
             </div>
             {!isSidebarCollapsed && (
               <div style={{ display: "flex", flexDirection: "column" }}>
-                <span style={{ fontSize: "0.78rem", fontWeight: 700, color: theme.textBright }}>MDaftab76678</span>
-                <span style={{ fontSize: "0.65rem", color: theme.accentGreen, fontWeight: 700 }}>PRO ACTIVE</span>
+                <span style={{ fontSize: "0.78rem", fontWeight: 600, color: theme.textBright }}>Local workspace</span>
+                <span style={{ fontSize: "0.68rem", color: theme.textDim }}>Runs on this machine</span>
               </div>
             )}
           </div>
@@ -549,9 +543,11 @@ export default function WebStudioPage() {
                 color: theme.textDim,
                 cursor: "pointer",
                 fontSize: "1rem",
+                display: "flex",
               }}
+              title="Settings"
             >
-              ⚙️
+              <Settings size={16} strokeWidth={1.75} />
             </button>
           )}
         </div>
@@ -568,16 +564,12 @@ export default function WebStudioPage() {
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            background: "rgba(6, 8, 13, 0.4)",
-            backdropFilter: "blur(12px)",
+            background: theme.bgBase,
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
             <span style={{ fontSize: "0.85rem", fontWeight: 700, color: theme.textBright }}>
-              {activeTab === "chat" ? "Studio Workspace" : activeTab === "topology" ? `${AGENT_COUNT}-Agent Swarm DAG` : activeTab === "diff" ? "AST Code Diff" : activeTab === "terminal" ? "Live Container Terminal" : "EventBus Stream"}
-            </span>
-            <span style={{ fontSize: "0.68rem", color: theme.accentGreen, background: "rgba(16,185,129,0.12)", padding: "0.15rem 0.5rem", borderRadius: "999px", fontWeight: 700 }}>
-              v3.0.0 Sovereign
+              {activeTab === "chat" ? "Workspace" : activeTab === "topology" ? "Agents" : activeTab === "diff" ? "Code changes" : activeTab === "terminal" ? "Terminal" : activeTab === "preview" ? "Preview" : "Activity"}
             </span>
           </div>
 
@@ -598,8 +590,8 @@ export default function WebStudioPage() {
               }}
             >
               {Object.entries(THEME_PRESETS).map(([k, v]) => (
-                <option key={k} value={k} style={{ background: "#0c101a", color: "#f8fafc" }}>
-                  🎨 {v.name}
+                <option key={k} value={k} style={{ background: theme.bgSurface, color: theme.textBright }}>
+                  {v.name}
                 </option>
               ))}
             </select>
@@ -616,7 +608,8 @@ export default function WebStudioPage() {
                 cursor: "pointer",
               }}
             >
-              ⚙️ Settings
+              <Settings size={14} strokeWidth={1.75} style={{ marginRight: 6, verticalAlign: "-2px" }} />
+              Settings
             </button>
           </div>
         </header>
@@ -627,20 +620,18 @@ export default function WebStudioPage() {
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: "2rem" }}>
             <h1
               style={{
-                fontSize: "2.8rem",
-                fontWeight: 900,
+                fontFamily: "'Newsreader', Georgia, serif",
+                fontSize: "2.6rem",
+                fontWeight: 400,
                 color: theme.textBright,
-                letterSpacing: "-0.03em",
+                letterSpacing: "-0.02em",
                 margin: 0,
-                background: `linear-gradient(135deg, ${theme.textBright} 40%, ${theme.accent})`,
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
               }}
             >
-              SALEHA
+              What should we work on?
             </h1>
             <p style={{ margin: "0.4rem 0 0", fontSize: "0.85rem", color: theme.textDim, fontWeight: 500 }}>
-              Sovereign Autonomous AI Software Engineer • {AGENT_COUNT}-Agent Swarm • GGUF Local Kernel
+              Local AI agents for your code. A fix counts only when your tests prove it.
             </p>
           </div>
 
@@ -653,7 +644,7 @@ export default function WebStudioPage() {
               border: `1px solid ${theme.borderSubtle}`,
               borderRadius: "16px",
               padding: "1rem 1.25rem",
-              boxShadow: "0 10px 40px rgba(0,0,0,0.5)",
+              boxShadow: "0 1px 2px rgba(20, 20, 19, 0.04), 0 12px 32px -16px rgba(20, 20, 19, 0.22)",
               display: "flex",
               flexDirection: "column",
               gap: "0.85rem",
@@ -669,7 +660,7 @@ export default function WebStudioPage() {
                   handleExecuteSwarm();
                 }
               }}
-              placeholder="Ask anything, task an agent, or say /voice /auto-pr..."
+              placeholder="Describe a task, paste an error, or ask about your code"
               style={{
                 width: "100%",
                 minHeight: "75px",
@@ -700,7 +691,7 @@ export default function WebStudioPage() {
                     justifyContent: "center",
                     cursor: "pointer",
                     fontSize: "1rem",
-                    fontWeight: 700,
+                    fontWeight: 500,
                   }}
                   title="Attach Files, Git Repos, or Datasets"
                 >
@@ -719,7 +710,7 @@ export default function WebStudioPage() {
                       border: `1px solid ${theme.borderSubtle}`,
                       borderRadius: "10px",
                       padding: "0.4rem",
-                      boxShadow: "0 10px 30px rgba(0,0,0,0.6)",
+                      boxShadow: "0 12px 32px -12px rgba(20, 20, 19, 0.28)",
                       zIndex: 100,
                       display: "flex",
                       flexDirection: "column",
@@ -727,10 +718,10 @@ export default function WebStudioPage() {
                     }}
                   >
                     {[
-                      { icon: "📎", label: "Upload File / Wireframe", action: () => { setPrompt("Analyze UI wireframe layout"); setIsPlusMenuOpen(false); } },
-                      { icon: "📁", label: "Connect Git Repository", action: () => { setPrompt("Scan repository for race conditions"); setIsPlusMenuOpen(false); } },
-                      { icon: "🪶", label: "Mount Agent Skill", action: () => { setPrompt("Apply BigQuery SQL optimizer skill"); setIsPlusMenuOpen(false); } },
-                      { icon: "🔑", label: "Secrets & .env Vault", action: () => { setPrompt("Audit environment secrets"); setIsPlusMenuOpen(false); } },
+                      { icon: Paperclip, label: "Attach a file or mockup", action: () => { setPrompt("Analyze UI wireframe layout"); setIsPlusMenuOpen(false); } },
+                      { icon: FolderGit2, label: "Connect a git repository", action: () => { setPrompt("Scan repository for race conditions"); setIsPlusMenuOpen(false); } },
+                      { icon: Puzzle, label: "Add a skill", action: () => { setPrompt("Apply BigQuery SQL optimizer skill"); setIsPlusMenuOpen(false); } },
+                      { icon: KeyRound, label: "Secrets and .env", action: () => { setPrompt("Audit environment secrets"); setIsPlusMenuOpen(false); } },
                     ].map((m, idx) => (
                       <button
                         key={idx}
@@ -749,7 +740,7 @@ export default function WebStudioPage() {
                           textAlign: "left",
                         }}
                       >
-                        <span>{m.icon}</span>
+                        <m.icon size={15} strokeWidth={1.75} />
                         <span>{m.label}</span>
                       </button>
                     ))}
@@ -761,20 +752,20 @@ export default function WebStudioPage() {
                     width: "32px",
                     height: "32px",
                     borderRadius: "8px",
-                    background: isListening ? theme.accentGreen : theme.bgElevated,
-                    border: `1px solid ${isListening ? theme.accentGreen : theme.borderSubtle}`,
-                    color: isListening ? "#000000" : theme.textBright,
+                    background: isListening ? theme.accentRed : theme.bgElevated,
+                    border: `1px solid ${isListening ? theme.accentRed : theme.borderSubtle}`,
+                    color: isListening ? "#ffffff" : theme.textBright,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                     cursor: "pointer",
                     fontSize: "0.95rem",
-                    boxShadow: isListening ? `0 0 12px ${theme.accentGlow}` : "none",
+                    boxShadow: "none",
                     transition: "all 0.2s",
                   }}
                   title={isListening ? "Listening... Click to stop" : "Voice-to-Code Dictation (English / Hindi)"}
                 >
-                  {isListening ? "⏺" : "🎙️"}
+                  {isListening ? <CircleStop size={16} strokeWidth={1.75} /> : <Mic size={16} strokeWidth={1.75} />}
                 </button>
               </div>
 
@@ -798,7 +789,7 @@ export default function WebStudioPage() {
                   }}
                   style={{
                     fontSize: "0.75rem",
-                    color: theme.accent,
+                    color: theme.textMain,
                     background: theme.bgElevated,
                     padding: "0.3rem 0.5rem",
                     borderRadius: "6px",
@@ -809,16 +800,16 @@ export default function WebStudioPage() {
                   }}
                   title="Active SoulSpec Cognitive Persona"
                 >
-                  <option value="sovereign">👑 Sovereign</option>
-                  <option value="artisan">🎨 Artisan</option>
-                  <option value="architect">🏛️ Architect</option>
-                  <option value="sentinel">🛡️ Sentinel</option>
-                  <option value="auditor">🔬 Auditor</option>
-                  <option value="speedrunner">⚡ Speedrunner</option>
-                  <option value="sage">🧙 Sage</option>
-                  <option value="sre">🚨 SRE</option>
-                  <option value="alchemist">🧪 Alchemist</option>
-                  <option value="minimalist">🐧 Minimalist</option>
+                  <option value="sovereign">Default</option>
+                  <option value="artisan">Artisan</option>
+                  <option value="architect">Architect</option>
+                  <option value="sentinel">Sentinel</option>
+                  <option value="auditor">Auditor</option>
+                  <option value="speedrunner">Speedrunner</option>
+                  <option value="sage">Sage</option>
+                  <option value="sre">SRE</option>
+                  <option value="alchemist">Alchemist</option>
+                  <option value="minimalist">Minimalist</option>
                 </select>
 
                 <span
@@ -832,7 +823,7 @@ export default function WebStudioPage() {
                     fontWeight: 600,
                   }}
                 >
-                  ⚡ Instant High (Sovereign Core)
+                  Local model
                 </span>
 
                 <button
@@ -842,8 +833,8 @@ export default function WebStudioPage() {
                     width: "34px",
                     height: "34px",
                     borderRadius: "50%",
-                    background: isExecuting || !prompt.trim() ? theme.bgElevated : theme.accent,
-                    color: isExecuting || !prompt.trim() ? theme.textDim : "#000000",
+                    background: isExecuting || !prompt.trim() ? theme.bgElevated : theme.textBright,
+                    color: isExecuting || !prompt.trim() ? theme.textDim : theme.bgBase,
                     border: "none",
                     display: "flex",
                     alignItems: "center",
@@ -851,10 +842,10 @@ export default function WebStudioPage() {
                     fontWeight: 900,
                     fontSize: "1.1rem",
                     cursor: isExecuting || !prompt.trim() ? "not-allowed" : "pointer",
-                    boxShadow: isExecuting || !prompt.trim() ? "none" : `0 0 12px ${theme.accentGlow}`,
+                    boxShadow: "none",
                   }}
                 >
-                  ↑
+                  <ArrowUp size={17} strokeWidth={2} />
                 </button>
               </div>
             </div>
@@ -880,14 +871,14 @@ export default function WebStudioPage() {
                   gap: "0.4rem",
                 }}
               >
-                <span>{pill.icon}</span>
+                <pill.icon size={14} strokeWidth={1.75} />
                 <span>{pill.label}</span>
               </button>
             ))}
             <button
               onClick={() => setInspectMode(!inspectMode)}
               style={{
-                background: inspectMode ? "rgba(56, 189, 248, 0.15)" : theme.bgSurface,
+                background: inspectMode ? theme.accentGlow : theme.bgSurface,
                 border: `1px solid ${inspectMode ? theme.accent : theme.borderSubtle}`,
                 color: inspectMode ? theme.accent : theme.textDim,
                 padding: "0.35rem 0.85rem",
@@ -899,12 +890,12 @@ export default function WebStudioPage() {
                 alignItems: "center",
                 gap: "0.4rem",
                 transition: "all 0.2s",
-                boxShadow: inspectMode ? `0 0 10px ${theme.accentGlow}` : "none",
+                boxShadow: "none",
               }}
               title="Click-to-Inspect UI Elements to synthesize instant targeted diffs"
             >
-              <span>{inspectMode ? "🎯" : "🔍"}</span>
-              <span>Inspect UI ({inspectMode ? "Active" : "Off"})</span>
+              <ScanSearch size={14} strokeWidth={1.75} />
+              <span>Inspect UI{inspectMode ? ": on" : ""}</span>
             </button>
           </div>
 

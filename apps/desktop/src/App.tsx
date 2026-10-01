@@ -2,6 +2,11 @@ import React, { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { THEME_PRESETS, ThemeTokens, Modal, Switch, Slider } from "@saleha/ui";
+import {
+  ArrowUp, Box, Brain, Bug, CircleStop, FileDiff, FileText, FolderGit2, HardDrive, MessageSquare,
+  Mic, Network, Palette, PanelLeftClose, PanelLeftOpen, Paperclip, Puzzle, Search, Settings,
+  SquarePen, SquareTerminal,
+} from "lucide-react";
 import "./App.css";
 
 interface AgentItem {
@@ -78,8 +83,8 @@ const FALLBACK_AGENTS: AgentItem[] = [
 ];
 
 export function DesktopApp() {
-  const [themeKey, setThemeKey] = useState<string>("obsidian");
-  const theme: ThemeTokens = THEME_PRESETS[themeKey] || THEME_PRESETS.obsidian;
+  const [themeKey, setThemeKey] = useState<string>("paper");
+  const theme: ThemeTokens = THEME_PRESETS[themeKey] || THEME_PRESETS.paper;
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState<"chat" | "topology" | "diff" | "terminal" | "memory">("chat");
@@ -500,12 +505,12 @@ export function DesktopApp() {
   };
 
   const pills = [
-    { label: "Swarm", icon: "🌌", action: () => { setPrompt("Synthesize ring buffer with ASan memory protection"); setActiveTab("topology"); } },
-    { label: "Vision", icon: "🎨", action: () => { setPrompt("Dark mode crypto analytics dashboard with live price ticker"); setActiveTab("diff"); } },
-    { label: "Deep Research", icon: "🔬", action: () => { setPrompt("Analyze distributed consensus algorithms for p2p networks"); setActiveTab("chat"); } },
-    { label: "Docs", icon: "📚", action: () => { setPrompt("Scan codebase and synthesize Mermaid architecture diagrams"); setActiveTab("diff"); } },
-    { label: "Bug Solver", icon: "🐙", action: () => { setPrompt("Fix race condition in distributed lock memory manager"); setActiveTab("diff"); } },
-    { label: "Sandbox", icon: "🐳", action: () => { setPrompt("Run sandboxed container execution benchmark"); setActiveTab("terminal"); } },
+    { label: "Swarm", icon: Network, action: () => { setPrompt("Synthesize ring buffer with ASan memory protection"); setActiveTab("topology"); } },
+    { label: "Vision", icon: Palette, action: () => { setPrompt("Dark mode crypto analytics dashboard with live price ticker"); setActiveTab("diff"); } },
+    { label: "Deep Research", icon: Search, action: () => { setPrompt("Analyze distributed consensus algorithms for p2p networks"); setActiveTab("chat"); } },
+    { label: "Docs", icon: FileText, action: () => { setPrompt("Scan codebase and synthesize Mermaid architecture diagrams"); setActiveTab("diff"); } },
+    { label: "Bug Solver", icon: Bug, action: () => { setPrompt("Fix race condition in distributed lock memory manager"); setActiveTab("diff"); } },
+    { label: "Sandbox", icon: Box, action: () => { setPrompt("Run sandboxed container execution benchmark"); setActiveTab("terminal"); } },
   ];
 
   return (
@@ -515,22 +520,11 @@ export function DesktopApp() {
         color: theme.textMain,
         height: "100vh",
         display: "flex",
-        fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+        fontFamily: "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif",
         position: "relative",
         overflow: "hidden",
       }}
     >
-      {/* 3D Particle Canvas Background */}
-      <canvas
-        ref={canvasRef}
-        style={{
-          position: "absolute",
-          inset: 0,
-          pointerEvents: "none",
-          zIndex: 0,
-          opacity: 0.45,
-        }}
-      />
 
       {!backendReady && backendStatusMessage && (
         <div
@@ -577,29 +571,29 @@ export function DesktopApp() {
                   width: "32px",
                   height: "32px",
                   borderRadius: "8px",
-                  background: `linear-gradient(135deg, ${theme.accent}, ${theme.accentPurple})`,
-                  color: "#000",
-                  fontWeight: 900,
-                  fontSize: "1.1rem",
+                  background: theme.textBright,
+                  color: theme.bgBase,
+                  fontFamily: "'Newsreader', Georgia, serif",
+                  fontSize: "1.2rem",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  boxShadow: `0 0 12px ${theme.accentGlow}`,
                 }}
               >
                 S
               </div>
               {!isSidebarCollapsed && (
-                <span style={{ fontWeight: 800, fontSize: "1rem", color: theme.textBright, letterSpacing: "-0.02em" }}>
-                  SALEHA
+                <span style={{ fontWeight: 600, fontSize: "1rem", color: theme.textBright, letterSpacing: "-0.01em" }}>
+                  Saleha
                 </span>
               )}
             </div>
             <button
               onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              style={{ background: "transparent", border: "none", color: theme.textDim, cursor: "pointer", fontSize: "1rem" }}
+              style={{ background: "transparent", border: "none", color: theme.textDim, cursor: "pointer", fontSize: "1rem", display: "flex" }}
+              title="Toggle sidebar"
             >
-              {isSidebarCollapsed ? "◧" : "◨"}
+              {isSidebarCollapsed ? <PanelLeftOpen size={16} strokeWidth={1.75} /> : <PanelLeftClose size={16} strokeWidth={1.75} />}
             </button>
           </div>
 
@@ -621,7 +615,7 @@ export function DesktopApp() {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <span>💬</span>
+              <SquarePen size={16} strokeWidth={1.75} />
               {!isSidebarCollapsed && <span>New Session</span>}
             </div>
             {!isSidebarCollapsed && (
@@ -634,11 +628,11 @@ export function DesktopApp() {
           {/* Nav Items */}
           <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}>
             {[
-              { id: "chat", label: "Studio Canvas", icon: "⚡" },
-              { id: "topology", label: agentRosterIsLive ? `${agents.length}-Agent Swarm` : "Agent Swarm", icon: "🌌" },
-              { id: "diff", label: "AST Code Patch", icon: "📝" },
-              { id: "terminal", label: "Sandbox Terminal", icon: "💻" },
-              { id: "memory", label: "Memory", icon: "🧠" },
+              { id: "chat", label: "Workspace", icon: MessageSquare },
+              { id: "topology", label: agentRosterIsLive ? `Agents (${agents.length})` : "Agents", icon: Network },
+              { id: "diff", label: "Code changes", icon: FileDiff },
+              { id: "terminal", label: "Terminal", icon: SquareTerminal },
+              { id: "memory", label: "Memory", icon: Brain },
             ].map((item) => (
               <button
                 key={item.id}
@@ -658,7 +652,7 @@ export function DesktopApp() {
                   justifyContent: isSidebarCollapsed ? "center" : "flex-start",
                 }}
               >
-                <span>{item.icon}</span>
+                <item.icon size={16} strokeWidth={1.75} />
                 {!isSidebarCollapsed && <span>{item.label}</span>}
               </button>
             ))}
@@ -673,30 +667,34 @@ export function DesktopApp() {
                 width: "26px",
                 height: "26px",
                 borderRadius: "50%",
-                background: `linear-gradient(135deg, ${theme.accentAmber || "#f59e0b"}, ${theme.accent})`,
-                color: "#000",
+                background: theme.bgElevated,
+                border: `1px solid ${theme.borderSubtle}`,
+                color: theme.textMain,
                 fontSize: "0.75rem",
-                fontWeight: 800,
+                fontWeight: 600,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              M
+              <HardDrive size={13} strokeWidth={1.75} />
             </div>
             {!isSidebarCollapsed && (
               <div style={{ display: "flex", flexDirection: "column" }}>
-                <span style={{ fontSize: "0.78rem", fontWeight: 700, color: theme.textBright }}>MDaftab76678</span>
-                <span style={{ fontSize: "0.65rem", color: theme.accentGreen, fontWeight: 700 }}>NATIVE RUST IPC</span>
+                <span style={{ fontSize: "0.78rem", fontWeight: 600, color: theme.textBright }}>Local workspace</span>
+                <span style={{ fontSize: "0.68rem", color: backendReady ? theme.accentGreen : theme.textDim }}>
+                  {backendReady ? "Engine running" : "Starting engine"}
+                </span>
               </div>
             )}
           </div>
           {!isSidebarCollapsed && (
             <button
               onClick={() => setIsSettingsOpen(true)}
-              style={{ background: "transparent", border: "none", color: theme.textDim, cursor: "pointer", fontSize: "1rem" }}
+              style={{ background: "transparent", border: "none", color: theme.textDim, cursor: "pointer", fontSize: "1rem", display: "flex" }}
+              title="Settings"
             >
-              ⚙️
+              <Settings size={16} strokeWidth={1.75} />
             </button>
           )}
         </div>
@@ -713,14 +711,12 @@ export function DesktopApp() {
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            background: "rgba(6, 8, 13, 0.4)",
-            backdropFilter: "blur(12px)",
+            background: theme.bgBase,
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            <span style={{ fontSize: "0.85rem", fontWeight: 700, color: theme.textBright }}>Desktop Agent OS</span>
-            <span style={{ fontSize: "0.68rem", color: theme.accent, background: "rgba(56,189,248,0.12)", padding: "0.15rem 0.5rem", borderRadius: "999px", fontWeight: 700 }}>
-              Tauri Native
+            <span style={{ fontSize: "0.85rem", fontWeight: 600, color: theme.textBright }}>
+              {activeTab === "chat" ? "Workspace" : activeTab === "topology" ? "Agents" : activeTab === "diff" ? "Code changes" : activeTab === "terminal" ? "Terminal" : "Memory"}
             </span>
           </div>
 
@@ -730,11 +726,11 @@ export function DesktopApp() {
               style={{
                 background: theme.bgElevated,
                 border: `1px solid ${theme.borderSubtle}`,
-                color: theme.accent,
+                color: theme.textMain,
                 padding: "0.3rem 0.65rem",
                 borderRadius: "6px",
                 fontSize: "0.72rem",
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: "pointer",
                 display: "flex",
                 alignItems: "center",
@@ -742,7 +738,7 @@ export function DesktopApp() {
               }}
               title="Spotlight Fast Action HUD (Ctrl+Shift+S)"
             >
-              <span>🔍</span>
+              <Search size={13} strokeWidth={1.75} />
               <span>Spotlight</span>
               <span style={{ fontSize: "0.62rem", color: theme.textDim, background: theme.bgBase, padding: "0.1rem 0.3rem", borderRadius: "3px" }}>
                 Ctrl+Shift+S
@@ -765,8 +761,8 @@ export function DesktopApp() {
               }}
             >
               {Object.entries(THEME_PRESETS).map(([k, v]) => (
-                <option key={k} value={k} style={{ background: "#0c101a", color: "#f8fafc" }}>
-                  🎨 {v.name}
+                <option key={k} value={k} style={{ background: theme.bgSurface, color: theme.textBright }}>
+                  {v.name}
                 </option>
               ))}
             </select>
@@ -783,7 +779,8 @@ export function DesktopApp() {
                 cursor: "pointer",
               }}
             >
-              ⚙️ Settings
+              <Settings size={14} strokeWidth={1.75} style={{ marginRight: 6, verticalAlign: "-2px" }} />
+              Settings
             </button>
           </div>
         </header>
@@ -794,20 +791,18 @@ export function DesktopApp() {
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginBottom: "2rem" }}>
             <h1
               style={{
-                fontSize: "2.8rem",
-                fontWeight: 900,
+                fontFamily: "'Newsreader', Georgia, serif",
+                fontSize: "2.6rem",
+                fontWeight: 400,
                 color: theme.textBright,
-                letterSpacing: "-0.03em",
+                letterSpacing: "-0.02em",
                 margin: 0,
-                background: `linear-gradient(135deg, ${theme.textBright} 40%, ${theme.accent})`,
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
               }}
             >
-              SALEHA
+              What should we work on?
             </h1>
             <p style={{ margin: "0.4rem 0 0", fontSize: "0.85rem", color: theme.textDim, fontWeight: 500 }}>
-              Sovereign Autonomous AI Software Engineer • Offline Rust Subsystem
+              Local AI agents for your code. A fix counts only when your tests prove it.
             </p>
           </div>
 
@@ -820,7 +815,7 @@ export function DesktopApp() {
               border: `1px solid ${theme.borderSubtle}`,
               borderRadius: "16px",
               padding: "1rem 1.25rem",
-              boxShadow: "0 10px 40px rgba(0,0,0,0.5)",
+              boxShadow: "0 1px 2px rgba(20, 20, 19, 0.04), 0 12px 32px -16px rgba(20, 20, 19, 0.22)",
               display: "flex",
               flexDirection: "column",
               gap: "0.85rem",
@@ -836,7 +831,7 @@ export function DesktopApp() {
                   handleRunTask();
                 }
               }}
-              placeholder="Ask anything, or task an agent..."
+              placeholder="Describe a task, paste an error, or ask about your code"
               style={{
                 width: "100%",
                 minHeight: "75px",
@@ -868,7 +863,7 @@ export function DesktopApp() {
                     justifyContent: "center",
                     cursor: "pointer",
                     fontSize: "1rem",
-                    fontWeight: 700,
+                    fontWeight: 500,
                   }}
                   title="Attach"
                 >
@@ -886,7 +881,7 @@ export function DesktopApp() {
                       border: `1px solid ${theme.borderSubtle}`,
                       borderRadius: "10px",
                       padding: "0.4rem",
-                      boxShadow: "0 10px 30px rgba(0,0,0,0.6)",
+                      boxShadow: "0 12px 32px -12px rgba(20, 20, 19, 0.28)",
                       zIndex: 100,
                       display: "flex",
                       flexDirection: "column",
@@ -894,9 +889,9 @@ export function DesktopApp() {
                     }}
                   >
                     {[
-                      { icon: "📎", label: "Upload Wireframe", action: () => { setPrompt("Synthesize UI from mockup"); setIsPlusOpen(false); } },
-                      { icon: "📁", label: "Scan Git Repo", action: () => { setPrompt("Scan AST for race conditions"); setIsPlusOpen(false); } },
-                      { icon: "🪶", label: "Mount Agent Skill", action: () => { setPrompt("Apply BigQuery SQL optimizer skill"); setIsPlusOpen(false); } },
+                      { icon: Paperclip, label: "Attach a mockup", action: () => { setPrompt("Synthesize UI from mockup"); setIsPlusOpen(false); } },
+                      { icon: FolderGit2, label: "Scan a git repository", action: () => { setPrompt("Scan AST for race conditions"); setIsPlusOpen(false); } },
+                      { icon: Puzzle, label: "Add a skill", action: () => { setPrompt("Apply BigQuery SQL optimizer skill"); setIsPlusOpen(false); } },
                     ].map((m, idx) => (
                       <button
                         key={idx}
@@ -915,7 +910,7 @@ export function DesktopApp() {
                           textAlign: "left",
                         }}
                       >
-                        <span>{m.icon}</span>
+                        <m.icon size={15} strokeWidth={1.75} />
                         <span>{m.label}</span>
                       </button>
                     ))}
@@ -927,20 +922,20 @@ export function DesktopApp() {
                     width: "32px",
                     height: "32px",
                     borderRadius: "8px",
-                    background: isListening ? theme.accentGreen : theme.bgElevated,
-                    border: `1px solid ${isListening ? theme.accentGreen : theme.borderSubtle}`,
-                    color: isListening ? "#000000" : theme.textBright,
+                    background: isListening ? theme.accentRed : theme.bgElevated,
+                    border: `1px solid ${isListening ? theme.accentRed : theme.borderSubtle}`,
+                    color: isListening ? "#ffffff" : theme.textBright,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                     cursor: "pointer",
                     fontSize: "0.95rem",
-                    boxShadow: isListening ? `0 0 12px ${theme.accentGlow}` : "none",
+                    boxShadow: "none",
                     transition: "all 0.2s",
                   }}
                   title={isListening ? "Listening... Click to stop" : "Voice-to-Code Dictation"}
                 >
-                  {isListening ? "⏺" : "🎙️"}
+                  {isListening ? <CircleStop size={16} strokeWidth={1.75} /> : <Mic size={16} strokeWidth={1.75} />}
                 </button>
               </div>
 
@@ -950,7 +945,7 @@ export function DesktopApp() {
                   onChange={(e) => void handleSoulChange(e.target.value)}
                   style={{
                     fontSize: "0.75rem",
-                    color: theme.accent,
+                    color: theme.textMain,
                     background: theme.bgElevated,
                     padding: "0.3rem 0.5rem",
                     borderRadius: "6px",
@@ -961,16 +956,16 @@ export function DesktopApp() {
                   }}
                   title={soulSwitchStatus || "Active SoulSpec Cognitive Persona"}
                 >
-                  <option value="sovereign">👑 Sovereign</option>
-                  <option value="artisan">🎨 Artisan</option>
-                  <option value="architect">🏛️ Architect</option>
-                  <option value="sentinel">🛡️ Sentinel</option>
-                  <option value="auditor">🔬 Auditor</option>
-                  <option value="speedrunner">⚡ Speedrunner</option>
-                  <option value="sage">🧙 Sage</option>
-                  <option value="sre">🚨 SRE</option>
-                  <option value="alchemist">🧪 Alchemist</option>
-                  <option value="minimalist">🐧 Minimalist</option>
+                  <option value="sovereign">Default</option>
+                  <option value="artisan">Artisan</option>
+                  <option value="architect">Architect</option>
+                  <option value="sentinel">Sentinel</option>
+                  <option value="auditor">Auditor</option>
+                  <option value="speedrunner">Speedrunner</option>
+                  <option value="sage">Sage</option>
+                  <option value="sre">SRE</option>
+                  <option value="alchemist">Alchemist</option>
+                  <option value="minimalist">Minimalist</option>
                 </select>
 
                 <span
@@ -992,10 +987,10 @@ export function DesktopApp() {
                   }}
                 >
                   {ollamaConnected === null
-                    ? "⏳ Checking Ollama..."
+                    ? "Checking Ollama…"
                     : ollamaConnected
-                    ? `⚡ ${ollamaActiveModel || "Ollama"} Connected`
-                    : "⚠️ Ollama Offline"}
+                    ? `${ollamaActiveModel || "Ollama"} · connected`
+                    : "Ollama offline"}
                 </span>
 
                 <button
@@ -1006,8 +1001,8 @@ export function DesktopApp() {
                     width: "34px",
                     height: "34px",
                     borderRadius: "50%",
-                    background: isExecuting || !prompt.trim() || !backendReady ? theme.bgElevated : theme.accent,
-                    color: isExecuting || !prompt.trim() || !backendReady ? theme.textDim : "#000000",
+                    background: isExecuting || !prompt.trim() || !backendReady ? theme.bgElevated : theme.textBright,
+                    color: isExecuting || !prompt.trim() || !backendReady ? theme.textDim : theme.bgBase,
                     border: "none",
                     display: "flex",
                     alignItems: "center",
@@ -1015,10 +1010,10 @@ export function DesktopApp() {
                     fontWeight: 900,
                     fontSize: "1.1rem",
                     cursor: isExecuting || !prompt.trim() ? "not-allowed" : "pointer",
-                    boxShadow: isExecuting || !prompt.trim() ? "none" : `0 0 12px ${theme.accentGlow}`,
+                    boxShadow: "none",
                   }}
                 >
-                  ↑
+                  <ArrowUp size={17} strokeWidth={2} />
                 </button>
               </div>
             </div>
@@ -1044,7 +1039,7 @@ export function DesktopApp() {
                   gap: "0.4rem",
                 }}
               >
-                <span>{pill.icon}</span>
+                <pill.icon size={14} strokeWidth={1.75} />
                 <span>{pill.label}</span>
               </button>
             ))}

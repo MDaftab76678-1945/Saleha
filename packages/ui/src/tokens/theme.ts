@@ -31,6 +31,49 @@ export interface ThemeTokens {
 }
 
 export const THEME_PRESETS: Record<string, ThemeTokens> = {
+  // Paper and Graphite are the defaults: neutral surfaces, ink text and one
+  // muted accent, the way established product UIs are built. The older
+  // presets stay selectable.
+  paper: {
+    name: "Paper",
+    id: "paper",
+    bgBase: "#f7f6f2",
+    bgSurface: "#ffffff",
+    bgElevated: "#f1efe8",
+    bgHover: "#e9e6dd",
+    borderSubtle: "#e4e2db",
+    borderBright: "#c9c5b9",
+    accent: "#1d5c46",
+    accentGlow: "rgba(29, 92, 70, 0.12)",
+    accentPurple: "#4b5a8a",
+    accentGreen: "#1f7a4d",
+    accentAmber: "#a86a12",
+    accentRed: "#b4472f",
+    textBright: "#141413",
+    textMain: "#3d3d3a",
+    textDim: "#6b6a66",
+    glassBlur: "blur(10px)",
+  },
+  graphite: {
+    name: "Graphite",
+    id: "graphite",
+    bgBase: "#141413",
+    bgSurface: "#1b1b19",
+    bgElevated: "#232321",
+    bgHover: "#2c2c29",
+    borderSubtle: "rgba(255, 255, 255, 0.08)",
+    borderBright: "rgba(255, 255, 255, 0.22)",
+    accent: "#8fcfae",
+    accentGlow: "rgba(143, 207, 174, 0.14)",
+    accentPurple: "#a9b4d6",
+    accentGreen: "#7fc59b",
+    accentAmber: "#e0b45c",
+    accentRed: "#e58c7a",
+    textBright: "#f2f0ea",
+    textMain: "#cfccc3",
+    textDim: "#8b8a85",
+    glassBlur: "blur(10px)",
+  },
   obsidian: {
     name: "Obsidian Dark Luxury",
     id: "obsidian",
@@ -153,7 +196,7 @@ export const THEME_PRESETS: Record<string, ThemeTokens> = {
   },
 };
 
-export const DEFAULT_THEME = THEME_PRESETS.obsidian;
+export const DEFAULT_THEME = THEME_PRESETS.paper;
 
 /**
  * Injects CSS variables onto document.documentElement for instant reactive theme updates.
