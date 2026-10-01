@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build:sidecar": "python ../../scripts/build_desktop_sidecar.py",
-    "dev": "tauri dev",
+    "dev": "pnpm build:sidecar && tauri dev",
     "build": "tauri build",
     "typecheck": "tsc --noEmit"
   },

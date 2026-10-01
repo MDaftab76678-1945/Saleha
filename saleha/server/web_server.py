@@ -107,7 +107,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Saleha AI Web Studio 2.0 — Autonomous AGI Platform</title>
+  <title>Saleha AI Web Studio — Local AI Coding Agents</title>
   <script>
     window.SALEHA_AUTH_TOKEN = "__INJECTED_AUTH_TOKEN__";
     try {
@@ -687,12 +687,12 @@ HTML_PAGE = """<!DOCTYPE html>
     <header class="top-header">
       <div class="header-left">
         <span class="page-title" id="header-page-title">Studio Playground</span>
-        <span class="pro-pill">v2.0.0 Grand</span>
+        <span class="pro-pill">v__SALEHA_VERSION__</span>
       </div>
 
       <div class="header-right">
         <select id="model-selector" class="model-selector" onchange="onModelSwitch(this.value)">
-          <option value="ollama">🦙 Ollama Local ($0 / Ryzen 7)</option>
+          <option value="ollama">🦙 Ollama Local ($0)</option>
           <option value="deepseek-r1">🔮 DeepSeek-R1 (Thinking 671B)</option>
           <option value="claude-3-7-sonnet">⚡ Claude 3.7 Sonnet (UI Pro)</option>
           <option value="gpt-4o">🧠 OpenAI GPT-4o (Multimodal)</option>
@@ -709,7 +709,7 @@ HTML_PAGE = """<!DOCTYPE html>
       <div class="studio-hero-container" id="hero-starter-view">
         <div class="hero-sparkle">✦</div>
         <h1 class="hero-title">Build your ideas with Saleha AI</h1>
-        <p class="hero-subtitle">Autonomous 10-Department Swarm • TSMC 2nm GAAFET Silicon • 0-Leak Gamma AST</p>
+        <p class="hero-subtitle">Local AI coding agents • Runs on your own machine with Ollama • A fix counts only when your tests prove it</p>
 
         <!-- OMNIBOX FLOATING CARD -->
         <div class="omnibox-wrapper">
@@ -719,7 +719,7 @@ HTML_PAGE = """<!DOCTYPE html>
               <button class="mode-pill" onclick="setAgentMode('ask', this)">💬 Fast Ask</button>
               <button class="mode-pill" onclick="setAgentMode('cowork', this)">🤝 Cowork</button>
             </div>
-            <span style="font-size:0.72rem; color:var(--accent); font-family:var(--font-mono);">⚡ 7.7M ops/s Swarm</span>
+            <span style="font-size:0.72rem; color:var(--accent); font-family:var(--font-mono);">⚡ Local · $0</span>
           </div>
 
           <textarea id="main-omnibox-input" class="omnibox-textarea" placeholder="Ask Saleha to build fullstack web apps, simulate 2nm chips, compile C binaries, or scan 65k ports..."></textarea>

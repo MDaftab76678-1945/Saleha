@@ -6,7 +6,7 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
-    "beforeDevCommand": "pnpm build:sidecar && vite",
+    "beforeDevCommand": "vite",
     "beforeBuildCommand": "pnpm build:sidecar && vite build"
   },
   "bundle": {

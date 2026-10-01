@@ -20,5 +20,9 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // src-tauri is Rust and build output, not frontend: watching it made Vite
+    // crash with EBUSY on target/debug/saleha.exe while cargo was writing it,
+    // which took `tauri dev` down with it.
+    watch: { ignored: ["**/src-tauri/**"] },
   },
 });
