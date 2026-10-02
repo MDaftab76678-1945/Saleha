@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { Clock, Play, Plus, CheckCircle2, XCircle, RotateCw, Trash2 } from "lucide-react";
-import { addScheduledTask, fetchScheduledTasks, removeScheduledTask, triggerScheduledTaskNow } from "../../services/api";
+import { Clock, Play, Plus, CheckCircle2, XCircle, RotateCw, Trash2, Sparkles } from "lucide-react";
+import { addScheduledTask, fetchScheduledTasks, fetchSelfReview, removeScheduledTask, runSelfReviewNow, triggerScheduledTaskNow, SelfReview } from "../../services/api";
 import { ScheduledTask } from "../../types";
 
 /** Tasks in the engine's scheduler. "Run" runs one now; `saleha scheduler run-due` runs the due ones. */
@@ -15,6 +15,23 @@ export function SchedulerView() {
   const [addError, setAddError] = useState("");
   const [running, setRunning] = useState<string | null>(null);
   const [selectedLogs, setSelectedLogs] = useState<string | null>(null);
+  const [review, setReview] = useState<SelfReview | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+
+  const refreshReview = async () => {
+    try { setReview(await fetchSelfReview()); setReviewError(""); }
+    catch (err: any) { setReviewError(err.message); }
+  };
+
+  useEffect(() => { refreshReview(); }, []);
+
+  const runReview = async () => {
+    setReviewBusy(true);
+    try { setReview(await runSelfReviewNow()); setReviewError(""); }
+    catch (err: any) { setReviewError(err.message); }
+    setReviewBusy(false);
+  };
 
   const refreshTasks = async () => {
     try {
@@ -55,13 +72,40 @@ export function SchedulerView() {
         <div>
           <h2 className="view-title">Scheduled tasks</h2>
           <p className="view-subtitle">
-            Goals the agent team runs on a cron schedule. Nothing runs by itself: schedule <code>saleha scheduler run-due</code> in
-            Windows Task Scheduler, or press Run.
+            Goals the agent team runs on a cron schedule. The engine ticks due tasks every minute by itself.
           </p>
         </div>
         <button className="action-btn-primary" onClick={() => setIsAdding(!isAdding)}>
           <Plus size={16} />
           <span>New task</span>
+        </button>
+      </div>
+
+      <div className="section-card">
+        <h3 className="section-title"><Sparkles size={15} /> Saleha self-review</h3>
+        <p className="section-desc">
+          Every morning Saleha checks the AI market and her own health, and writes proposals.
+          She never applies them herself — you approve first.
+        </p>
+        {reviewError && <div className="table-empty-notice">{reviewError}</div>}
+        {!review && !reviewError && <div className="table-empty-notice">No review yet — run the first one.</div>}
+        {review && (
+          <>
+            <p className="slider-hint">Latest: {review.date} · {(review.proposals || []).length} proposal(s)</p>
+            {(review.proposals || []).map((p: any, i: number) => (
+              <div key={i} className="table-empty-notice" style={{ textAlign: "left" }}>
+                <strong>{p.title}</strong><br />
+                <span className="text-dim">{p.why}</span>
+              </div>
+            ))}
+            {!(review.proposals || []).length && (
+              <div className="table-empty-notice">All quiet — nothing needs you.</div>
+            )}
+          </>
+        )}
+        <button className="action-btn-secondary" disabled={reviewBusy} onClick={runReview} style={{ marginTop: 8 }}>
+          {reviewBusy ? <RotateCw size={13} className="spinning" /> : <Play size={13} />}
+          <span>{reviewBusy ? "Reviewing…" : "Run review now"}</span>
         </button>
       </div>
 

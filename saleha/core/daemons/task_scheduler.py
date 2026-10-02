@@ -39,6 +39,10 @@ class ScheduledTask:
     next_run_timestamp: Optional[float] = None
     total_executions: int = 0
     last_status: str = "PENDING"
+    # Why the last run failed, in plain words. Empty means the last run
+    # worked (or nothing ran yet). A FAILED with an empty reason is a lie
+    # by omission -- that is exactly what hid these failures before.
+    last_error: str = ""
 
 
 def _field_matches(value: int, field_expr: str, max_value: int) -> bool:
@@ -166,26 +170,43 @@ class TaskSchedulerEngine:
         os.replace(tmp, self.path)
 
     def _init_default_schedules(self):
+        # Seeded OFF. A team run costs minutes of local LLM each; firing
+        # audits by default burned every fresh install for nothing (they
+        # failed: a builder team cannot do ops checks). Daily health runs
+        # in the self-loop instead. Enable these by hand if wanted.
         self.register_task(
             cron_expression="0 * * * *",
-            goal="Autonomous Repository Security SAST & Invariant Audit",
+            goal="Run the Saleha AST security scanner on the saleha/core folder and report vulnerability counts by severity. Do not write any new files. Report numbers only.",
             agent_target="SecurityGuardAgent",
+            enabled=False,
         )
         self.register_task(
             cron_expression="*/30 * * * *",
-            goal="Scan Active Dependencies for Upstream Vulnerability Advisories",
+            goal="Run pip list --outdated in the Saleha venv and report the top 5 outdated packages with versions. Do not write any new files. Report only.",
             agent_target="DevOpsAgent",
+            enabled=False,
         )
 
-    def register_task(self, cron_expression: str, goal: str, agent_target: str = "Swarm") -> ScheduledTask:
+    def register_task(self, cron_expression: str, goal: str, agent_target: str = "Swarm",
+                      enabled: bool = True) -> ScheduledTask:
         clean_cron = cron_expression.strip()
         _validate_cron_expression(clean_cron)
+        clean_goal = goal.strip()
+        if not clean_goal:
+            raise ValueError("A scheduled task needs a goal; empty text would run forever doing nothing.")
+        # The 280 junk tasks were identical goal+cron registered hundreds of
+        # times. Same goal on the same schedule is the same task: return it
+        # instead of cloning it.
+        for existing in self._tasks.values():
+            if existing.goal.strip() == clean_goal and existing.cron_expression.strip() == clean_cron:
+                return existing
         task_id = f"task_{uuid.uuid4().hex[:8]}"
         task = ScheduledTask(
             task_id=task_id,
             cron_expression=clean_cron,
-            goal=goal.strip(),
+            goal=clean_goal,
             agent_target=agent_target,
+            enabled=enabled,
             next_run_timestamp=_next_run_after(clean_cron, time.time()),
         )
         self._tasks[task_id] = task
@@ -220,14 +241,17 @@ class TaskSchedulerEngine:
             result = TeamOrchestrator().run_team_workflow(task.goal)
             success = result.success
             code = result.code
-        except Exception:
+            err = "" if success else (getattr(result, "execution_error", "") or "workflow reported failure")
+        except Exception as exc:
             success = False
             code = ""
+            err = f"{type(exc).__name__}: {exc}"
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
 
         task.total_executions += 1
         task.last_run_timestamp = time.time()
         task.last_status = "SUCCESS" if success else "FAILED"
+        task.last_error = err[:500]
         task.next_run_timestamp = _next_run_after(task.cron_expression, task.last_run_timestamp)
         self._save()
 
@@ -238,6 +262,7 @@ class TaskSchedulerEngine:
             "task_id": task.task_id,
             "goal": task.goal,
             "status": task.last_status,
+            "error": err[:500],
             "executed_at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(task.last_run_timestamp)),
             "duration_ms": duration_ms,
         }

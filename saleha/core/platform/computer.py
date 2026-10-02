@@ -218,7 +218,140 @@ def screenshot() -> str:
 
 
 COMPUTER_TOOLS = ("computer_windows", "computer_controls", "computer_click",
-                  "computer_click_at", "computer_type", "computer_press", "computer_screenshot")
+                  "computer_click_at", "computer_type", "computer_press", "computer_screenshot",
+                  "computer_ground")
+
+
+def ground(instruction: str, shot_path: str = "", ollama_model: str = "") -> str:
+    """Look at a screenshot and return screen coordinates for an instruction.
+
+    Like "the Save button" -> x=1870 y=940. A vision model does the seeing:
+    a local Ollama vision model when named, else Gemini (free quota) with
+    the repo's own key. The guess is drawn on a copy for the person to
+    verify -- never acted on blindly.
+    """
+    import base64
+    import io as _io
+    import json as _json
+
+    _require_windows()
+    instruction = (instruction or "").strip()
+    if not instruction:
+        raise ComputerError("Say what to find, e.g. 'the Save button'.")
+    if not shot_path:
+        shot_path = screenshot()
+    if not os.path.isfile(shot_path):
+        raise ComputerError(f"No such screenshot: {shot_path}")
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise ComputerError("Image libraries are not installed (pillow).") from exc
+    try:
+        img = Image.open(shot_path).convert("RGB")
+    except Exception as exc:
+        raise ComputerError(f"Could not read {shot_path}: {exc}") from exc
+    width, height = img.size
+    buf = _io.BytesIO()
+    img.save(buf, format="PNG")
+    png_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    ask = (f"Click point for: {instruction}\nReply with ONLY JSON, no other text: "
+           f'{{"x": <0-1000>, "y": <0-1000>}} in relative 0-1000 coordinates.')
+    if ollama_model:
+        text = _ask_ollama_vision(ollama_model, ask, png_b64)
+        who = f"ollama/{ollama_model}"
+    else:
+        text = _ask_gemini_vision(ask, png_b64)
+        who = "gemini"
+    x, y = _parse_point(text)
+    px, py = round(x / 1000 * width), round(y / 1000 * height)
+    marked = _mark_point(shot_path, img, px, py, instruction)
+    return (f"{instruction} -> screen ({px}, {py}) of {width}x{height} "
+            f"(via {who}). Verify: {marked}")
+
+
+def _parse_point(text: str) -> "tuple[int, int]":
+    import json as _json
+    import re as _re
+    match = _re.search(r"\{[^{}]*\}", text or "")
+    if not match:
+        raise ComputerError(f"The vision model gave no coordinates: {str(text)[:200]}")
+    try:
+        data = _json.loads(match.group(0))
+        x, y = int(data["x"]), int(data["y"])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ComputerError(f"Bad coordinates from vision model: {str(text)[:200]}") from exc
+    if not (0 <= x <= 1000 and 0 <= y <= 1000):
+        raise ComputerError(f"Coordinates out of range: {x},{y}.")
+    return x, y
+
+
+def _mark_point(shot_path: str, img: Any, px: int, py: int, instruction: str) -> str:
+    try:
+        from PIL import ImageDraw
+    except ImportError as exc:
+        raise ComputerError("Image libraries are not installed (pillow).") from exc
+    draw = ImageDraw.Draw(img)
+    r = 24
+    draw.ellipse([px - r, py - r, px + r, py + r], outline=(255, 60, 60), width=4)
+    draw.line([px - r - 10, py, px + r + 10, py], fill=(255, 60, 60), width=2)
+    draw.line([px, py - r - 10, px, py + r + 10], fill=(255, 60, 60), width=2)
+    base, ext = os.path.splitext(shot_path)
+    marked = f"{base}-marked{ext or '.png'}"
+    try:
+        img.save(marked)
+    except Exception as exc:
+        raise ComputerError(f"Could not save marked screenshot: {exc}") from exc
+    return marked
+
+
+def _ask_ollama_vision(model: str, prompt: str, png_b64: str, timeout: float = 120.0) -> str:
+    import urllib.request as _url
+    import json as _json
+    body = {"model": model, "prompt": prompt, "images": [png_b64],
+            "stream": False, "think": False, "options": {"temperature": 0.1}}
+    try:
+        req = _url.Request("http://127.0.0.1:11434/api/generate",
+                           data=_json.dumps(body).encode("utf-8"),
+                           headers={"Content-Type": "application/json"})
+        with _url.urlopen(req, timeout=timeout) as resp:
+            data = _json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        raise ComputerError(f"Vision model '{model}' did not answer: {exc}") from exc
+    text = str(data.get("response") or "").strip()
+    if not text:
+        raise ComputerError(f"Vision model '{model}' said nothing.")
+    return text
+
+
+def _ask_gemini_vision(prompt: str, png_b64: str, timeout: float = 120.0) -> str:
+    # INTERIM: Gemini sees for us until Saleha grows her own vision model.
+    # Then this becomes the Saleha-vision call and Gemini goes away.
+    import urllib.request as _url
+    import json as _json
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        raise ComputerError("No vision model: set GEMINI_API_KEY or pass ollama_model=.")
+    body = {"contents": [{"parts": [{"text": prompt},
+                                    {"inline_data": {"mime_type": "image/png",
+                                                     "data": png_b64}}]}]}
+    try:
+        req = _url.Request("https://generativelanguage.googleapis.com/v1beta/models/"
+                           "gemini-3.8-flash:generateContent",
+                           data=_json.dumps(body).encode("utf-8"),
+                           headers={"Content-Type": "application/json",
+                                    "x-goog-api-key": key})
+        with _url.urlopen(req, timeout=timeout) as resp:
+            data = _json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        raise ComputerError(f"Gemini vision failed: {exc}") from exc
+    try:
+        parts = (data.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+        text = "".join(str(p.get("text", "")) for p in parts).strip()
+    except (AttributeError, IndexError, KeyError):
+        text = ""
+    if not text:
+        raise ComputerError(f"Gemini vision said nothing: {str(data)[:200]}")
+    return text
 
 
 def register_computer_tools(registry: Any) -> None:
@@ -267,7 +400,14 @@ def register_computer_tools(registry: Any) -> None:
     registry.register(ToolDefinition(
         name="computer_screenshot", description="Save a screenshot for the person to verify. Returns the PNG path.",
         parameters=[], handler=screenshot))
+    registry.register(ToolDefinition(
+        name="computer_ground",
+        description="Look at a screenshot and return screen coordinates for plain words like 'the Save button'. The guess is drawn on a copy for the person to verify; click only after that.",
+        parameters=[ToolParameter("instruction", "string", "What to find, e.g. 'the Save button'.", required=True),
+                    ToolParameter("shot_path", "string", "PNG to look at (fresh screenshot if empty).", required=False),
+                    ToolParameter("ollama_model", "string", "Local vision model (else Gemini).", required=False)],
+        handler=lambda instruction, shot_path="", ollama_model="": ground(instruction, shot_path, ollama_model)))
 
 
-__all__ = ["COMPUTER_TOOLS", "ComputerError", "click", "click_at", "list_controls", "list_windows",
-           "press_key", "register_computer_tools", "screenshot", "type_text"]
+__all__ = ["COMPUTER_TOOLS", "ComputerError", "click", "click_at", "ground", "list_controls",
+           "list_windows", "press_key", "register_computer_tools", "screenshot", "type_text"]

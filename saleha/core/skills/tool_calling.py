@@ -387,6 +387,14 @@ class ToolRegistry:
         else:
             register_browser_tools(self)
 
+        # 8. The self-review loop (market scan, health, daily review).
+        try:
+            from saleha.core.self_loop import register_selfloop_tools
+        except ImportError:
+            pass
+        else:
+            register_selfloop_tools(self)
+
 
 class ToolCallingLoop:
     """Parses agent tool calls from response text and dispatches executions."""

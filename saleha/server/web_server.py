@@ -30,6 +30,7 @@ import secrets
 import sqlite3
 import subprocess
 import sys
+import time
 import urllib.parse
 import webbrowser
 import zipfile
@@ -582,6 +583,12 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
                     break
             return
 
+        if path == "/api/selfloop/latest":
+            # Saleha reviewing Saleha: the newest saved daily review, if any.
+            from saleha.core import self_loop
+            self._send_json(200, {"review": self_loop.latest_review()})
+            return
+
         if path.startswith("/api/agents/job/"):
             from saleha.server.studio_api import agent_jobs
             job = agent_jobs.get(path[len("/api/agents/job/"):])
@@ -1069,6 +1076,17 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
             from saleha.server.studio_api import agent_jobs
             stopped = agent_jobs.cancel(str(payload.get("job", "")))
             self._send_json(200, {"cancelled": stopped})
+            return
+
+        if path == "/api/selfloop/run":
+            # Run one self-review now (read-only) and save it.
+            from saleha.core import self_loop
+            try:
+                doc = self_loop.daily_review()
+            except Exception as err:
+                self._send_json(500, {"error": f"{type(err).__name__}: {err}"})
+                return
+            self._send_json(200, {"path": doc.pop("path", ""), "review": doc})
             return
 
         if path == "/api/agents/approve":
@@ -2276,6 +2294,47 @@ still required before merging -- neither ran here."""
         pass
 
 
+def tick_once(last_review_date: str = "") -> str:
+    """One background round: due scheduled tasks, plus one self-review a day.
+
+    Never raises: a ticker that crashes the server is worse than a skipped
+    round. Returns the (possibly new) last-review date for the next round.
+    """
+    try:
+        from saleha.core.daemons.task_scheduler import task_scheduler
+        task_scheduler.run_due_tasks()
+    except Exception:
+        pass
+    today = time.strftime("%Y-%m-%d")
+    if today != last_review_date:
+        try:
+            from saleha.core import self_loop
+            self_loop.daily_review()
+            return today
+        except Exception:
+            pass
+    return last_review_date
+
+
+def start_background_ticker(interval_seconds: float = 60.0) -> None:
+    """Run tick_once() forever in a daemon thread. Scheduled tasks never ran
+    on their own before this: 284 sat PENDING because nothing called
+    run_due_tasks(). The same tick saves one self-review a day."""
+    import threading
+
+    def _loop() -> None:
+        last_review = ""
+        while True:
+            try:
+                time.sleep(interval_seconds)
+            except Exception:
+                return
+            last_review = tick_once(last_review)
+
+    thread = threading.Thread(target=_loop, name="saleha-ticker", daemon=True)
+    thread.start()
+
+
 def run_web_studio(host: str = "127.0.0.1", port: int = 8000, open_browser: bool = True) -> None:
     for stream in (sys.stdout, sys.stderr):
         reconfig = getattr(stream, "reconfigure", None)
@@ -2298,6 +2357,7 @@ def run_web_studio(host: str = "127.0.0.1", port: int = 8000, open_browser: bool
         tool_store()  # put tools people added into the registry
     except Exception as exc:
         print(f"  (could not load custom tools: {exc})")
+    start_background_ticker()
     server_address = (host, port)
     httpd = ThreadingHTTPServer(server_address, SalehaAPIHandler)
     url = f"http://{host}:{port}"

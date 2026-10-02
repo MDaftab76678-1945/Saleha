@@ -120,6 +120,14 @@ export interface AgentJobSnapshot {
   id: string; status: string; events: AgentJobEvent[]; result: any; error: string; seconds: number;
 }
 
+/** Saleha's daily self-review (market + health + proposals). Read-only. */
+export interface SelfReview { date: string; market: { findings: any[] }; health: { findings: any[] }; proposals: any[] }
+export const fetchSelfReview = () =>
+  getJSON<{ review: SelfReview | null }>("/api/selfloop/latest").then((d) => d.review);
+
+export const runSelfReviewNow = () =>
+  postJSON<{ review: SelfReview }>("/api/selfloop/run", {}, 120000).then((d) => d.review);
+
 /** One poll of a job's new events. The chat uses this (proven plain fetch);
  * the SSE stream stays for other clients. */
 export const fetchAgentJob = (job: string, after = -1, signal?: AbortSignal | null) =>

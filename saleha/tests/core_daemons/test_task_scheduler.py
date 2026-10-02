@@ -46,6 +46,61 @@ class TaskSchedulerTests(unittest.TestCase):
         self.assertTrue(self.engine.cancel_task(t.task_id))
         self.assertIsNone(self.engine.get_task(t.task_id))
 
+    def test_same_goal_and_cron_returns_existing_not_a_clone(self) -> None:
+        # The 280 junk tasks were identical goal+cron registered hundreds of
+        # times. Same goal on the same schedule is the same task.
+        before = len(self.engine.list_tasks())  # engine seeds 2 defaults on empty
+        first = self.engine.register_task("0 * * * *", "audit things")
+        second = self.engine.register_task("0 * * * *", "audit things")
+        self.assertEqual(first.task_id, second.task_id)
+        self.assertEqual(len(self.engine.list_tasks()), before + 1)
+        other = self.engine.register_task("0 * * * *", "different things")
+        self.assertNotEqual(first.task_id, other.task_id)
+
+    def test_empty_goal_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            self.engine.register_task("* * * * *", "   ")
+
+    def test_fresh_engine_seeds_defaults_off(self) -> None:
+        # No silent audit burn on fresh installs: defaults exist but disabled.
+        defaults = [t for t in self.engine.list_tasks()]
+        self.assertTrue(defaults)
+        self.assertTrue(all(not t.enabled for t in defaults))
+
+    def test_enabled_flag_roundtrips(self) -> None:
+        t = self.engine.register_task("* * * * *", "off task", enabled=False)
+        reloaded = TaskSchedulerEngine(self.path)
+        task = reloaded.get_task(t.task_id)
+        assert task is not None
+        self.assertFalse(task.enabled)
+
+    def test_failure_records_its_reason(self) -> None:
+        t = self.engine.register_task("* * * * *", "x")
+        with patch(
+            "saleha.core.swarm.team_orchestrator.TeamOrchestrator.run_team_workflow",
+            side_effect=RuntimeError("ollama down"),
+        ):
+            result = self.engine.trigger_task_now(t.task_id)
+        assert result is not None
+        self.assertEqual(result["status"], "FAILED")
+        self.assertIn("ollama down", result["error"])
+        task = self.engine.get_task(t.task_id)
+        assert task is not None
+        self.assertIn("ollama down", task.last_error)
+        # A FAILED with an empty reason is the old lie; it cannot come back.
+        self.assertTrue(task.last_error.strip())
+
+    def test_old_files_without_last_error_still_load(self) -> None:
+        import json
+        t = self.engine.register_task("* * * * *", "x")
+        raw = json.load(open(self.path, encoding="utf-8"))
+        del raw[t.task_id]["last_error"]
+        json.dump(raw, open(self.path, "w"))
+        reloaded = TaskSchedulerEngine(self.path)
+        task = reloaded.get_task(t.task_id)
+        assert task is not None
+        self.assertEqual(task.last_error, "")
+
     def test_trigger_task_now_runs_for_real_not_fabricated(self) -> None:
         # Patches out the actual model call (network-bound) while still
         # exercising the real code path: trigger_task_now must call

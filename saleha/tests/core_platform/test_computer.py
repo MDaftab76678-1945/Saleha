@@ -130,6 +130,28 @@ class ComputerTests(unittest.TestCase):
             self.assertTrue(path.startswith(tmp))
             self.assertEqual(sorted(os.listdir(tmp)), sorted([os.path.basename(path), "shot-2.png"]))
 
+    def test_ground_returns_scaled_point_with_proof(self) -> None:
+        from PIL import Image
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            shot = os.path.join(tmp, "s.png")
+            Image.new("RGB", (200, 100), "white").save(shot)
+            with mock.patch.object(computer, "_ask_gemini_vision", return_value='{"x": 500, "y": 250}'):
+                out = computer.ground("the thing", shot_path=shot)
+            self.assertIn("(100, 25)", out)
+            self.assertIn("-marked.png", out)
+            self.assertTrue(os.path.isfile(out.rsplit("Verify: ", 1)[1].rstrip(".")))
+
+    def test_ground_refuses_garbage(self) -> None:
+        from PIL import Image
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            shot = os.path.join(tmp, "s.png")
+            Image.new("RGB", (10, 10), "white").save(shot)
+            with mock.patch.object(computer, "_ask_gemini_vision", return_value="no json here"):
+                with self.assertRaises(ComputerError):
+                    computer.ground("x", shot_path=shot)
+            with self.assertRaises(ComputerError):
+                computer.ground("   ", shot_path=shot)
+
     def test_tools_register_and_refuse_gracefully(self) -> None:
         reg = ToolRegistry()
         for name in computer.COMPUTER_TOOLS:
