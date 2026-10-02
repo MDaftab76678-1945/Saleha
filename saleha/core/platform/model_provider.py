@@ -26,7 +26,7 @@ import tempfile
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Callable, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import requests
 
@@ -49,6 +49,9 @@ class ProviderResponse:
     response_time: float = 0.0
     tokens_used: int = 0
     provider_name: str = "ollama"
+    # The model that really answered (a fallback chain reports the cloud
+    # model here instead of the local name the caller asked for).
+    model_used: str = ""
     # List-price cost the backend reported for this call (0.0 when unknown or
     # free). For Claude Code on a subscription this is notional, not billed.
     cost_usd: float = 0.0
@@ -371,14 +374,16 @@ class OllamaProvider(ModelProvider):
             self.breaker.record(self.base_url, admission, health, detail)
 
     def stream_generate(self, model: str, prompt: str, callback: Callable[[str], None],
-                         options: Optional[dict] = None) -> ProviderResponse:
+                         options: Optional[dict] = None,
+                         on_thinking: Optional[Callable[[str], None]] = None) -> ProviderResponse:
         """Real token-by-token streaming via Ollama's `stream: true` NDJSON response.
 
         Each line of the response body is one JSON object with a `response`
         chunk; `done: true` marks the final line, which also carries
         `eval_count`. `callback` is invoked once per chunk as it arrives --
         this is a genuine incremental stream, not `generate()` results replayed
-        as one chunk.
+        as one chunk. Reasoning models also send `thinking` chunks; those go
+        to `on_thinking` (when given) instead of the answer stream.
         """
         # Merged, not substituted -- `options or {...}` dropped every default
         # for any caller passing a partial dict. That exact bug was fixed in
@@ -399,6 +404,10 @@ class OllamaProvider(ModelProvider):
             "model": model,
             "prompt": prompt,
             "stream": True,
+            # Thinking models (qwen3, deepseek-r1) reason at length by
+            # default: minutes of thinking tokens before any answer. Only
+            # Thinking mode opts in; everything else answers directly.
+            "think": bool((options or {}).get("think", False)),
             "options": merged_options,
         }
 
@@ -417,6 +426,12 @@ class OllamaProvider(ModelProvider):
                     if not line:
                         continue
                     chunk = json.loads(line)
+                    think = chunk.get("thinking", "")
+                    if think and on_thinking is not None:
+                        try:
+                            on_thinking(think)
+                        except Exception:
+                            pass  # a display hook must never break generation
                     piece = chunk.get("response", "")
                     if piece:
                         accumulated.append(piece)
@@ -466,11 +481,25 @@ class OpenAICompatibleProvider(ModelProvider):
         api_key: Optional[str] = None,
         provider_name: str = "openai_compatible",
         timeout: int = DEFAULT_GENERATE_TIMEOUT,
+        api_key_env: str = "",
+        default_model: str = "",
     ):
         self.base_url = base_url.rstrip("/")
-        self.api_key = api_key or os.environ.get("OPENAI_API_KEY") or os.environ.get("GROQ_API_KEY") or os.environ.get("DEEPSEEK_API_KEY") or ""
+        self.api_key = api_key or ""
+        self.default_model = default_model or "gpt-4o-mini"
+        # Keys saved in Settings after start-up must still work: the key is
+        # re-read from this variable on every call, never frozen at build.
+        self.api_key_env = api_key_env
         self.provider_name = provider_name
         self.timeout = timeout
+
+    def _live_key(self) -> str:
+        if self.api_key:
+            return self.api_key
+        if self.api_key_env:
+            return os.environ.get(self.api_key_env, "")
+        return (os.environ.get("OPENAI_API_KEY") or os.environ.get("GROQ_API_KEY")
+                or os.environ.get("DEEPSEEK_API_KEY") or "")
 
     def generate(self, model: str, prompt: str, options: Optional[dict] = None,
                  response_format: Optional[dict] = None,
@@ -484,7 +513,8 @@ class OpenAICompatibleProvider(ModelProvider):
             # whenever OPENAI_API_KEY/GROQ_API_KEY was set.
             return ProviderResponse(False, "", "cloud disabled: SALEHA_LOCAL_ONLY=1",
                                     provider_name=self.provider_name)
-        if not self.api_key and not self._is_local():
+        live_key = self._live_key()
+        if not live_key and not self._is_local():
             return ProviderResponse(
                 success=False,
                 content="",
@@ -494,7 +524,7 @@ class OpenAICompatibleProvider(ModelProvider):
 
         headers = {
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.api_key}",
+            "Authorization": f"Bearer {live_key}",
         }
 
         payload = {
@@ -537,7 +567,7 @@ class OpenAICompatibleProvider(ModelProvider):
     def is_available(self) -> bool:
         if self._is_local():
             return True
-        return bool(self.api_key) and not local_only()
+        return bool(self._live_key()) and not local_only()
 
 
 CLAUDE_CODE_PREFIX = "claude-code"
@@ -681,9 +711,11 @@ class GeminiProvider(ModelProvider):
 
     provider_name = "gemini"
 
-    def __init__(self, api_key: Optional[str] = None, timeout: int = DEFAULT_GENERATE_TIMEOUT):
+    def __init__(self, api_key: Optional[str] = None, timeout: int = DEFAULT_GENERATE_TIMEOUT,
+                 default_model: str = ""):
         self.api_key = user_env("GEMINI_API_KEY") if api_key is None else api_key
         self.timeout = timeout
+        self.default_model = default_model or GEMINI_DEFAULT_MODEL
 
     @staticmethod
     def api_model(model: str) -> str:
@@ -770,6 +802,84 @@ def _unavailable(provider: object) -> str:
     return f"{getattr(provider, 'provider_name', 'unknown')}: skipped, {reason}"
 
 
+# -- cloud fallback: the user's own keys -------------------------------------
+# Anyone can add a key in Settings; when the local model fails, the chain
+# tries these cloud providers in order. Each entry: id, key variable, endpoint,
+# default model, and the variable overriding that model.
+
+CLOUD_PROVIDERS: List[Dict[str, str]] = [
+    {"id": "groq", "env": "GROQ_API_KEY", "base_url": "https://api.groq.com/openai/v1",
+     "model": "llama-3.3-70b-versatile", "model_env": "GROQ_MODEL"},
+    {"id": "openai", "env": "OPENAI_API_KEY", "base_url": "https://api.openai.com/v1",
+     "model": "gpt-4o-mini", "model_env": "OPENAI_MODEL"},
+    {"id": "openrouter", "env": "OPENROUTER_API_KEY", "base_url": "https://openrouter.ai/api/v1",
+     "model": "qwen/qwen3.8-27b:free", "model_env": "OPENROUTER_MODEL"},
+    {"id": "deepseek", "env": "DEEPSEEK_API_KEY", "base_url": "https://api.deepseek.com/v1",
+     "model": "deepseek-chat", "model_env": "DEEPSEEK_MODEL"},
+    {"id": "gemini", "env": "GEMINI_API_KEY", "kind": "gemini",
+     "model": "gemini-3.8-flash", "model_env": "SALEHA_GEMINI_MODEL"},
+]
+
+CLOUD_SETTINGS_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "cloud.json")
+
+
+def get_cloud_settings(path: Optional[str] = None) -> Dict[str, Any]:
+    """{enabled, models: {provider_id: model}}. Missing file means on with defaults."""
+    import json as _json
+
+    try:
+        with open(path or CLOUD_SETTINGS_PATH, "r", encoding="utf-8") as fh:
+            raw = _json.load(fh)
+    except (OSError, ValueError):
+        return {"enabled": True, "models": {}}
+    if not isinstance(raw, dict):
+        return {"enabled": True, "models": {}}
+    models = raw.get("models") if isinstance(raw.get("models"), dict) else {}
+    return {"enabled": raw.get("enabled", True) is not False,
+            "models": {str(k): str(v) for k, v in models.items() if v}}
+
+
+def save_cloud_settings(enabled: bool = True, models: Optional[Dict[str, str]] = None,
+                        path: Optional[str] = None) -> Dict[str, Any]:
+    """Store the fallback switch and per-provider models. Unknown ids are refused."""
+    import json as _json
+
+    known = {c["id"] for c in CLOUD_PROVIDERS}
+    clean = {k: v.strip() for k, v in (models or {}).items() if k in known and str(v).strip()}
+    data = {"enabled": bool(enabled), "models": clean}
+    target = path or CLOUD_SETTINGS_PATH
+    os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+    tmp = target + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        _json.dump(data, fh, indent=2)
+    os.replace(tmp, target)
+    return data
+
+
+def cloud_fallback_providers() -> List[ModelProvider]:
+    """Fresh cloud providers from today's keys and settings (never frozen)."""
+    settings = get_cloud_settings()
+    if not settings["enabled"] or local_only():
+        return []
+    out: List[ModelProvider] = []
+    for spec in CLOUD_PROVIDERS:
+        if not os.environ.get(spec["env"], "").strip():
+            continue
+        model = (settings["models"].get(spec["id"])
+                 or os.environ.get(spec["model_env"], "").strip()
+                 or spec["model"])
+        if spec.get("kind") == "gemini":
+            out.append(GeminiProvider(default_model=model))
+            out[-1].provider_name = "cloud_gemini"
+            continue
+        base = spec["base_url"]
+        if spec["id"] == "openai":
+            base = os.environ.get("OPENAI_BASE_URL", base).strip() or base
+        out.append(OpenAICompatibleProvider(base_url=base, provider_name=f"cloud_{spec['id']}",
+                                                  api_key_env=spec["env"], default_model=model))
+    return out
+
+
 class FallbackChainProvider(ModelProvider):
     """
     Intelligent cascade provider:
@@ -778,10 +888,10 @@ class FallbackChainProvider(ModelProvider):
     """
 
     def __init__(self, providers: Optional[List[ModelProvider]] = None):
-        self.providers = providers or [
-            OllamaProvider(),
-            OpenAICompatibleProvider(base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")),
-        ]
+        # Local providers only; cloud ones are built fresh on every call from
+        # today's keys and settings, so a key saved in Settings works at once
+        # without restarting the engine.
+        self.providers = providers if providers is not None else [OllamaProvider()]
 
     def generate(self, model: str, prompt: str, options: Optional[dict] = None,
                  response_format: Optional[dict] = None,
@@ -800,9 +910,12 @@ class FallbackChainProvider(ModelProvider):
         """
         cloud = cloud_provider_for(model)
         if cloud is not None:
-            return cloud.generate(model=model, prompt=prompt, options=options,
-                                  response_format=response_format,
-                                  disable_reasoning=disable_reasoning)
+            res = cloud.generate(model=model, prompt=prompt, options=options,
+                                 response_format=response_format,
+                                 disable_reasoning=disable_reasoning)
+            if not res.model_used:
+                res.model_used = model
+            return res
         errors = []
         for p in self.providers:
             if p.is_available():
@@ -814,11 +927,26 @@ class FallbackChainProvider(ModelProvider):
                     # Provider predates one of these keyword arguments -- still usable.
                     res = p.generate(model=model, prompt=prompt, options=options)
                 if res.success:
+                    if not res.model_used:
+                        res.model_used = model
                     return res
                 errors.append(f"{getattr(p, 'provider_name', 'unknown')}: {res.error_message}")
             else:
                 errors.append(_unavailable(p))
-        
+        # Local models failed: try the user's own cloud keys, if any.
+        for cp in cloud_fallback_providers():
+            cloud_model = getattr(cp, "default_model", "") or model
+            try:
+                res = cp.generate(model=cloud_model, prompt=prompt, options=options,
+                                  response_format=response_format,
+                                  disable_reasoning=disable_reasoning)
+            except TypeError:
+                res = cp.generate(model=cloud_model, prompt=prompt, options=options)
+            if res.success:
+                res.model_used = f"{getattr(cp, 'provider_name', 'cloud')}/{cloud_model}"
+                return res
+            errors.append(f"{getattr(cp, 'provider_name', 'cloud')}: {res.error_message}")
+
         # If all providers unavailable or failed, return composite error
         return ProviderResponse(
             success=False,
@@ -831,23 +959,33 @@ class FallbackChainProvider(ModelProvider):
         return any(p.is_available() for p in self.providers)
 
     def stream_generate(self, model: str, prompt: str, callback: Callable[[str], None],
-                         options: Optional[dict] = None) -> ProviderResponse:
+                         options: Optional[dict] = None,
+                         on_thinking: Optional[Callable[[str], None]] = None) -> ProviderResponse:
         """Streams from the first available provider; falls through on failure.
 
         Same cascade behavior as generate(): each provider is tried in order,
-        and a provider without real streaming still degrades honestly (one
-        chunk) via the base class rather than breaking the caller.
+        cloud keys included, and a provider without real streaming still
+        degrades honestly (one chunk) via the base class rather than breaking
+        the caller. Thinking chunks go to `on_thinking` where supported.
         """
         errors = []
         for p in self.providers:
             if p.is_available():
-                res = p.stream_generate(model=model, prompt=prompt, callback=callback,
-                                         options=options)
+                res = self._stream_one(p, model, prompt, callback, options, on_thinking)
                 if res.success:
+                    if not res.model_used:
+                        res.model_used = model
                     return res
                 errors.append(f"{getattr(p, 'provider_name', 'unknown')}: {res.error_message}")
             else:
                 errors.append(_unavailable(p))
+        for cp in cloud_fallback_providers():
+            cloud_model = getattr(cp, "default_model", "") or model
+            res = self._stream_one(cp, cloud_model, prompt, callback, options, on_thinking)
+            if res.success:
+                res.model_used = f"{getattr(cp, 'provider_name', 'cloud')}/{cloud_model}"
+                return res
+            errors.append(f"{getattr(cp, 'provider_name', 'cloud')}: {res.error_message}")
 
         return ProviderResponse(
             success=False,
@@ -855,6 +993,18 @@ class FallbackChainProvider(ModelProvider):
             error_message="All providers in fallback chain failed: " + " | ".join(errors),
             provider_name="fallback_chain",
         )
+
+    @staticmethod
+    def _stream_one(p: ModelProvider, model: str, prompt: str, callback: Callable[[str], None],
+                     options: Optional[dict], on_thinking: Optional[Callable[[str], None]]) -> ProviderResponse:
+        try:
+            import inspect as _inspect
+            if on_thinking is not None and "on_thinking" in _inspect.signature(p.stream_generate).parameters:
+                return p.stream_generate(model=model, prompt=prompt, callback=callback,
+                                         options=options, on_thinking=on_thinking)
+        except (TypeError, ValueError):
+            pass
+        return p.stream_generate(model=model, prompt=prompt, callback=callback, options=options)
 
 
 class MockProvider(ModelProvider):

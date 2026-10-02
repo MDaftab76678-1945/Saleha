@@ -82,6 +82,60 @@ class ToolResult:
     error: str = ""
 
 
+def _html_to_text(html: str) -> str:
+    """Visible words of a page: no scripts, styles, tags or boilerplate runs."""
+    from html.parser import HTMLParser
+
+    class _Stripper(HTMLParser):
+        BLOCKS = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}
+
+        def __init__(self) -> None:
+            super().__init__(convert_charrefs=True)
+            self.parts: list = []
+            self._skip = 0
+
+        def handle_starttag(self, tag: str, attrs: list) -> None:
+            tag = tag.lower()
+            if tag in ("script", "style", "noscript", "head"):
+                self._skip += 1
+            elif tag in self.BLOCKS:
+                self.parts.append("\n")
+
+        def handle_endtag(self, tag: str) -> None:
+            tag = tag.lower()
+            if tag in ("script", "style", "noscript", "head") and self._skip:
+                self._skip -= 1
+            elif tag in self.BLOCKS:
+                self.parts.append("\n")
+
+        def handle_data(self, data: str) -> None:
+            if not self._skip:
+                text = " ".join(data.split())
+                if text:
+                    self.parts.append(text + " ")
+
+    stripper = _Stripper()
+    try:
+        stripper.feed(html[:200000])
+    except Exception:
+        pass
+    import re as _re
+    title = ""
+    match = _re.search(r"<title[^>]*>(.*?)</title>", html[:20000], _re.IGNORECASE | _re.DOTALL)
+    if match:
+        title = " ".join(match.group(1).split())
+    lines = [ln.strip() for ln in "".join(stripper.parts).splitlines()]
+    if title:
+        lines = [f"Page title: {title}", *[ln for ln in lines if ln != title]]
+    seen: set = set()
+    out = []
+    for ln in lines:
+        if ln and ln not in seen:  # menus/footers repeat the same links
+            seen.add(ln)
+            out.append(ln)
+    return "\n".join(out).strip() or "(page had no readable text; it may need JavaScript)"
+
+
 class ToolRegistry:
     def __init__(self):
         self._tools: Dict[str, ToolDefinition] = {}
@@ -89,6 +143,10 @@ class ToolRegistry:
 
     def register(self, tool_def: ToolDefinition):
         self._tools[tool_def.name] = tool_def
+
+    def unregister(self, name: str) -> bool:
+        """Removes a tool (an MCP server's tools go when the server stops)."""
+        return self._tools.pop(name, None) is not None
 
     def get(self, name: str) -> Optional[ToolDefinition]:
         return self._tools.get(name)
@@ -166,6 +224,12 @@ class ToolRegistry:
             )
             with urllib.request.urlopen(req, timeout=timeout) as response:
                 content = response.read().decode("utf-8", errors="replace")
+                ctype = (response.headers.get("Content-Type") or "").lower()
+                # Pages arrive as HTML soup: scripts, styles and tags bury the
+                # words the model needs (it once read a rate of 82.44 out of
+                # a converter page's boilerplate). Strip to visible text.
+                if "html" in ctype or "<html" in content[:500].lower():
+                    content = _html_to_text(content)
                 content = content[:4000] + ("\n... [truncated]" if len(content) > 4000 else "")
 
             # Remote content is the most exposed untrusted input there is: a
@@ -296,6 +360,32 @@ class ToolRegistry:
             ],
             handler=_shell_exec
         ))
+
+        # 5. Computer Use tools (desktop control). The import is lazy so a
+        # box without the desktop libraries still starts up; the tools
+        # themselves report plainly when the desktop is missing.
+        try:
+            from saleha.core.platform.computer import register_computer_tools
+        except ImportError:
+            pass
+        else:
+            register_computer_tools(self)
+
+        # 6. File and code tools the agent profiles name. Same lazy pattern.
+        try:
+            from saleha.core.platform.files import register_file_tools
+        except ImportError:
+            pass
+        else:
+            register_file_tools(self)
+
+        # 7. A real browser (JavaScript-rendered pages). Same lazy pattern.
+        try:
+            from saleha.core.platform.browser import register_browser_tools
+        except ImportError:
+            pass
+        else:
+            register_browser_tools(self)
 
 
 class ToolCallingLoop:

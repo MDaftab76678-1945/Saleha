@@ -97,6 +97,21 @@ I need to check the files first.
         self.assertEqual(call.tool_name, "file_search")
         self.assertEqual(call.arguments.get("pattern"), "def hello")
 
+    def test_html_pages_arrive_as_text_not_soup(self) -> None:
+        from saleha.core.skills.tool_calling import _html_to_text
+        html = ("<html><head><title>Rates Today</title><style>.x{color:red}</style>"
+                "<script>var junk = 1;</script></head><body>"
+                "<div><p> Dollar rate <b>88.10</b> today.</p><p> Dollar rate <b>88.10</b> today.</p></div>"
+                "</body></html>")
+        text = _html_to_text(html)
+        self.assertIn("Page title: Rates Today", text)
+        self.assertIn("88.10", text)
+        self.assertNotIn("<", text)
+        self.assertNotIn("junk", text)
+        # Repeats collapse: the line appears once.
+        self.assertEqual(text.count("88.10"), 1)
+        self.assertIn("JavaScript", _html_to_text("<html><body><canvas></canvas></body></html>"))
+
     def test_cli_tools_json(self):
         res = CliRunner().invoke(cli, ["tools", "--json"])
         self.assertEqual(res.exit_code, 0)

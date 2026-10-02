@@ -95,6 +95,16 @@ def _is_allowed_origin(origin: str) -> bool:
     return False
 
 
+def _is_loopback_host(host_header: str) -> bool:
+    """True when a Host header names this computer: localhost, 127.0.0.1 or [::1]."""
+    host = (host_header or "").strip().lower()
+    if host.startswith("["):
+        host = host[1:host.find("]")] if "]" in host else host[1:]
+    elif host.count(":") == 1:
+        host = host.split(":", 1)[0]
+    return host in ("localhost", "127.0.0.1", "::1")
+
+
 def get_auth_token() -> str:
     global _AUTH_TOKEN
     if not _AUTH_TOKEN:
@@ -106,1482 +116,84 @@ HTML_PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Saleha AI Web Studio — Local AI Coding Agents</title>
+  <meta http-equiv="refresh" content="1;url=http://localhost:3000/">
+  <title>Saleha AI Web Studio — Backend Gateway</title>
   <script>
     window.SALEHA_AUTH_TOKEN = "__INJECTED_AUTH_TOKEN__";
-    try {
-      sessionStorage.setItem('saleha_token', window.SALEHA_AUTH_TOKEN);
-      localStorage.setItem('saleha_token', window.SALEHA_AUTH_TOKEN);
-    } catch(e) {}
-
-    (() => {
-      const origFetch = window.fetch.bind(window);
-      window.fetch = async (input, init = {}) => {
-        try {
-          const token = window.SALEHA_AUTH_TOKEN || sessionStorage.getItem('saleha_token') || "";
-          let url = typeof input === 'string' ? input : (input && input.url) || '';
-          init.headers = init.headers || {};
-          if (init.headers instanceof Headers) {
-            init.headers.set('X-Saleha-Token', token);
-          } else {
-            init.headers['X-Saleha-Token'] = token;
-          }
-          if (url.startsWith('/api/') && !url.includes('token=')) {
-            url += (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token);
-          }
-          return origFetch(url, init);
-        } catch (e) {
-          return origFetch(input, init);
-        }
-      };
-    })();
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
   <style>
-    :root {
-      --bg-canvas: #f7f6f2;
-      --bg-sidebar: #f1efe8;
-      --bg-surface: #ffffff;
-      --bg-elevated: #f1efe8;
-      --bg-hover: #e9e6dd;
-      --border-subtle: #e4e2db;
-      --border-focus: #1d5c46;
-      --accent: #1d5c46;
-      --accent-glow: rgba(29, 92, 70, 0.12);
-      --accent-purple: #4b5a8a;
-      --accent-green: #1f7a4d;
-      --accent-amber: #a86a12;
-      --accent-red: #b4472f;
-      --text-bright: #141413;
-      --text-main: #3d3d3a;
-      --text-dim: #6b6a66;
-      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
-      --font-serif: 'Newsreader', Georgia, serif;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background-color: var(--bg-canvas);
-      color: var(--text-main);
-      font-family: var(--font-sans);
-      height: 100vh;
-      display: flex;
-      overflow: hidden;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    /* 1. SILICON VALLEY SIDEBAR */
-    .sidebar {
-      width: 260px;
-      background: var(--bg-sidebar);
-      border-right: 1px solid var(--border-subtle);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0b1120;
+      color: #f8fafc;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      flex-shrink: 0;
-      z-index: 50;
-      user-select: none;
-    }
-    .sidebar-top { padding: 1.1rem 1rem 0.5rem; display: flex; flex-direction: column; gap: 0.85rem; }
-    .org-badge {
-      display: flex; align-items: center; justify-content: space-between;
-      color: var(--text-bright); text-decoration: none; padding: 0 0.25rem;
-    }
-    .org-info { display: flex; align-items: center; gap: 0.65rem; font-weight: 700; font-size: 0.92rem; }
-    .logo-icon {
-      width: 30px; height: 30px;
-      background: var(--text-bright);
-      border-radius: 8px; display: flex; align-items: center; justify-content: center;
-      color: var(--bg-canvas); font-size: 1.1rem; font-family: var(--font-serif);
-    }
-    .btn-new-session {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      color: var(--text-bright);
-      padding: 0.6rem 0.85rem;
-      border-radius: 9px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
       align-items: center;
       justify-content: center;
-      gap: 0.45rem;
-      transition: all 0.2s;
+      height: 100vh;
+      margin: 0;
     }
-    .btn-new-session:hover {
-      background: var(--bg-elevated);
-      border-color: rgba(56, 189, 248, 0.4);
-      box-shadow: 0 0 12px var(--accent-glow);
-    }
-
-    .nav-sections {
-      flex: 1;
-      padding: 0.4rem 0.75rem;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 1.15rem;
-    }
-    .nav-group-title {
-      font-size: 0.66rem;
-      font-weight: 700;
-      color: var(--text-dim);
-      letter-spacing: 0.05em;
-      padding: 0 0.5rem;
-      margin-bottom: 0.3rem;
-      text-transform: uppercase;
-    }
-    .nav-link {
-      display: flex;
-      align-items: center;
-      gap: 0.65rem;
-      padding: 0.45rem 0.65rem;
-      color: var(--text-main);
-      text-decoration: none;
-      font-size: 0.8rem;
-      font-weight: 500;
-      border-radius: 7px;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-    .nav-link:hover { color: var(--text-bright); background: var(--bg-surface); }
-    .nav-link.active {
-      color: var(--text-bright);
-      background: var(--bg-elevated);
-      font-weight: 600;
-      border: 1px solid var(--border-subtle);
-    }
-    .nav-link-icon { display: none; font-size: 0.95rem; width: 18px; display: flex; align-items: center; justify-content: center; }
-
-    .sidebar-footer {
-      padding: 0.75rem 1rem;
-      border-top: 1px solid var(--border-subtle);
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-      background: var(--bg-sidebar);
-      position: relative;
-    }
-    .user-profile-bar { display: flex; align-items: center; justify-content: space-between; }
-    .user-profile { display: flex; align-items: center; gap: 0.55rem; cursor: pointer; }
-    .avatar-circle {
-      width: 26px; height: 26px; border-radius: 50%;
-      background: var(--bg-surface); border: 1px solid var(--border-subtle);
-      display: flex; align-items: center; justify-content: center;
-      font-size: 0.72rem; font-weight: 600; color: var(--text-main);
-    }
-    .user-name { font-size: 0.78rem; font-weight: 600; color: var(--text-bright); }
-    .pro-pill {
-      font-size: 0.62rem; font-weight: 800; padding: 0.1rem 0.35rem;
-      background: rgba(16, 185, 129, 0.15); color: var(--accent-green);
-      border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 4px;
-    }
-    .footer-tools { display: flex; gap: 0.4rem; justify-content: flex-end; }
-    .btn-footer-tool {
-      background: transparent; border: none; color: var(--text-dim); cursor: pointer; font-size: 0.9rem;
-      padding: 0.2rem; border-radius: 4px;
-    }
-    .btn-footer-tool:hover { color: var(--text-bright); background: var(--bg-elevated); }
-
-    /* SETTINGS FLYOUT MENU */
-    .settings-flyout {
-      position: absolute; bottom: 58px; left: 10px; width: 240px;
-      background: var(--bg-surface); border: 1px solid var(--border-subtle);
-      border-radius: 12px; padding: 0.5rem; display: none; flex-direction: column; gap: 0.15rem;
-      box-shadow: 0 12px 32px -12px rgba(20,20,19,0.28); z-index: 100;
-    }
-    .settings-flyout.open { display: flex; }
-    .flyout-item {
-      padding: 0.45rem 0.65rem; font-size: 0.76rem; color: var(--text-main);
-      display: flex; align-items: center; justify-content: space-between; border-radius: 6px; cursor: pointer;
-    }
-    .flyout-item:hover { background: var(--bg-elevated); color: var(--text-bright); }
-
-    /* MAIN APP WORKSPACE */
-    .main-workspace {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      background: var(--bg-canvas);
-      position: relative;
-    }
-
-    /* TOP HEADER */
-    .top-header {
-      height: 52px;
-      border-bottom: 1px solid var(--border-subtle);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 1.5rem;
-      background: var(--bg-canvas);
-      backdrop-filter: blur(20px);
-      z-index: 40;
-    }
-    .header-left { display: flex; align-items: center; gap: 0.75rem; }
-    .page-title { font-size: 0.92rem; font-weight: 700; color: var(--text-bright); }
-    .header-right { display: flex; align-items: center; gap: 0.6rem; }
-
-    .model-selector {
-      background: var(--bg-surface); border: 1px solid var(--border-subtle);
-      color: var(--accent); font-family: var(--font-sans); font-size: 0.75rem; font-weight: 700;
-      padding: 0.35rem 0.65rem; border-radius: 7px; outline: none; cursor: pointer;
-    }
-    .btn-header-action {
-      background: var(--bg-surface); border: 1px solid var(--border-subtle);
-      color: var(--text-main); padding: 0.35rem 0.65rem; border-radius: 7px;
-      cursor: pointer; font-size: 0.75rem; font-weight: 600; display: flex; align-items: center; gap: 0.35rem;
-      transition: all 0.2s;
-    }
-    .btn-header-action:hover { background: var(--bg-elevated); color: var(--text-bright); border-color: var(--accent); }
-    .btn-deploy-glow {
-      background: var(--text-bright);
-      color: var(--bg-canvas); border: 1px solid var(--text-bright);
-      padding: 0.35rem 0.85rem; font-size: 0.75rem; font-weight: 700;
-      border-radius: 7px; cursor: pointer; display: flex; align-items: center; gap: 0.35rem;
-      box-shadow: 0 0 12px rgba(16, 185, 129, 0.3); transition: all 0.2s;
-    }
-    .btn-deploy-glow:hover { transform: translateY(-1px); opacity: 0.95; }
-
-    /* VIEW PANELS */
-    .view-panel { display: none; width: 100%; height: calc(100vh - 52px); overflow: hidden; }
-    .view-panel.active { display: flex; flex-direction: column; }
-
-    /* 1. STUDIO HERO */
-    .studio-hero-container {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 2.5rem 1.5rem 1.5rem;
-      overflow-y: auto;
-    }
-    .hero-sparkle { display: none; }
-    .hero-title {
-      font-family: var(--font-serif); font-size: 2.6rem; font-weight: 400; color: var(--text-bright);
-      text-align: center; letter-spacing: -0.02em; margin-bottom: 0.35rem;
-    }
-    .hero-subtitle {
-      font-size: 0.9rem; color: var(--text-dim); text-align: center; margin-bottom: 1.75rem; max-width: 580px;
-    }
-
-    /* OMNIBOX FLOATING CARD */
-    .omnibox-wrapper {
-      width: 100%; max-width: 780px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
+    .card {
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       border-radius: 16px;
-      padding: 0.9rem 1.15rem;
-      box-shadow: 0 1px 2px rgba(20,20,19,0.04), 0 12px 32px -16px rgba(20,20,19,0.22);
-      display: flex; flex-direction: column; gap: 0.75rem;
-      transition: all 0.2s; position: relative;
+      padding: 32px 40px;
+      text-align: center;
+      max-width: 480px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.5);
     }
-    .omnibox-wrapper:focus-within {
-      border-color: var(--accent);
-      box-shadow: 0 1px 2px rgba(20,20,19,0.05), 0 16px 40px -18px rgba(20,20,19,0.28);
+    h1 { margin: 0 0 8px; font-size: 24px; color: #38bdf8; }
+    p { margin: 0 0 24px; color: #94a3b8; font-size: 14px; line-height: 1.5; }
+    .btn {
+      display: inline-block;
+      background: #0284c7;
+      color: #fff;
+      padding: 10px 22px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 500;
+      transition: background 0.2s;
     }
-    .omnibox-top { display: flex; align-items: center; justify-content: space-between; }
-    .mode-pills { display: flex; gap: 0.35rem; background: var(--bg-canvas); padding: 0.2rem; border-radius: 8px; border: 1px solid var(--border-subtle); }
-    .mode-pill {
-      background: transparent; border: none; color: var(--text-dim);
-      padding: 0.2rem 0.55rem; font-size: 0.72rem; font-weight: 700; border-radius: 6px; cursor: pointer;
+    .btn:hover { background: #0369a1; }
+    .badge {
+      display: inline-block;
+      background: rgba(34, 197, 94, 0.15);
+      color: #4ade80;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      margin-bottom: 16px;
+      font-weight: 600;
     }
-    .mode-pill.active { background: var(--bg-elevated); color: var(--text-bright); }
-    
-    .omnibox-textarea {
-      width: 100%; height: 75px; background: transparent; border: none; outline: none;
-      color: var(--text-bright); font-family: var(--font-sans); font-size: 0.9rem; line-height: 1.5; resize: none;
+    .endpoints {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      color: #64748b;
     }
-    .omnibox-textarea::placeholder { color: #475569; }
-
-    .omnibox-bottom {
-      display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--border-subtle); padding-top: 0.65rem;
-    }
-    .omnibox-tools { display: flex; align-items: center; gap: 0.35rem; position: relative; }
-    .btn-tool-icon {
-      background: var(--bg-canvas); border: 1px solid var(--border-subtle);
-      color: var(--text-main); width: 30px; height: 30px; border-radius: 7px;
-      display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 0.85rem;
-    }
-    .btn-tool-icon:hover { border-color: var(--accent); color: var(--text-bright); background: var(--bg-elevated); }
-    
-    /* DEVIN STYLE PLUS ATTACHMENT DROPDOWN */
-    .plus-dropdown {
-      position: absolute; bottom: 38px; left: 0; width: 230px;
-      background: var(--bg-surface); border: 1px solid var(--border-subtle);
-      border-radius: 12px; padding: 0.4rem; display: none; flex-direction: column; gap: 0.15rem;
-      box-shadow: 0 12px 32px -12px rgba(20,20,19,0.28); z-index: 100;
-    }
-    .plus-dropdown.open { display: flex; }
-    .plus-item {
-      padding: 0.45rem 0.65rem; font-size: 0.76rem; color: var(--text-main);
-      display: flex; align-items: center; gap: 0.55rem; border-radius: 6px; cursor: pointer;
-    }
-    .plus-item:hover { background: var(--bg-elevated); color: var(--text-bright); }
-
-    .btn-build-primary {
-      background: var(--text-bright);
-      color: var(--bg-canvas); border: none; padding: 0.45rem 1.1rem; border-radius: 8px;
-      font-size: 0.8rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 0.35rem;
-      transition: all 0.2s;
-    }
-    .btn-build-primary:hover { transform: translateY(-1px); opacity: 0.95; }
-
-    /* STARTER CHIPS */
-    .starter-chips {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem;
-      margin-top: 1.25rem; max-width: 780px;
-    }
-    .starter-chip {
-      background: var(--bg-surface); border: 1px solid var(--border-subtle);
-      color: var(--text-main); padding: 0.4rem 0.85rem; border-radius: 999px;
-      font-size: 0.76rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.4rem;
-      transition: all 0.2s;
-    }
-    .starter-chip:hover { border-color: var(--accent); color: var(--text-bright); background: var(--bg-elevated); transform: translateY(-1px); }
-
-    /* 3-PANE WORKBENCH (DEVIN + BOLT.NEW STYLE) */
-    .workbench-split {
-      width: 100%; height: 100%; display: grid; grid-template-columns: 330px 1fr 1.2fr; overflow: hidden;
-    }
-    .wb-pane-left { background: var(--bg-surface); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; }
-    .wb-pane-center { background: var(--bg-canvas); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; }
-    .wb-pane-right { background: var(--bg-surface); display: flex; flex-direction: column; }
-
-    .file-tabs-bar {
-      display: flex; background: var(--bg-elevated); border-bottom: 1px solid var(--border-subtle); overflow-x: auto;
-    }
-    .file-tab {
-      padding: 0.45rem 0.75rem; font-size: 0.75rem; font-family: var(--font-mono); color: var(--text-dim);
-      border-right: 1px solid var(--border-subtle); cursor: pointer; display: flex; align-items: center; gap: 0.35rem;
-    }
-    .file-tab.active { background: var(--bg-canvas); color: var(--accent); font-weight: 600; }
-
-    /* LABS AND OBSERVE DASHBOARD */
-    .lab-container { flex: 1; padding: 1.5rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1.25rem; }
-    .lab-card {
-      background: var(--bg-surface); border: 1px solid var(--border-subtle);
-      border-radius: 12px; padding: 1.35rem; box-shadow: 0 1px 2px rgba(20,20,19,0.04);
-    }
-    .filter-bar { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 1rem; }
-    .filter-select {
-      background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-bright);
-      padding: 0.4rem 0.75rem; border-radius: 7px; font-size: 0.78rem; outline: none;
-    }
-    .trace-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; font-family: var(--font-mono); margin-top: 0.5rem; }
-    .trace-table th { background: var(--bg-elevated); color: var(--accent); padding: 0.6rem; text-align: left; border: 1px solid var(--border-subtle); }
-    .trace-table td { background: var(--bg-surface); color: var(--text-bright); padding: 0.5rem 0.6rem; border: 1px solid var(--border-subtle); }
-
-    /* CODE SNIPPET BOX */
-    .code-tabs-box {
-      background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; overflow: hidden; margin-top: 1rem;
-    }
-    .code-tabs-header {
-      background: var(--bg-elevated); border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center; padding: 0 0.5rem;
-    }
-    .code-tab-btns { display: flex; }
-    .code-tab-btn {
-      background: transparent; border: none; padding: 0.5rem 0.85rem; font-size: 0.75rem; font-weight: 700; color: var(--text-dim); cursor: pointer;
-    }
-    .code-tab-btn.active { color: var(--accent); border-bottom: 2px solid var(--accent); background: var(--bg-elevated); }
-
-    /* GLASSMORHPIC MODALS */
-    .modal-overlay {
-      position: fixed; inset: 0; background: rgba(20, 20, 19, 0.35); backdrop-filter: blur(4px);
-      display: none; align-items: center; justify-content: center; z-index: 1000;
-    }
-    .modal-overlay.open { display: flex; }
-    .modal-card {
-      background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 16px;
-      padding: 1.5rem 1.75rem; width: 100%; max-width: 520px; box-shadow: 0 24px 60px -20px rgba(20,20,19,0.35);
-    }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-    .modal-title { font-size: 1.15rem; font-weight: 700; color: var(--text-bright); }
-    .modal-close { background: transparent; border: none; color: var(--text-dim); font-size: 1.2rem; cursor: pointer; }
-    .modal-close:hover { color: var(--text-bright); }
-
-    /* NON-BLOCKING TOAST ENGINE */
-    .toast-container {
-      position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 9999; pointer-events: none;
-    }
-    .toast {
-      background: var(--text-bright); border: 1px solid var(--text-bright);
-      color: var(--bg-canvas); padding: 0.65rem 1rem; border-radius: 9px; font-size: 0.8rem; font-weight: 600;
-      display: flex; align-items: center; gap: 0.6rem; box-shadow: 0 12px 32px -12px rgba(20,20,19,0.28); pointer-events: auto;
-      animation: slideInToast 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    @keyframes slideInToast {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
+    .endpoints a { color: #38bdf8; text-decoration: none; margin: 0 6px; }
   </style>
+  <script>
+    setTimeout(function() {
+      window.location.href = "http://localhost:3000/";
+    }, 800);
+  </script>
 </head>
 <body>
-
-  <!-- TOAST CONTAINER -->
-  <div id="toast-container" class="toast-container"></div>
-
-  <!-- MODAL 1: GIT REPOSITORIES -->
-  <div id="git-repo-modal" class="modal-overlay" onclick="if(event.target===this)closeModal('git-repo-modal')">
-    <div class="modal-card">
-      <div class="modal-header">
-        <span class="modal-title">Connect Git Repository</span>
-        <button class="modal-close" onclick="closeModal('git-repo-modal')"></button>
-      </div>
-      <p style="color:var(--text-dim); font-size:0.8rem; margin-bottom:1rem;">Clone and index any GitHub / GitLab repository into Saleha AST workspace.</p>
-      <input id="git-repo-url" type="text" placeholder="https://github.com/MDaftab76678/saleha.git" style="width:100%; background:var(--bg-elevated); border:1px solid var(--border-subtle); padding:0.6rem 0.8rem; border-radius:8px; color:var(--text-bright); font-family:var(--font-mono); font-size:0.8rem; margin-bottom:0.75rem;">
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem; margin-bottom:1.25rem;">
-        <input id="git-branch" type="text" value="main" placeholder="Branch (e.g. main)" style="background:var(--bg-elevated); border:1px solid var(--border-subtle); padding:0.5rem 0.75rem; border-radius:8px; color:var(--text-bright); font-size:0.8rem;">
-        <input id="git-token" type="password" placeholder="Auth Token (optional)" style="background:var(--bg-elevated); border:1px solid var(--border-subtle); padding:0.5rem 0.75rem; border-radius:8px; color:var(--text-bright); font-size:0.8rem;">
-      </div>
-      <button class="btn-build-primary" style="width:100%; justify-content:center;" onclick="connectGitRepoAction()">Clone & Index AST Codebase</button>
+  <div class="card">
+    <div class="badge">&#9679; Backend Engine Active (Port 8000)</div>
+    <h1>Saleha AI Engine v__SALEHA_VERSION__</h1>
+    <p>This is the headless AI execution & REST API engine.<br>Redirecting to <strong>The Saleha Studio</strong> on port 3000...</p>
+    <a href="http://localhost:3000/" class="btn">Open The Saleha Studio</a>
+    <div class="endpoints">
+      APIs:
+      <a href="/api/health">/api/health</a>
+      <a href="/api/status">/api/status</a>
+      <a href="/api/agents">/api/agents</a>
+      <a href="/api/tools">/api/tools</a>
     </div>
   </div>
-
-  <!-- MODAL 2: UPLOAD ATTACHMENT -->
-  <div id="upload-attachment-modal" class="modal-overlay" onclick="if(event.target===this)closeModal('upload-attachment-modal')">
-    <div class="modal-card">
-      <div class="modal-header">
-        <span class="modal-title">Attach File or Image</span>
-        <button class="modal-close" onclick="closeModal('upload-attachment-modal')"></button>
-      </div>
-      <div style="border:2px dashed var(--border-subtle); border-radius:12px; padding:2rem 1rem; text-align:center; cursor:pointer;" onclick="document.getElementById('file-upload-input').click()">
-        <div style="font-size:2rem; margin-bottom:0.5rem;"></div>
-        <p style="color:var(--text-bright); font-size:0.85rem; font-weight:600;">Drag and drop files here, or browse</p>
-        <p style="color:var(--text-dim); font-size:0.75rem; margin-top:0.25rem;">Supports PNG, JPG, PDF, Python, JavaScript, and C files</p>
-        <input type="file" id="file-upload-input" style="display:none;" onchange="handleFileSelected(this)">
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL 3: SKILL REGISTRY -->
-  <div id="skills-modal" class="modal-overlay" onclick="if(event.target===this)closeModal('skills-modal')">
-    <div class="modal-card" style="max-width:580px;">
-      <div class="modal-header">
-        <span class="modal-title">Autonomous Skill Registry</span>
-        <button class="modal-close" onclick="closeModal('skills-modal')"></button>
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.6rem; max-height:300px; overflow-y:auto; padding-right:0.3rem;">
-        <div style="background:var(--bg-elevated); padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
-          <div style="color:var(--accent); font-weight:700;">BigQuery SQL Optimizer</div>
-          <div style="color:var(--text-dim); font-size:0.7rem;">Active (Auto)</div>
-        </div>
-        <div style="background:var(--bg-elevated); padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
-          <div style="color:var(--accent-purple); font-weight:700;">UNIMAX Quantum Sim</div>
-          <div style="color:var(--text-dim); font-size:0.7rem;">Active (Auto)</div>
-        </div>
-        <div style="background:var(--bg-elevated); padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
-          <div style="color:var(--accent-green); font-weight:700;">Sentinel 65k Port Scanner</div>
-          <div style="color:var(--text-dim); font-size:0.7rem;">Active (Auto)</div>
-        </div>
-        <div style="background:var(--bg-elevated); padding:0.65rem; border-radius:7px; border:1px solid var(--border-subtle); font-size:0.78rem;">
-          <div style="color:var(--accent-amber); font-weight:700;">DooM Multi-Chain FinTech</div>
-          <div style="color:var(--text-dim); font-size:0.7rem;">Active (Auto)</div>
-        </div>
-      </div>
-      <button class="btn-header-action" style="width:100%; justify-content:center; margin-top:1rem;" onclick="closeModal('skills-modal'); showToast('100+ Skills Active & Linked', 'success');">Save & Close</button>
-    </div>
-  </div>
-
-  <!-- MODAL 4: 1-CLICK DEPLOY -->
-  <div id="deploy-modal" class="modal-overlay" onclick="if(event.target===this)closeModal('deploy-modal')">
-    <div class="modal-card">
-      <div class="modal-header">
-        <span class="modal-title">1-Click Multi-Cloud Edge Deploy</span>
-        <button class="modal-close" onclick="closeModal('deploy-modal')"></button>
-      </div>
-      <p style="color:var(--text-dim); font-size:0.8rem; margin-bottom:0.75rem;">Builds Docker containers, verifies AST, and deploys to Netlify Edge / Cloudflare.</p>
-      <input type="text" value="saleha-app-prod" placeholder="Subdomain" style="width:100%; background:var(--bg-elevated); border:1px solid var(--border-subtle); padding:0.6rem; border-radius:8px; color:var(--text-bright); font-size:0.8rem; margin-bottom:1rem;">
-      <div id="deploy-progress-box" style="display:none; background:var(--bg-elevated); padding:0.75rem; border-radius:8px; border:1px solid var(--border-subtle); margin-bottom:1rem; font-family:var(--font-mono); font-size:0.75rem; color:#86efac;">
-        Building AST Bundle... Done!<br>
-        Synthesizing Dockerfile & K8s Manifest... Done!<br>
-        Deployed: <a href="https://saleha-app-prod.netlify.app" target="_blank" style="color:var(--accent);">https://saleha-app-prod.netlify.app</a>
-      </div>
-      <button class="btn-deploy-glow" style="width:100%; justify-content:center;" onclick="executeDeployAction()">Publish Live Production Service</button>
-    </div>
-  </div>
-
-  <!-- SILICON VALLEY SIDEBAR -->
-  <aside class="sidebar">
-    <div>
-      <div class="sidebar-top">
-        <a href="#" class="org-badge">
-          <div class="org-info">
-            <div class="logo-icon">S</div>
-            <span>Saleha</span>
-          </div>
-        </a>
-        <button class="btn-new-session" onclick="resetNewSession()">
-          <span>+</span> New Session
-        </button>
-      </div>
-
-      <nav class="nav-sections">
-        <div>
-          <div class="nav-group-title">Workspaces & Playgrounds</div>
-          <a class="nav-link active" onclick="switchView('view-studio', this)">Studio Playground</a>
-          <a class="nav-link" onclick="toggleWorkbenchView()">3-Pane Editor</a>
-          <a class="nav-link" onclick="switchView('view-playbooks', this)">Automations & Playbooks</a>
-          <a class="nav-link" onclick="switchView('view-sql', this)">SQL Studio</a>
-          <a class="nav-link" onclick="switchView('view-secrets', this)">Secrets & .env</a>
-        </div>
-
-        <div>
-          <div class="nav-group-title">Observe & Analytics</div>
-          <a class="nav-link" onclick="switchView('view-logs', this)">Logs & Datasets</a>
-          <a class="nav-link" onclick="switchView('view-docs', this)">API Docs & Models</a>
-        </div>
-
-        <div>
-          <div class="nav-group-title">Frontier Silicon & Economy</div>
-          <a class="nav-link" onclick="switchView('view-unimax', this)">UNIMAX 2nm Silicon</a>
-          <a class="nav-link" onclick="switchView('view-sentinel', this)">Sentinel-RS 65k Scanner</a>
-          <a class="nav-link" onclick="switchView('view-doom-fintech', this)">DooM Vault FinTech</a>
-          <a class="nav-link" onclick="switchView('view-mukti', this)">Mukti Web3 Insurance</a>
-        </div>
-      </nav>
-    </div>
-
-    <!-- PROFILE FOOTER -->
-    <div class="sidebar-footer">
-      <div class="user-profile-bar">
-        <div class="user-profile" onclick="toggleSettingsFlyout()">
-          <div class="avatar-circle">L</div>
-          <div>
-            <div class="user-name">Local workspace</div>
-            <div style="font-size:0.65rem; color:var(--text-dim);">Runs on this machine</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="footer-tools">
-        <button class="btn-footer-tool" onclick="toggleSettingsFlyout()" title="Settings">Settings</button>
-        <button class="btn-footer-tool" onclick="syncWorkspaceDisk()" title="Save the workspace to disk">Save</button>
-      </div>
-
-      <!-- SETTINGS FLYOUT MENU -->
-      <div id="settings-flyout" class="settings-flyout">
-        <div class="flyout-item" onclick="toggleFocusMode()"><span>Focus mode</span><span>Toggle</span></div>
-        <div class="flyout-item" onclick="toggleAudioTTS()"><span>Voice Audio TTS</span><span>Enabled</span></div>
-        <div class="flyout-item" onclick="toggleGameMode()"><span>Game Mode Shield</span><span>Auto</span></div>
-        <div class="flyout-item" onclick="syncWorkspaceDisk()"><span>Sync Workspace</span><span>Disk</span></div>
-      </div>
-    </div>
-  </aside>
-
-  <!-- MAIN APP CONTAINER -->
-  <main class="main-workspace">
-
-    <!-- TOP HEADER -->
-    <header class="top-header">
-      <div class="header-left">
-        <span class="page-title" id="header-page-title">Studio Playground</span>
-        <span class="pro-pill">v__SALEHA_VERSION__</span>
-      </div>
-
-      <div class="header-right">
-        <select id="model-selector" class="model-selector" onchange="onModelSwitch(this.value)">
-          <option value="ollama">Ollama (local)</option>
-          <option value="deepseek-r1">DeepSeek-R1</option>
-          <option value="claude-3-7-sonnet">Claude 3.7 Sonnet</option>
-          <option value="gpt-4o">GPT-4o</option>
-          <option value="gemini-3-7-flash">Gemini 3.7 Flash</option>
-        </select>
-
-        <button class="btn-header-action" onclick="toggleFocusMode()">Focus mode</button>
-        <button class="btn-deploy-glow" onclick="openModal('deploy-modal')">Deploy</button>
-      </div>
-    </header>
-
-    <!-- VIEW 1: STUDIO PLAYGROUND HERO -->
-    <div id="view-studio" class="view-panel active">
-      <div class="studio-hero-container" id="hero-starter-view">
-        <div class="hero-sparkle"></div>
-        <h1 class="hero-title">What should we work on?</h1>
-        <p class="hero-subtitle">Local AI coding agents • Runs on your own machine with Ollama • A fix counts only when your tests prove it</p>
-
-        <!-- OMNIBOX FLOATING CARD -->
-        <div class="omnibox-wrapper">
-          <div class="omnibox-top">
-            <div class="mode-pills">
-              <button class="mode-pill active" onclick="setAgentMode('agent', this)">Autonomous Agent</button>
-              <button class="mode-pill" onclick="setAgentMode('ask', this)">Fast Ask</button>
-              <button class="mode-pill" onclick="setAgentMode('cowork', this)">Cowork</button>
-            </div>
-            <span style="font-size:0.72rem; color:var(--accent); font-family:var(--font-mono);">Local · $0</span>
-          </div>
-
-          <textarea id="main-omnibox-input" class="omnibox-textarea" placeholder="Describe a task, paste an error, or ask about your code"></textarea>
-
-          <div class="omnibox-bottom">
-            <div class="omnibox-tools">
-              <button class="btn-tool-icon" onclick="togglePlusDropdown()" title="Attach Modules">+</button>
-              <button class="btn-tool-icon" onclick="toggleVoiceDictation()" title="Voice input"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></svg></button>
-              
-              <!-- DEVIN STYLE OPEN PLUS DROPDOWN -->
-              <div id="plus-dropdown" class="plus-dropdown">
-                <div class="plus-item" onclick="openModal('upload-attachment-modal'); togglePlusDropdown();">Upload attachment</div>
-                <div class="plus-item" onclick="openModal('git-repo-modal'); togglePlusDropdown();">Repositories</div>
-                <div class="plus-item" onclick="toggleWorkbenchView(); togglePlusDropdown();"><span>&lt;/&gt;</span> Workspace Files</div>
-                <div class="plus-item" onclick="openModal('skills-modal'); togglePlusDropdown();">Skill Registry</div>
-                <div class="plus-item" onclick="switchView('view-playbooks'); togglePlusDropdown();">Playbooks</div>
-                <div class="plus-item" onclick="switchView('view-secrets'); togglePlusDropdown();">Secrets & .env</div>
-              </div>
-            </div>
-
-            <div style="display:flex; gap:0.4rem;">
-              <button class="btn-header-action" onclick="feelingLuckyPrompt()">I'm feeling lucky</button>
-              <button class="btn-build-primary" onclick="launchOmniboxBuild()">Build & Launch</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- STARTER INTEGRATION PILLS -->
-        <div class="starter-chips">
-          <div class="starter-chip" onclick="loadFrontierApp('saas')">SaaS dashboard</div>
-          <div class="starter-chip" onclick="loadFrontierApp('crypto')">Crypto price tracker</div>
-          <div class="starter-chip" onclick="loadFrontierApp('unimax')">RTL circuit</div>
-          <div class="starter-chip" onclick="switchView('view-sentinel')">Port scanner</div>
-          <div class="starter-chip" onclick="loadFrontierApp('kanban')">Realtime Kanban Flow</div>
-        </div>
-      </div>
-
-      <!-- ACTIVE 3-PANE WORKBENCH (DEVIN + BOLT.NEW STYLE) -->
-      <div id="active-workbench" class="workbench-split" style="display:none;">
-        
-        <!-- LEFT: STREAMING AGENT REASONING TIMELINE -->
-        <div class="wb-pane-left">
-          <div style="padding:0.65rem 0.85rem; border-bottom:1px solid var(--border-subtle); font-size:0.8rem; font-weight:700; display:flex; justify-content:space-between; align-items:center;">
-            <span>Autonomous Swarm Reasoning</span>
-            <span id="wb-status-pill" style="color:var(--accent-green); font-size:0.72rem; background:rgba(16,185,129,0.15); padding:0.1rem 0.4rem; border-radius:4px;">100% Green</span>
-          </div>
-          <div id="wb-timeline" style="flex:1; padding:0.75rem; overflow-y:auto; font-size:0.78rem; display:flex; flex-direction:column; gap:0.55rem;">
-            <!-- DYNAMIC STREAMING CARDS GET INSERTED HERE -->
-          </div>
-        </div>
-
-        <!-- CENTER: MULTI-FILE VFS MONACO-STYLE EDITOR -->
-        <div class="wb-pane-center">
-          <div class="file-tabs-bar" id="wb-file-tabs">
-            <div class="file-tab active" onclick="switchVFSFile('App.jsx', this)">App.jsx</div>
-            <div class="file-tab" onclick="switchVFSFile('index.html', this)">index.html</div>
-            <div class="file-tab" onclick="switchVFSFile('styles.css', this)">styles.css</div>
-          </div>
-          <div style="padding:0.35rem 0.85rem; background:#0a0e1a; border-bottom:1px solid var(--border-subtle); display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.72rem;">
-            <span id="wb-active-filename" style="color:var(--text-dim);">src/App.jsx</span>
-            <span style="color:var(--accent-green);">Live Babel + Tailwind Play Sandbox</span>
-          </div>
-          <textarea id="wb-code-editor" style="flex:1; background:var(--bg-elevated); border:none; color:#e2e8f0; font-family:var(--font-mono); font-size:0.82rem; padding:0.85rem; outline:none; resize:none; line-height:1.6;" oninput="onWorkbenchEditorInput()"></textarea>
-        </div>
-
-        <!-- RIGHT: LIVE INTERACTIVE COMPILED REACT SANDBOX -->
-        <div class="wb-pane-right">
-          <div style="padding:0.4rem 0.85rem; background:var(--bg-surface); border-bottom:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center; font-size:0.72rem;">
-            <span style="font-family:var(--font-mono); color:var(--text-dim);">http://localhost:3000/live-sandbox</span>
-            <div style="display:flex; gap:0.4rem;">
-              <button style="background:var(--bg-elevated); border:1px solid var(--border-subtle); color:var(--text-bright); border-radius:4px; padding:0.2rem 0.4rem; cursor:pointer;" onclick="reloadLiveSandbox()">Refresh</button>
-              <button style="background:transparent; border:none; color:var(--accent); cursor:pointer;" onclick="toggleWorkbenchView()">Close </button>
-            </div>
-          </div>
-          <iframe id="wb-preview-iframe" style="flex:1; border:none; background:#090c15;"></iframe>
-        </div>
-
-      </div>
-    </div>
-
-    <!-- VIEW 2: LOGS & DATASETS -->
-    <div id="view-logs" class="view-panel">
-      <div class="lab-container">
-        <div class="lab-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <div>
-              <h2 style="color:var(--text-bright); font-size:1.3rem;">Saleha API Logs & Datasets ⓘ</h2>
-              <p style="color:var(--text-dim); font-size:0.82rem;">Real-time traces, AST validation scores, token latencies, and execution logs.</p>
-            </div>
-            <div style="display:flex; gap:0.4rem;">
-              <button class="btn-header-action" onclick="showToast('Dataset exported to saleha-traces.json', 'success')">Export Dataset</button>
-              <button class="btn-deploy-glow" onclick="showToast('Connected Google Cloud Project: saleha-singularity-prod', 'success')">Connect Project</button>
-            </div>
-          </div>
-
-          <div class="filter-bar">
-            <select class="filter-select"><option>Project: Saleha Sovereign Core</option></select>
-            <select class="filter-select"><option>Dataset: All LLM & Swarm Traces</option></select>
-          </div>
-
-          <table class="trace-table">
-            <thead>
-              <tr>
-                <th>Timestamp</th>
-                <th>Department</th>
-                <th>Task / Goal</th>
-                <th>AST Score</th>
-                <th>Latency</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Just now</td>
-                <td>Polyglot Coder</td>
-                <td>Synthesized SaaS Revenue Analytics</td>
-                <td style="color:#86efac;">1.0 (0 Leaks)</td>
-                <td>18.4 ms</td>
-                <td style="color:#86efac;">PASSED</td>
-              </tr>
-              <tr>
-                <td>1 min ago</td>
-                <td>UNIMAX Silicon</td>
-                <td>RTL VCD Waveform Verification</td>
-                <td style="color:#86efac;">1.0 (0 Leaks)</td>
-                <td>4.2 ms</td>
-                <td style="color:#86efac;">PASSED</td>
-              </tr>
-              <tr>
-                <td>2 mins ago</td>
-                <td>Sentinel-RS</td>
-                <td>Bare-Metal 65k Subnet Audit</td>
-                <td style="color:#86efac;">1.0 (0 Leaks)</td>
-                <td>48.1 ms</td>
-                <td style="color:#86efac;">PASSED</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- VIEW 3: API DOCS & MODEL SPECS -->
-    <div id="view-docs" class="view-panel">
-      <div class="lab-container">
-        <div class="lab-card">
-          <h2 style="color:var(--text-bright); font-size:1.3rem;">Saleha API Documentation & Model Specs</h2>
-          <p style="color:var(--text-dim); font-size:0.82rem; margin-top:0.2rem;">The fastest path to autonomous multi-agent engineering, silicon simulation, and formal proofs.</p>
-
-          <div class="code-tabs-box">
-            <div class="code-tabs-header">
-              <div class="code-tab-btns">
-                <button class="code-tab-btn active" onclick="switchCodeTab('py', this)">Python</button>
-                <button class="code-tab-btn" onclick="switchCodeTab('js', this)">JavaScript</button>
-                <button class="code-tab-btn" onclick="switchCodeTab('rest', this)">REST / cURL</button>
-              </div>
-              <button style="background:transparent; border:none; color:var(--accent); font-size:0.75rem; cursor:pointer;" onclick="showToast('Code copied to clipboard!', 'success')">Copy</button>
-            </div>
-            <pre id="docs-code-snippet" style="padding:1rem; color:#93c5fd; font-family:var(--font-mono); font-size:0.8rem; overflow-x:auto;">
-from saleha.orchestrator import SalehaOrchestrator
-
-orchestrator = SalehaOrchestrator()
-result = orchestrator.run(goal="Build and verify 2nm silicon circuit")
-print("Status:", result.success)
-            </pre>
-          </div>
-
-          <h3 style="color:var(--text-bright); font-size:1rem; margin-top:1.5rem; margin-bottom:0.75rem;">Meet the Models & Substrates</h3>
-          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.85rem;">
-            <div style="background:var(--bg-elevated); padding:1rem; border-radius:8px; border:1px solid var(--border-subtle);">
-              <h4 style="color:var(--accent);">UNIMAX 2nm GAAFET</h4>
-              <p style="color:var(--text-dim); font-size:0.75rem; margin-top:0.3rem;">120B Transistors, 6-Domain Compute, Landauer Thermodynamic Monitored.</p>
-            </div>
-            <div style="background:var(--bg-elevated); padding:1rem; border-radius:8px; border:1px solid var(--border-subtle);">
-              <h4 style="color:var(--accent-purple);">DeepSeek-R1 (671B)</h4>
-              <p style="color:var(--text-dim); font-size:0.75rem; margin-top:0.3rem;">Deep mathematical thinking and formal theorem verification.</p>
-            </div>
-            <div style="background:var(--bg-elevated); padding:1rem; border-radius:8px; border:1px solid var(--border-subtle);">
-              <h4 style="color:var(--accent-green);">Claude 3.7 Sonnet</h4>
-              <p style="color:var(--text-dim); font-size:0.75rem; margin-top:0.3rem;">Hybrid reasoning and elite frontend Web Studio synthesis.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- VIEW 4: AUTOMATIONS & PLAYBOOKS -->
-    <div id="view-playbooks" class="view-panel">
-      <div class="lab-container">
-        <div class="lab-card">
-          <h2 style="color:var(--text-bright); font-size:1.3rem;">Automations & Reusable Playbooks</h2>
-          <p style="color:var(--text-dim); font-size:0.82rem; margin-top:0.2rem;">Execute complex, multi-agent automated pipelines with a single click.</p>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.85rem; margin-top:1rem;">
-            <div style="background:var(--bg-elevated); padding:1rem; border-radius:8px; border:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center;">
-              <div>
-                <h4 style="color:var(--text-bright);">Full CI/CD Security & OWASP Audit</h4>
-                <p style="color:var(--text-dim); font-size:0.75rem;">Scans 65k ports, fuzzes endpoints, checks AST leaks.</p>
-              </div>
-              <button class="btn-deploy-glow" onclick="executePlaybook('Security Audit')">Run</button>
-            </div>
-            <div style="background:var(--bg-elevated); padding:1rem; border-radius:8px; border:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center;">
-              <div>
-                <h4 style="color:var(--text-bright);">1-Click Multi-Cloud Edge Deployment</h4>
-                <p style="color:var(--text-dim); font-size:0.75rem;">Builds Docker containers, k8s manifests, and Netlify edge.</p>
-              </div>
-              <button class="btn-deploy-glow" onclick="executePlaybook('Edge Deployment')">Run</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- VIEW 5: UNIMAX SILICON LAB -->
-    <div id="view-unimax" class="view-panel">
-      <div class="lab-container">
-        <div class="lab-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <div>
-              <h2 style="color:var(--text-bright); font-size:1.3rem;">UNIMAX-ABSOLUTE Silicon & Quantum Co-Simulator</h2>
-              <p style="color:var(--text-dim); font-size:0.82rem;">TSMC 2nm GAAFET RTL Logic Waveform, 64-Qubit Quantum Gates, and Landauer Kill-Switch.</p>
-            </div>
-            <div style="display:flex; gap:0.4rem;">
-              <button class="btn-header-action" onclick="applyQuantumGate('H')">Apply Hadamard (H)</button>
-              <button class="btn-header-action" onclick="applyQuantumGate('X')">Apply Pauli-X</button>
-              <button class="btn-deploy-glow" style="background:#ef4444;" onclick="triggerOuroborosZeroize()">Ouroboros Kill-Switch</button>
-            </div>
-          </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
-            <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem;">
-              <h4 style="color:var(--accent); margin-bottom:0.5rem; font-size:0.82rem;">64-QUBIT QUANTUM STATE REPORT</h4>
-              <pre id="unimax-quantum-report" style="color:#86efac; font-family:var(--font-mono); font-size:0.8rem;">Loading quantum simulation...</pre>
-            </div>
-            <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem;">
-              <h4 style="color:var(--accent); margin-bottom:0.5rem; font-size:0.82rem;">RTL VCD LOGIC WAVEFORM TRACE</h4>
-              <pre id="unimax-vcd-trace" style="color:#93c5fd; font-family:var(--font-mono); font-size:0.75rem; height:180px; overflow-y:auto;">Loading waveform...</pre>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- VIEW 6: SENTINEL-RS SCANNER -->
-    <div id="view-sentinel" class="view-panel">
-      <div class="lab-container">
-        <div class="lab-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <div>
-              <h2 style="color:var(--text-bright); font-size:1.3rem;">Sentinel-RS 2.0: Bare-Metal Network Scanner</h2>
-              <p style="color:var(--text-dim); font-size:0.82rem;">Multi-threaded Rayon socket auditor scanning 65,535 ports in sub-50ms.</p>
-            </div>
-            <button class="btn-deploy-glow" onclick="runSentinelScan()">Scan Localhost (Sub-50ms)</button>
-          </div>
-          <div id="sentinel-scan-output" style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; font-family:var(--font-mono); font-size:0.82rem; color:#7dd3fc; height:240px; overflow-y:auto;">
-Click 'Scan Localhost' to execute bare-metal parallel port scan...
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- VIEW 7: DOOM VAULT FINTECH -->
-    <div id="view-doom-fintech" class="view-panel">
-      <div class="lab-container">
-        <div class="lab-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <div>
-              <h2 style="color:var(--text-bright); font-size:1.3rem;">DooM Vault 2.0: Multi-Chain FinTech & Whale Radar</h2>
-              <p style="color:var(--text-dim); font-size:0.82rem;">Real-time price feeds, autonomous whale anomaly radar, and risk-bounded paper trading.</p>
-            </div>
-            <button class="btn-header-action" onclick="triggerWhaleCheck()">Scan Whale Transactions</button>
-          </div>
-          <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:0.85rem; margin-bottom:1rem;">
-            <div style="background:var(--bg-elevated); padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
-              <div style="font-size:0.72rem; color:var(--text-dim);">Bitcoin (BTC)</div>
-              <div style="font-size:1.5rem; font-weight:800; color:#38bdf8;">$96,420.00</div>
-            </div>
-            <div style="background:var(--bg-elevated); padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
-              <div style="font-size:0.72rem; color:var(--text-dim);">Ethereum (ETH)</div>
-              <div style="font-size:1.5rem; font-weight:800; color:#10b981;">$3,480.50</div>
-            </div>
-            <div style="background:var(--bg-elevated); padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
-              <div style="font-size:0.72rem; color:var(--text-dim);">Solana (SOL)</div>
-              <div style="font-size:1.5rem; font-weight:800; color:#818cf8;">$218.75</div>
-            </div>
-            <div style="background:var(--bg-elevated); padding:0.85rem; border-radius:8px; border:1px solid var(--border-subtle);">
-              <div style="font-size:0.72rem; color:var(--text-dim);">Paper Portfolio</div>
-              <div style="font-size:1.5rem; font-weight:800; color:#f59e0b;">$50,000.00</div>
-            </div>
-          </div>
-          <div id="whale-radar-box" style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; font-family:var(--font-mono); font-size:0.82rem; color:#f59e0b;">
-Whale Radar Ready: Monitoring $1,000,000+ transfers...
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- VIEW 8: MUKTI WEB3 -->
-    <div id="view-mukti" class="view-panel">
-      <div class="lab-container">
-        <div class="lab-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <div>
-              <h2 style="color:var(--text-bright); font-size:1.3rem;">Mukti Autonomous Economy & Hallucination Insurance</h2>
-              <p style="color:var(--text-dim); font-size:0.82rem;">Autonomous staking bonds insuring code quality. Slashing agent stake on AST errors.</p>
-            </div>
-            <button class="btn-deploy-glow" onclick="createInsurancePolicy()">Create 1000 MUKTI Policy</button>
-          </div>
-          <div id="mukti-policy-box" style="background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; font-family:var(--font-mono); font-size:0.82rem; color:#86efac;">
-Click 'Create 1000 MUKTI Policy' to lock autonomous code insurance bond...
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- VIEW 9: SQL STUDIO -->
-    <div id="view-sql" class="view-panel">
-      <div class="lab-container">
-        <div class="lab-card">
-          <h2 style="color:var(--text-bright); font-size:1.3rem; margin-bottom:0.75rem;">SQL Studio & Schema Explorer</h2>
-          <textarea id="sql-query-input" style="width:100%; height:75px; background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; color:#93c5fd; font-family:var(--font-mono); font-size:0.82rem; padding:0.6rem;">SELECT 1 as live_status, 'Saleha DB Engine' as name, 99.98 as uptime_pct;</textarea>
-          <button class="btn-deploy-glow" style="margin-top:0.5rem;" onclick="executeSQLQuery()">▶ Run SQL Query</button>
-          <div id="sql-result-box" style="margin-top:1rem; background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:8px; padding:1rem; color:var(--text-bright); font-family:var(--font-mono); font-size:0.82rem;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- VIEW 10: SECRETS -->
-    <div id="view-secrets" class="view-panel">
-      <div class="lab-container">
-        <div class="lab-card">
-          <h2 style="color:var(--text-bright); font-size:1.3rem; margin-bottom:0.75rem;">Encrypted Secrets Vault</h2>
-          <p style="color:var(--text-dim); font-size:0.82rem; margin-bottom:1rem;">Environment variables and secure API credentials.</p>
-          <button class="btn-deploy-glow" onclick="showToast('Injected .env file into workspace!', 'success')">Inject .env File</button>
-        </div>
-      </div>
-    </div>
-
-  </main>
-
-  <script>
-    // VIRTUAL FILE SYSTEM (VFS) STATE
-    let VFS = {
-      'App.jsx': `function App() {
-  const [revenue, setRevenue] = React.useState(184920);
-  const [activeUsers, setActiveUsers] = React.useState(14280);
-  const [tier, setTier] = React.useState('Enterprise');
-
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-8 font-sans">
-      <header className="flex justify-between items-center pb-6 border-b border-slate-800">
-        <div>
-          <h1 className="text-2xl font-bold bg-gradient-to-r from-sky-400 to-indigo-400 bg-clip-text text-transparent">
-            🚀 Saleha Autonomous Revenue Hub
-          </h1>
-          <p className="text-xs text-slate-400 mt-1">TSMC 2nm GAAFET • Live AGI Sandbox</p>
-        </div>
-        <div className="flex gap-3">
-          <button onClick={() => setRevenue(r => r + 5000)} className="px-4 py-2 bg-sky-500 hover:bg-sky-600 font-semibold text-xs rounded-lg shadow-lg shadow-sky-500/20 transition">
-            + New Sub (+\\$5,000)
-          </button>
-        </div>
-      </header>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 my-8">
-        <div className="bg-slate-900/80 border border-slate-800 p-6 rounded-2xl">
-          <div className="text-xs font-semibold text-slate-400">Monthly Recurring Revenue</div>
-          <div className="text-3xl font-extrabold text-white mt-2">\\${revenue.toLocaleString()}</div>
-          <div className="text-xs text-emerald-400 mt-2 font-bold">▲ +34.2% vs last month</div>
-        </div>
-
-        <div className="bg-slate-900/80 border border-slate-800 p-6 rounded-2xl">
-          <div className="text-xs font-semibold text-slate-400">Active High-Compute Agents</div>
-          <div className="text-3xl font-extrabold text-sky-400 mt-2">{activeUsers.toLocaleString()}</div>
-          <div className="text-xs text-sky-300 mt-2">7.7M ops/sec Consensus</div>
-        </div>
-
-        <div className="bg-slate-900/80 border border-slate-800 p-6 rounded-2xl">
-          <div className="text-xs font-semibold text-slate-400">Active Plan Tier</div>
-          <div className="text-3xl font-extrabold text-indigo-400 mt-2">{tier}</div>
-          <div className="text-xs text-indigo-300 mt-2">0-Leak AST Verified</div>
-        </div>
-      </div>
-
-      <div className="bg-slate-900/50 border border-slate-800 rounded-2xl p-6">
-        <h3 className="font-bold text-sm text-slate-200 mb-4">Autonomous Swarm Transaction Stream</h3>
-        <div className="space-y-3 font-mono text-xs text-slate-300">
-          <div className="p-3 bg-slate-950/80 rounded-lg flex justify-between border border-slate-800/60">
-            <span>[Polyglot Coder] Synthesized React component with Tailwind</span>
-            <span className="text-emerald-400 font-bold">✓ 18ms</span>
-          </div>
-          <div className="p-3 bg-slate-950/80 rounded-lg flex justify-between border border-slate-800/60">
-            <span>[Sentinel-RS] 65k port bare-metal vulnerability sweep</span>
-            <span className="text-emerald-400 font-bold">✓ Clean</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}`,
-      'index.html': '<!DOCTYPE html>\\n<html>\\n<head>\\n  <meta charset="UTF-8">\\n  <' + 'script src="https://cdn.tailwindcss.com"><' + '/script>\\n  <' + 'script src="https://unpkg.com/react@18/umd/react.production.min.js"><' + '/script>\\n  <' + 'script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"><' + '/script>\\n  <' + 'script src="https://unpkg.com/@babel/standalone/babel.min.js"><' + '/script>\\n</head>\\n<body class="bg-slate-950">\\n  <div id="root"></div>\\n  <' + 'script type="text/babel">\\n    ReactDOM.createRoot(document.getElementById("root")).render(<App />);\\n  <' + '/script>\\n</body>\\n</html>',
-      'styles.css': `/* Saleha Global Sandbox Styles */
-body { margin: 0; background: #020617; color: #f8fafc; font-family: sans-serif; }`
-    };
-
-    let activeFileName = 'App.jsx';
-    let selectedModel = 'ollama';
-    let isWorkbenchOpen = false;
-
-    function showToast(message, type = 'info') {
-      const tc = document.getElementById('toast-container');
-      const toast = document.createElement('div');
-      toast.className = 'toast';
-      const icon = type === 'success' ? '✓' : type === 'error' ? '✖' : 'ℹ';
-      toast.innerHTML = `<span style="color:var(--accent); font-weight:bold;">${icon}</span> <span>${message}</span>`;
-      tc.appendChild(toast);
-      setTimeout(() => {
-        toast.style.opacity = '0';
-        toast.style.transform = 'translateY(10px)';
-        setTimeout(() => toast.remove(), 300);
-      }, 3500);
-    }
-
-    function openModal(id) { document.getElementById(id).classList.add('open'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
-
-    function switchView(viewId, btn) {
-      document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('.nav-link').forEach(b => b.classList.remove('active'));
-      document.getElementById(viewId).classList.add('active');
-      if (btn) btn.classList.add('active');
-      
-      const titles = {
-        'view-studio': 'Studio Playground',
-        'view-logs': 'Logs and Datasets',
-        'view-docs': 'API Documentation & Models',
-        'view-playbooks': 'Automations & Playbooks',
-        'view-unimax': 'UNIMAX Silicon & Quantum Lab',
-        'view-sentinel': 'Sentinel-RS Bare-Metal Scanner',
-        'view-doom-fintech': 'DooM Vault FinTech Terminal',
-        'view-mukti': 'Mukti Web3 & Insurance',
-        'view-sql': 'SQL Studio',
-        'view-secrets': 'Secrets Vault'
-      };
-      document.getElementById('header-page-title').innerText = titles[viewId] || 'Saleha AI Studio';
-    }
-
-    function toggleWorkbenchView() {
-      isWorkbenchOpen = !isWorkbenchOpen;
-      document.getElementById('hero-starter-view').style.display = isWorkbenchOpen ? 'none' : 'flex';
-      document.getElementById('active-workbench').style.display = isWorkbenchOpen ? 'grid' : 'none';
-      if (isWorkbenchOpen) {
-        document.getElementById('wb-code-editor').value = VFS[activeFileName] || '';
-        reloadLiveSandbox();
-      }
-    }
-
-    function switchVFSFile(fileName, btn) {
-      activeFileName = fileName;
-      document.querySelectorAll('.file-tab').forEach(t => t.classList.remove('active'));
-      if (btn) btn.classList.add('active');
-      document.getElementById('wb-active-filename').innerText = `src/${fileName}`;
-      document.getElementById('wb-code-editor').value = VFS[fileName] || '';
-    }
-
-    function onWorkbenchEditorInput() {
-      VFS[activeFileName] = document.getElementById('wb-code-editor').value;
-      reloadLiveSandbox();
-    }
-
-    function reloadLiveSandbox() {
-      const iframe = document.getElementById('wb-preview-iframe');
-      const html = '<!DOCTYPE html><html><head><meta charset="UTF-8">' +
-        '<' + 'script src="https://cdn.tailwindcss.com"><' + '/script>' +
-        '<' + 'script src="https://unpkg.com/react@18/umd/react.production.min.js"><' + '/script>' +
-        '<' + 'script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"><' + '/script>' +
-        '<' + 'script src="https://unpkg.com/@babel/standalone/babel.min.js"><' + '/script>' +
-        '<style>' + (VFS['styles.css'] || '') + '</style></head>' +
-        '<body class="bg-slate-950 text-slate-100"><div id="root"></div>' +
-        '<' + 'script type="text/babel">' + (VFS['App.jsx'] || '') +
-        '\\ntry { ReactDOM.createRoot(document.getElementById("root")).render(<App />); } catch(err) {' +
-        ' var r = document.getElementById("root"); r.style.cssText = "color:#ef4444;padding:20px;font-family:monospace;white-space:pre-wrap";' +
-        ' r.textContent = "Runtime Error: " + err.message; }' +
-        '<' + '/script></body></html>';
-      iframe.srcdoc = html;
-    }
-
-    // REAL-TIME STREAMING AGENT REASONING ENGINE (DEVIN + BOLT.NEW STYLE)
-    async function launchOmniboxBuild() {
-      const prompt = document.getElementById('main-omnibox-input').value.trim();
-      if (!prompt) {
-        showToast('Please type a goal or prompt to build', 'info');
-        return;
-      }
-
-      if (!isWorkbenchOpen) toggleWorkbenchView();
-
-      const tl = document.getElementById('wb-timeline');
-      tl.innerHTML = `<div style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.3); padding:0.65rem; border-radius:7px; color:var(--text-bright);"><strong>User Goal:</strong> ${prompt}</div>`;
-      
-      const stages = [
-        { name: 'Planner & Architect', text: 'Deconstructing intent into AST module graph...', icon: '🧠' },
-        { name: 'Polyglot Coder', text: 'Synthesizing React 18 component with Tailwind CSS...', icon: '⚡' },
-        { name: 'OWASP Security Guard', text: 'Scanning memory bounds & sanitizing input vectors...', icon: '🛡️' },
-        { name: 'Gamma AST 2PC Verifier', text: 'Verified 0 Memory Leaks, Formal invariants proved.', icon: '💎' },
-        { name: 'Live HMR Sandbox', text: 'Bundled virtual ES modules & mounted live preview.', icon: '🚀' }
-      ];
-
-      for (let i = 0; i < stages.length; i++) {
-        await new Promise(r => setTimeout(r, 220));
-        tl.innerHTML += `
-          <div style="background:var(--bg-elevated); border:1px solid var(--border-subtle); padding:0.65rem; border-radius:7px; font-size:0.76rem;">
-            <div style="display:flex; justify-content:space-between; margin-bottom:0.25rem;">
-              <span style="font-weight:700; color:var(--text-bright);">${stages[i].icon} [${stages[i].name}]</span>
-              <span style="color:var(--accent-green); font-size:0.68rem;">Done</span>
-            </div>
-            <p style="color:var(--text-dim);">${stages[i].text}</p>
-          </div>
-        `;
-        tl.scrollTop = tl.scrollHeight;
-      }
-
-      // SYNTHESIZE DYNAMIC REACT APP TAILORED TO PROMPT
-      if (prompt.toLowerCase().includes('crypto') || prompt.toLowerCase().includes('fintech') || prompt.toLowerCase().includes('trade')) {
-        loadFrontierApp('crypto');
-      } else if (prompt.toLowerCase().includes('kanban') || prompt.toLowerCase().includes('todo') || prompt.toLowerCase().includes('task')) {
-        loadFrontierApp('kanban');
-      } else if (prompt.toLowerCase().includes('unimax') || prompt.toLowerCase().includes('silicon') || prompt.toLowerCase().includes('chip') || prompt.toLowerCase().includes('quantum')) {
-        loadFrontierApp('unimax');
-      } else {
-        loadFrontierApp('saas');
-      }
-
-      showToast('⚡ Autonomous AGI Build Finished in 1.1s (0 Leaks)', 'success');
-    }
-
-    function loadFrontierApp(type) {
-      if (type === 'saas') {
-        VFS['App.jsx'] = `function App() {
-  const [mrr, setMrr] = React.useState(184920);
-  const [churn, setChurn] = React.useState(0.8);
-
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-8 font-sans">
-      <header className="flex justify-between items-center pb-6 border-b border-slate-800">
-        <div>
-          <h1 className="text-2xl font-bold bg-gradient-to-r from-sky-400 to-indigo-400 bg-clip-text text-transparent">
-            🚀 Enterprise Singularity Hub
-          </h1>
-          <p className="text-xs text-slate-400 mt-1">Autonomous Revenue & AST Analytics</p>
-        </div>
-        <button onClick={() => setMrr(m => m + 12000)} className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 font-bold text-xs rounded-xl shadow-lg shadow-emerald-500/20">
-          + Add Enterprise Customer
-        </button>
-      </header>
-      <div className="grid grid-cols-3 gap-6 my-8">
-        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-          <div className="text-xs text-slate-400 font-bold">Monthly Recurring Revenue</div>
-          <div className="text-3xl font-extrabold text-white mt-2">\\${mrr.toLocaleString()}</div>
-          <div className="text-xs text-emerald-400 mt-2 font-semibold">▲ +38.5% YoY</div>
-        </div>
-        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-          <div className="text-xs text-slate-400 font-bold">Net Revenue Retention</div>
-          <div className="text-3xl font-extrabold text-sky-400 mt-2">148.2%</div>
-          <div className="text-xs text-sky-300 mt-2">Top Quartile SaaS</div>
-        </div>
-        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-          <div className="text-xs text-slate-400 font-bold">Monthly Churn Rate</div>
-          <div className="text-3xl font-extrabold text-indigo-400 mt-2">{churn}%</div>
-          <div className="text-xs text-indigo-300 mt-2">Industry Lowest</div>
-        </div>
-      </div>
-    </div>
-  );
-}`;
-      } else if (type === 'crypto') {
-        VFS['App.jsx'] = `function App() {
-  const [btc, setBtc] = React.useState(96420);
-  const [balance, setBalance] = React.useState(50000);
-
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-8 font-sans">
-      <header className="flex justify-between items-center pb-6 border-b border-slate-800">
-        <div>
-          <h1 className="text-2xl font-bold text-sky-400">💎 DooM FinTech & Whale Terminal</h1>
-          <p className="text-xs text-slate-400 mt-1">Multi-Chain Zero-Slippage Paper Engine</p>
-        </div>
-        <div className="text-xs font-mono bg-slate-900 px-3 py-2 rounded-lg border border-slate-800">
-          Wallet: <span className="text-emerald-400 font-bold">\\${balance.toLocaleString()}</span>
-        </div>
-      </header>
-      <div className="grid grid-cols-2 gap-6 my-8">
-        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-          <div className="text-xs text-slate-400">Bitcoin (BTC/USD)</div>
-          <div className="text-4xl font-extrabold text-sky-400 mt-2">\\${btc.toLocaleString()}</div>
-          <div className="flex gap-2 mt-4">
-            <button onClick={() => { setBtc(b => b + 150); setBalance(v => v + 500); }} className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 rounded-lg text-xs font-bold">
-              BUY 0.1 BTC
-            </button>
-            <button onClick={() => { setBtc(b => b - 120); setBalance(v => v - 400); }} className="px-4 py-2 bg-red-500 hover:bg-red-600 rounded-lg text-xs font-bold">
-              SELL 0.1 BTC
-            </button>
-          </div>
-        </div>
-        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-          <div className="text-xs text-slate-400">Whale Radar ($1M+ Transfers)</div>
-          <div className="text-xs font-mono text-amber-400 mt-3 space-y-2">
-            <div className="p-2 bg-slate-950 rounded">🚨 3,500 BTC ($337M) transferred to Cold Storage</div>
-            <div className="p-2 bg-slate-950 rounded">🚨 12,000 ETH ($41.7M) deposited to MakerDAO</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}`;
-      } else if (type === 'kanban') {
-        VFS['App.jsx'] = `function App() {
-  const [tasks, setTasks] = React.useState([
-    { id: 1, title: 'Synthesize TSMC 2nm GAAFET ALU', col: 'Done' },
-    { id: 2, title: 'Sentinel-RS Bare-Metal Port Scan', col: 'In Progress' },
-    { id: 3, title: 'Deploy to Netlify Multi-Cloud Edge', col: 'Todo' }
-  ]);
-
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-8 font-sans">
-      <h1 className="text-2xl font-bold text-indigo-400 mb-6">📋 Realtime Kanban Flow Manager</h1>
-      <div className="grid grid-cols-3 gap-6">
-        {['Todo', 'In Progress', 'Done'].map(col => (
-          <div key={col} className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-            <h3 className="font-bold text-xs text-slate-400 uppercase tracking-wider mb-4">{col}</h3>
-            <div className="space-y-3">
-              {tasks.filter(t => t.col === col).map(t => (
-                <div key={t.id} className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs">
-                  {t.title}
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}`;
-      } else if (type === 'unimax') {
-        VFS['App.jsx'] = `function App() {
-  const [fidelity, setFidelity] = React.useState(0.9998);
-  const [qubits, setQubits] = React.useState(64);
-
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-8 font-sans">
-      <h1 className="text-2xl font-bold text-sky-400 mb-2">🔬 UNIMAX-ABSOLUTE Quantum & 2nm Silicon</h1>
-      <p className="text-xs text-slate-400 mb-6">Landauer Thermodynamic Limit Monitored</p>
-      <div className="grid grid-cols-2 gap-6">
-        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-          <div className="text-xs text-slate-400">Co-Simulation State</div>
-          <div className="text-3xl font-extrabold text-emerald-400 mt-2">{qubits} Entangled Qubits</div>
-          <div className="text-xs text-slate-400 mt-2 font-mono">Fidelity: {(fidelity * 100).toFixed(2)}%</div>
-        </div>
-        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-          <div className="text-xs text-slate-400">RTL Logic Clock</div>
-          <div className="text-3xl font-extrabold text-indigo-400 mt-2">4.8 GHz</div>
-          <div className="text-xs text-indigo-300 mt-2 font-mono">TSMC 2nm GAAFET Tape-Out Verified</div>
-        </div>
-      </div>
-    </div>
-  );
-}`;
-      }
-
-      if (!isWorkbenchOpen) toggleWorkbenchView();
-      switchVFSFile('App.jsx');
-      reloadLiveSandbox();
-    }
-
-    function togglePlusDropdown() { document.getElementById('plus-dropdown').classList.toggle('open'); }
-    function toggleSettingsFlyout() { document.getElementById('settings-flyout').classList.toggle('open'); }
-
-    function resetNewSession() {
-      isWorkbenchOpen = false;
-      document.getElementById('hero-starter-view').style.display = 'flex';
-      document.getElementById('active-workbench').style.display = 'none';
-      document.getElementById('main-omnibox-input').value = '';
-      switchView('view-studio');
-      showToast('Fresh session initialized', 'info');
-    }
-
-    function setAgentMode(mode, btn) {
-      document.querySelectorAll('.mode-pill').forEach(p => p.classList.remove('active'));
-      btn.classList.add('active');
-      showToast(`Mode switched to: ${mode.toUpperCase()}`, 'info');
-    }
-
-    function feelingLuckyPrompt() {
-      const prompts = [
-        "Build an AI-powered SaaS Revenue Dashboard with real-time MRR charts and Stripe webhook mock",
-        "Synthesize a TSMC 2nm GAAFET reversible ALU circuit with Landauer thermal monitor",
-        "Create a High-Frequency Crypto Scalping Bot with whale detection radar and paper trading",
-        "Generate a complete React + Tailwind Kanban Flow app with drag-and-drop state persistence"
-      ];
-      const p = prompts[Math.floor(Math.random() * prompts.length)];
-      document.getElementById('main-omnibox-input').value = p;
-      showToast('Random frontier prompt loaded', 'info');
-    }
-
-    function switchCodeTab(lang, btn) {
-      document.querySelectorAll('.code-tab-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const snippets = {
-        py: `from saleha.orchestrator import SalehaOrchestrator\\n\\norchestrator = SalehaOrchestrator()\\nresult = orchestrator.run(goal="Build 2nm silicon circuit")\\nprint("Success:", result.success)`,
-        js: `import { SalehaClient } from '@saleha/sdk';\\n\\nconst client = new SalehaClient({ apiKey: 'YOUR_API_KEY' });\\nconst res = await client.synthesize({ prompt: 'Build fullstack SaaS' });`,
-        rest: `curl -X POST http://localhost:8000/api/team \\\\\\n  -H "X-Saleha-Token: $TOKEN" \\\\\\n  -H "Content-Type: application/json" \\\\\\n  -d '{"goal": "Build SaaS"}'`
-      };
-      document.getElementById('docs-code-snippet').innerText = snippets[lang] || snippets.py;
-    }
-
-    function onModelSwitch(val) {
-      selectedModel = val;
-      showToast(`Model switched to ${val}`, 'info');
-    }
-
-    function handleFileSelected(input) {
-      if (input.files && input.files[0]) {
-        const fname = input.files[0].name;
-        closeModal('upload-attachment-modal');
-        showToast(`Attached file: ${fname}`, 'success');
-        document.getElementById('main-omnibox-input').value += ` [Attached: ${fname}]`;
-      }
-    }
-
-    function connectGitRepoAction() {
-      const url = document.getElementById('git-repo-url').value;
-      closeModal('git-repo-modal');
-      showToast(`Cloned & indexed repository: ${url || 'MDaftab76678/saleha'}`, 'success');
-    }
-
-    function executeDeployAction() {
-      document.getElementById('deploy-progress-box').style.display = 'block';
-      showToast('🚀 Production deployment active!', 'success');
-    }
-
-    function executePlaybook(name) {
-      showToast(`⚡ Running Playbook: ${name}...`, 'info');
-      setTimeout(() => {
-        showToast(`✓ Playbook completed: ${name} (100% Green)`, 'success');
-      }, 1200);
-    }
-
-    async function fetchUnimaxData() {
-      try {
-        const res = await fetch('/api/unimax/vcd');
-        const d = await res.json();
-        document.getElementById('unimax-vcd-trace').innerText = d.vcd_trace || 'Trace online';
-      } catch(e){}
-    }
-
-    async function applyQuantumGate(gate) {
-      try {
-        const res = await fetch('/api/unimax/gate', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({qubit_id: 0, gate: gate})
-        });
-        const d = await res.json();
-        document.getElementById('unimax-quantum-report').innerText = JSON.stringify(d, null, 2);
-        showToast(`Applied Quantum Gate: ${gate}`, 'success');
-      } catch(e){ showToast(e.message, 'error'); }
-    }
-
-    async function triggerOuroborosZeroize() {
-      try {
-        const res = await fetch('/api/unimax/zeroize', {method: 'POST'});
-        const d = await res.json();
-        showToast(`🛑 OUROBOROS PHYSICAL ZEROIZE: ${d.status}`, 'error');
-      } catch(e){ showToast(e.message, 'error'); }
-    }
-
-    async function runSentinelScan() {
-      const box = document.getElementById('sentinel-scan-output');
-      box.innerText = 'Executing Rayon parallel scan across 65k ports...';
-      try {
-        const res = await fetch('/api/sentinel/scan', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({host: '127.0.0.1'})
-        });
-        const d = await res.json();
-        box.innerText = JSON.stringify(d, null, 2);
-        showToast('Sentinel scan finished in sub-50ms!', 'success');
-      } catch(e){ box.innerText = e.message; showToast(e.message, 'error'); }
-    }
-
-    async function triggerWhaleCheck() {
-      try {
-        const res = await fetch('/api/vault/whale', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({symbol: 'BTC', amount_usd: 3500000.0})
-        });
-        const d = await res.json();
-        document.getElementById('whale-radar-box').innerText = `🚨 WHALE ALERT DETECTED:\\n${JSON.stringify(d, null, 2)}`;
-        showToast('Whale transaction detected ($3.5M)!', 'warning');
-      } catch(e){ showToast(e.message, 'error'); }
-    }
-
-    async function createInsurancePolicy() {
-      try {
-        const res = await fetch('/api/mukti/insurance/create', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({client: '0xUser', agent: '0xSalehaAgent', code: 'def safe(): pass', stake: 1000})
-        });
-        const d = await res.json();
-        document.getElementById('mukti-policy-box').innerText = `🛡️ ACTIVE ON-CHAIN INSURANCE POLICY:\\n${JSON.stringify(d, null, 2)}`;
-        showToast('1000 MUKTI Policy Bond Locked On-Chain', 'success');
-      } catch(e){ showToast(e.message, 'error'); }
-    }
-
-    async function toggleFocusMode() {
-      try {
-        const res = await fetch('/api/iot/focus', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({active: true})
-        });
-        const d = await res.json();
-        showToast('🌌 Cyberpunk Focus Mode: Active', 'success');
-      } catch(e){ showToast(e.message, 'error'); }
-    }
-
-    function toggleAudioTTS() { showToast('🔊 Neural Voice Audio TTS: Enabled', 'success'); }
-    function toggleGameMode() { showToast('🎮 Game Mode Shield: Auto Low-Latency Throttling', 'success'); }
-    function toggleVoiceDictation() { showToast('🎙️ Neural Voice Dictation Active: Listening...', 'info'); }
-    function syncWorkspaceDisk() { showToast('💾 Synced 3 workspace files to disk.', 'success'); }
-
-    async function executeSQLQuery() {
-      const q = document.getElementById('sql-query-input').value;
-      try {
-        const res = await fetch('/api/db/query', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({query: q})
-        });
-        const d = await res.json();
-        if (d.success) {
-          // Columns and rows are rendered only as returned. The placeholder
-          // defaults that used to sit here invented a row the query never
-          // produced, so an empty result read as live data.
-          const cols = d.columns || [];
-          const rows = d.rows || [];
-          let html = `<table style="width:100%; border-collapse:collapse; font-size:0.78rem;">`;
-          html += `<thead><tr>` + cols.map(c => `<th style="padding:0.4rem; background:#0e1320; color:var(--accent); text-align:left; border:1px solid var(--border-subtle);">${c}</th>`).join('') + `</tr></thead>`;
-          html += `<tbody>` + rows.map(r => `<tr>` + r.map(v => `<td style="padding:0.4rem; background:var(--bg-elevated); border:1px solid var(--border-subtle);">${v}</td>`).join('') + `</tr>`).join('') + `</tbody></table>`;
-          document.getElementById('sql-result-box').innerHTML = rows.length ? html : 'Query returned no rows.';
-          showToast(`Query returned ${rows.length} row(s)`, 'success');
-        } else {
-          document.getElementById('sql-result-box').innerText = 'Error: ' + d.error;
-          showToast(d.error, 'error');
-        }
-      } catch(e) {
-        // The request itself failed, so nothing ran. Reporting a row count
-        // here would be inventing a result out of a network error.
-        document.getElementById('sql-result-box').innerText = 'Query failed: ' + e;
-        showToast('Query failed: ' + e, 'error');
-      }
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
-      fetchUnimaxData();
-      reloadLiveSandbox();
-    });
-  </script>
 </body>
 </html>
 """
@@ -1673,6 +285,24 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
         user = self._current_user(parsed)
         return bool(user and user.role == "admin")
 
+    def _may_pair(self) -> bool:
+        """May this request be handed the launch token, so nobody has to copy it?
+
+        Only a browser page on this computer: the connection is loopback, the
+        Origin is a local page (a browser sets it, and a website cannot fake
+        it), and the Host is a local name, which a DNS-rebinding page cannot
+        produce. That widens the token from "whoever reads the terminal or the
+        page at /" to "any page served from localhost" -- the same trust the
+        CORS policy above already gives local origins.
+        """
+        peer = self.client_address[0] if self.client_address else ""
+        if peer not in ("127.0.0.1", "::1") and not peer.startswith("::ffff:127."):
+            return False
+        origin = self.headers.get('Origin', '')
+        if not origin or not _is_allowed_origin(origin):
+            return False
+        return _is_loopback_host(self.headers.get('Host', ''))
+
     def _reject_unauthorized(self) -> None:
         self._send_json(401, {"error": "Unauthorized: valid X-Saleha-Token header required"})
 
@@ -1692,6 +322,24 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
         if path == "/api/auth/logout":
             revoked = user_store.revoke_session(self._presented_token(parsed))
             self._send_json(200, {"revoked": revoked})
+            return True
+
+        if path == "/api/auth/profile":
+            # Each person edits their own name and email. The shared launch
+            # token is not an account, so it has no profile to edit.
+            caller = self._current_user(parsed)
+            if caller is None:
+                self._reject_unauthorized()
+                return True
+            if caller.id == "shared-launch-token":
+                self._send_json(400, {"error": "Sign in to an account to edit a profile."})
+                return True
+            try:
+                user = user_store.update_profile(caller.username, payload.get("display_name"), payload.get("email"))
+            except UserStoreError as err:
+                self._send_json(400, {"error": str(err)})
+                return True
+            self._send_json(200, {"user": user.to_dict()})
             return True
 
         if path == "/api/auth/password":
@@ -1817,12 +465,52 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            self._send_json(200, {"status": "ok", "version": __version__})
+            # `authorized` lets the studio tell "Saleha is not running" from
+            # "running, but this token is not accepted" -- it showed
+            # "Connected" for both, while every real call was refused.
+            self._send_json(200, {"status": "ok", "version": __version__,
+                                  "authorized": self._is_authorized(parsed)})
+            return
+
+        if path == "/api/studio/pair":
+            if self._may_pair():
+                self._send_json(200, {"token": get_auth_token()})
+            else:
+                self._send_json(403, {"error": "Pairing works only for a Saleha studio page open on this computer."})
+            return
+
+        if path == "/api/auth/setup":
+            # Public: the sign-in screen needs to know whether to offer
+            # "create the first account" or "sign up" before anyone has a token.
+            from saleha.core.platform.user_store import user_store
+            from saleha.server.account_api import setup_state
+            self._send_json(200, setup_state(user_store))
             return
 
         if path.startswith('/api/') and not self._is_authorized(parsed):
             self._reject_unauthorized()
             return
+
+        if path == "/api/settings/providers":
+            from saleha.server.account_api import providers_status
+            self._send_json(200, {"providers": providers_status(vault)})
+            return
+
+        if path == "/api/settings/cloud":
+            from saleha.core.platform.model_provider import get_cloud_settings
+            self._send_json(200, {"cloud": get_cloud_settings()})
+            return
+
+        if path.startswith("/api/mcp/") and path != "/api/mcp/servers":
+            from saleha.server import mcp_api
+            if mcp_api.handle_get(self, path, parsed):
+                return
+
+        if path.startswith("/api/agents/") or path.startswith("/api/tools"):
+            from saleha.server import agents_api
+            agents_api.tool_store()  # custom tools are in the registry before anything lists it
+            if agents_api.handle_get(self, path, parsed):
+                return
 
         if self._handle_collab_get(path, parsed):
             return
@@ -1850,6 +538,65 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
             if job is None:
                 self._send_json(404, {"error": "no such fix run"})
             else:
+                self._send_json(200, job)
+            return
+
+        if path == "/api/agents/stream":
+            # Live agent runs: replay past events, then follow new ones until
+            # the run ends. ?id=<job>&after=<last event index seen>.
+            from saleha.server.studio_api import agent_jobs
+            query = urllib.parse.parse_qs(parsed.query)
+            job_id = (query.get("id") or [""])[0]
+            try:
+                after = int((query.get("after") or ["-1"])[0])
+            except ValueError:
+                after = -1
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.close_connection = True
+            self.end_headers()
+
+            def _send_event(event: Dict[str, Any]) -> bool:
+                try:
+                    self.wfile.write(f"data: {json.dumps(event)}\n\n".encode("utf-8"))
+                    self.wfile.flush()
+                    return True
+                except (BrokenPipeError, ConnectionResetError):
+                    return False
+
+            last = after
+            while True:
+                events = agent_jobs.wait_events(job_id, last, timeout=20.0)
+                if events is None:
+                    _send_event({"i": last + 1, "t": 0, "type": "error",
+                                 "message": f"no such agent run '{job_id}'"})
+                    break
+                for event in events:
+                    if not _send_event(event):
+                        return  # the page went away; the run continues
+                    last = int(event.get("i", last))
+                snapshot = agent_jobs.get(job_id)
+                if snapshot is None or snapshot["status"] not in ("running", "awaiting_approval"):
+                    break
+            return
+
+        if path.startswith("/api/agents/job/"):
+            from saleha.server.studio_api import agent_jobs
+            job = agent_jobs.get(path[len("/api/agents/job/"):])
+            if job is None:
+                self._send_json(404, {"error": "no such agent run"})
+            else:
+                # ?after=N returns only newer events: long runs stay cheap to poll.
+                query = urllib.parse.parse_qs(parsed.query)
+                try:
+                    after = int((query.get("after") or ["-1"])[0])
+                except ValueError:
+                    after = -1
+                if after >= 0:
+                    job = dict(job)
+                    job["events"] = [e for e in job.get("events", []) if int(e.get("i", -1)) > after]
                 self._send_json(200, job)
             return
 
@@ -2061,6 +808,25 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/mcp/servers":
+            import shutil as _shutil
+
+            from saleha.core.platform.mcp_hub import mcp_hub
+            # Whether the launch command resolves is the one thing checked here;
+            # nothing is started, so no server is reported as "connected".
+            self._send_json(200, {"servers": [
+                {
+                    "name": s.name,
+                    "description": s.description,
+                    "category": s.category,
+                    "transport": s.transport,
+                    "command": " ".join([s.command, *s.args]),
+                    "launch_command_found": _shutil.which(s.command) is not None,
+                }
+                for s in mcp_hub.list_servers()
+            ]})
+            return
+
         if path == "/api/souls":
             from saleha.core.cognitive.soul_engine import soul_engine
             souls = soul_engine.list_souls()
@@ -2169,6 +935,28 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/auth/register":
+            # Like login, reachable without credentials: it is how the first
+            # account (the admin) is made, and how people sign up when the
+            # server owner has opened sign-up.
+            from saleha.core.platform.user_store import UserStoreError, user_store
+            from saleha.server.account_api import register
+            try:
+                data = json.loads(body) if body else {}
+            except Exception:
+                data = {}
+            try:
+                session = register(user_store, str(data.get("username", "")), str(data.get("password", "")),
+                                   str(data.get("display_name", "")), str(data.get("email", "")))
+            except PermissionError as err:
+                self._send_json(403, {"error": str(err)})
+                return
+            except UserStoreError as err:
+                self._send_json(400, {"error": str(err)})
+                return
+            self._send_json(200, {"token": session.token, "expires_at": session.expires_at, "user": session.user.to_dict()})
+            return
+
         if not self._is_authorized(parsed):
             self.close_connection = True
             self._reject_unauthorized()
@@ -2179,6 +967,49 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
         except Exception:
             payload = {}
 
+        if path.startswith("/api/mcp/"):
+            from saleha.server import mcp_api
+            if mcp_api.handle_post(self, path, parsed, payload):
+                return
+
+        if path.startswith("/api/agents/") or path.startswith("/api/tools/"):
+            from saleha.server import agents_api
+            agents_api.tool_store()
+            if agents_api.handle_post(self, path, parsed, payload):
+                return
+
+        if path == "/api/settings/providers":
+            if not self._is_admin(parsed):
+                self._reject_forbidden()
+                return
+            from saleha.server.account_api import set_provider_key
+            try:
+                status = set_provider_key(vault, str(payload.get("provider", "")), payload.get("key"))
+            except ValueError as err:
+                self._send_json(400, {"error": str(err)})
+                return
+            except OSError as err:
+                self._send_json(500, {"error": str(err)})
+                return
+            self._send_json(200, {"provider": status})
+            return
+
+        if path == "/api/settings/cloud":
+            # Cloud fallback: when the local model fails, the engine retries
+            # with the user's own cloud keys. Admin-only, like the keys.
+            from saleha.core.platform.model_provider import save_cloud_settings
+            if not self._is_admin(parsed):
+                self._reject_forbidden()
+                return
+            try:
+                saved = save_cloud_settings(payload.get("enabled", True),
+                                            payload.get("models") or {})
+            except (OSError, ValueError, TypeError, AttributeError) as err:
+                self._send_json(400, {"error": f"Bad request: {err}"})
+                return
+            self._send_json(200, {"cloud": saved})
+            return
+
         if path.startswith("/api/auth/"):
             if self._handle_auth_post(path, parsed, payload):
                 return
@@ -2187,10 +1018,17 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/agents/run":
-            from saleha.server.studio_api import run_agent
+            from saleha.server.studio_api import run_agent, run_agent_with_tools
             try:
-                result = run_agent(str(payload.get("agent", "")), str(payload.get("task", "")),
-                                   str(payload.get("model") or "auto"))
+                if payload.get("use_tools") or payload.get("tools"):
+                    # An agent that calls tools (built-in, custom, MCP) while it works.
+                    result = run_agent_with_tools(str(payload.get("agent", "")), str(payload.get("task", "")),
+                                                  str(payload.get("model") or "auto"),
+                                                  [str(t) for t in (payload.get("tools") or [])] or None,
+                                                  max_steps=max(1, min(int(payload.get("max_steps") or 6), 12)))
+                else:
+                    result = run_agent(str(payload.get("agent", "")), str(payload.get("task", "")),
+                                       str(payload.get("model") or "auto"))
             except LookupError as err:
                 self._send_json(404, {"error": str(err)})
                 return
@@ -2201,6 +1039,49 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
                 self._send_json(500, {"error": f"{type(err).__name__}: {err}"})
                 return
             self._send_json(200, result)
+            return
+
+        if path == "/api/agents/start":
+            # A live run: tokens, tool steps and approvals arrive on
+            # GET /api/agents/stream?id=. Same privilege as /api/agents/run.
+            from saleha.server.studio_api import agent_jobs
+            try:
+                job_id = agent_jobs.start(
+                    str(payload.get("agent", "")), str(payload.get("task", "")),
+                    str(payload.get("model") or "auto"),
+                    [str(t) for t in (payload.get("tools") or [])] or None,
+                    None if payload.get("max_steps") is None else int(payload.get("max_steps")),
+                    str(payload.get("effort") or "medium"),
+                    bool(payload.get("require_approval")),
+                    bool(payload.get("goal")),
+                    bool(payload.get("computer")),
+                    bool(payload.get("plan")))
+            except LookupError as err:
+                self._send_json(404, {"error": str(err)})
+                return
+            except (ValueError, TypeError) as err:
+                self._send_json(400, {"error": str(err)})
+                return
+            self._send_json(200, {"job": job_id})
+            return
+
+        if path == "/api/agents/cancel":
+            from saleha.server.studio_api import agent_jobs
+            stopped = agent_jobs.cancel(str(payload.get("job", "")))
+            self._send_json(200, {"cancelled": stopped})
+            return
+
+        if path == "/api/agents/approve":
+            # Answer a run waiting on a tool approval.
+            from saleha.server.studio_api import agent_jobs
+            try:
+                status = agent_jobs.approve(str(payload.get("job", "")),
+                                            bool(payload.get("approved")),
+                                            bool(payload.get("for_all")))
+            except LookupError as err:
+                self._send_json(404, {"error": str(err)})
+                return
+            self._send_json(200, {"status": status})
             return
 
         if path == "/api/fix":
@@ -2355,6 +1236,32 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
                 return
             deleted = vault.delete_secret(key)
             self._send_json(200, {"status": "deleted" if deleted else "not_found", "key": key})
+            return
+
+        if path == "/api/scheduler/add":
+            from dataclasses import asdict as _asdict
+
+            from saleha.core.daemons.task_scheduler import task_scheduler
+            cron = str(payload.get("cron_expression", "")).strip()
+            goal = str(payload.get("goal", "")).strip()
+            if not cron or not goal:
+                self._send_json(400, {"error": "cron_expression and goal are required"})
+                return
+            try:
+                task = task_scheduler.register_task(cron, goal, str(payload.get("agent") or "Swarm"))
+            except ValueError as err:
+                self._send_json(400, {"error": str(err)})
+                return
+            self._send_json(200, {"task": _asdict(task)})
+            return
+
+        if path == "/api/scheduler/cancel":
+            from saleha.core.daemons.task_scheduler import task_scheduler
+            task_id = str(payload.get("task_id", ""))
+            if not task_scheduler.cancel_task(task_id):
+                self._send_json(404, {"error": f"No such task: {task_id}"})
+                return
+            self._send_json(200, {"cancelled": task_id})
             return
 
         if path == "/api/scheduler/trigger":
@@ -2656,6 +1563,13 @@ still required before merging -- neither ran here."""
                 })
                 return
 
+            # The desktop app runs commands in the folder the user opened; without
+            # a cwd they ran wherever the engine process happened to start.
+            cwd = str(payload.get("cwd") or "").strip() or None
+            if cwd is not None and not os.path.isdir(cwd):
+                self._send_json(200, {"success": False, "output": f"Folder not found: {cwd}", "exit_code": None})
+                return
+
             try:
                 if sys.platform == "win32" and first_word in ["dir", "echo"]:
                     exec_args = ["cmd.exe", "/c"] + parts
@@ -2669,11 +1583,12 @@ still required before merging -- neither ran here."""
                     timeout=15,
                     text=True,
                     encoding="utf-8",
-                    errors="replace"
+                    errors="replace",
+                    cwd=cwd,
                 )
-                self._send_json(200, {"success": True, "output": out.strip()})
+                self._send_json(200, {"success": True, "output": out.strip(), "exit_code": 0})
             except subprocess.CalledProcessError as e:
-                self._send_json(200, {"success": False, "output": e.output.strip()})
+                self._send_json(200, {"success": False, "output": e.output.strip(), "exit_code": e.returncode})
             except Exception as e:
                 self._send_json(200, {"success": False, "output": str(e)})
             return
@@ -3371,6 +2286,18 @@ def run_web_studio(host: str = "127.0.0.1", port: int = 8000, open_browser: bool
                 pass
 
     token = get_auth_token()
+    # Cloud keys saved in Settings live in the vault; the model gateway reads
+    # the environment, so put them there before the first request.
+    try:
+        from saleha.server.account_api import load_provider_keys_into_env
+        load_provider_keys_into_env(vault)
+    except Exception as exc:  # a broken vault must not stop the server
+        print(f"  (could not load saved provider keys: {exc})")
+    try:
+        from saleha.server.agents_api import tool_store
+        tool_store()  # put tools people added into the registry
+    except Exception as exc:
+        print(f"  (could not load custom tools: {exc})")
     server_address = (host, port)
     httpd = ThreadingHTTPServer(server_address, SalehaAPIHandler)
     url = f"http://{host}:{port}"

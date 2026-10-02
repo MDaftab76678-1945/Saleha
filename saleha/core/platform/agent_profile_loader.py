@@ -40,6 +40,8 @@ class AgentProfile:
     output_schema: Dict[str, Any] = field(default_factory=dict)
     body: str = ""
     source_file: str = ""
+    # "builtin" (ships with Saleha) or "custom" (made or installed by a person; editable)
+    source: str = "builtin"
 
     def format_persona_prompt(self) -> str:
         """Constructs a consolidated persona prompt for this agent profile."""
@@ -62,33 +64,53 @@ class AgentProfile:
         return "\n".join(lines)
 
 
-class AgentProfileRegistry:
-    """Registry that manages all discovered agent profiles."""
+CUSTOM_AGENTS_DIR = os.path.join(os.path.expanduser("~"), ".saleha", "agents")
 
-    def __init__(self, search_dir: Optional[str] = None):
+
+class AgentProfileRegistry:
+    """Registry that manages all discovered agent profiles.
+
+    Built-in profiles come from saleha/skills; agents people make or install
+    live in ~/.saleha/agents (``custom_dir``) and are marked ``source="custom"``.
+    A custom agent never replaces a built-in one with the same id.
+    """
+
+    def __init__(self, search_dir: Optional[str] = None, custom_dir: Optional[str] = None):
         self._profiles: Dict[str, AgentProfile] = {}
+        # The default registry also reads the custom folder; one pointed at a
+        # specific folder (tests, tools) reads only what it was given.
+        if custom_dir is None and search_dir is None:
+            custom_dir = CUSTOM_AGENTS_DIR
         if search_dir is None:
             search_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'skills'))
         self.search_dir = search_dir
+        self.custom_dir = custom_dir
         self.reload()
 
     def reload(self, directory: Optional[str] = None) -> None:
-        """Scans directory and loads all agent_*.md profiles."""
+        """Scans the built-in directory, then the custom one, for agent_*.md profiles."""
         target_dir = directory or self.search_dir
         self._profiles.clear()
+        self._load_dir(target_dir, "builtin")
+        if self.custom_dir and directory is None:
+            self._load_dir(self.custom_dir, "custom")
 
+    def _load_dir(self, target_dir: str, source: str) -> None:
         if not os.path.isdir(target_dir):
             return
-
-        for filename in os.listdir(target_dir):
+        for filename in sorted(os.listdir(target_dir)):
             if filename.startswith("agent_") and filename.endswith(".md"):
                 file_path = os.path.join(target_dir, filename)
                 try:
                     profile = self.parse_profile_file(file_path)
-                    if profile:
-                        self.register(profile)
                 except Exception:
                     continue
+                if not profile:
+                    continue
+                if source == "custom" and profile.id in self._profiles:
+                    continue  # never shadow a built-in agent
+                profile.source = source
+                self.register(profile)
 
     @staticmethod
     def parse_profile_file(file_path: str) -> Optional[AgentProfile]:
@@ -257,6 +279,28 @@ class ProfileAgent(BaseAgent):
             complexity_score=effective_complexity,
             disable_reasoning=disable_reasoning,
             **kwargs,
+        )
+
+    def think_stream(
+        self,
+        prompt: str,
+        on_token=None,
+        previous_error_reflexion: Optional[str] = None,
+        complexity_score: float = 0.0,
+        on_thinking=None,
+        think: bool = False,
+    ):
+        """think() with the persona prepended, streamed token by token."""
+        persona_context = self.profile.format_persona_prompt()
+        enhanced_prompt = f"{persona_context}\n\n[USER TASK]:\n{prompt}"
+        effective_complexity = max(complexity_score, self.complexity_floor)
+        return super().think_stream(
+            prompt=enhanced_prompt,
+            on_token=on_token,
+            previous_error_reflexion=previous_error_reflexion,
+            complexity_score=effective_complexity,
+            on_thinking=on_thinking,
+            think=think,
         )
 
 

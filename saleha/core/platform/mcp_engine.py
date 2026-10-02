@@ -266,6 +266,13 @@ class MCPServer:
                 continue
             try:
                 req = json.loads(line)
+                if req.get("id") is None:
+                    # A notification (e.g. notifications/initialized): no reply.
+                    try:
+                        self.handle_json_rpc(req)
+                    except Exception:
+                        pass
+                    continue
                 resp = self.handle_json_rpc(req)
                 sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
                 sys.stdout.flush()
@@ -313,4 +320,18 @@ class MCPClient:
         except Exception:
             return None
         return None
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    """Entry point: `python -m saleha.core.platform.mcp_engine serve`."""
+    args = list(argv if argv is not None else sys.argv[1:])
+    if not args or args[0] != "serve":
+        print("usage: python -m saleha.core.platform.mcp_engine serve", file=sys.stderr)
+        return 2
+    MCPServer().run_stdio_loop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
 

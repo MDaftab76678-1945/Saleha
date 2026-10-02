@@ -23,17 +23,13 @@ def build_binary(clean: bool = False, use_nuitka: bool = False):
     root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     dist_dir = os.path.join(root_dir, "dist")
     build_dir = os.path.join(root_dir, "build")
-    # `saleha/cli/commands` used to be a single commands.py module and is now a
-    # package. This path still pointed at the old file, so every sidecar build
-    # failed with "Script file ... commands.py does not exist" -- and because
-    # nothing checked the exit code, `turbo run build` carried on regardless.
-    entrypoint = os.path.join(root_dir, "saleha", "cli", "commands", "__init__.py")
+    # saleha/__main__.py imports the `cli` group and runs it. Freezing
+    # saleha/cli/commands/__init__.py directly ran that file as __main__ with
+    # a `cli` of its own, so every command registered elsewhere -- `serve`
+    # among them -- was missing from the binary.
+    entrypoint = os.path.join(root_dir, "saleha", "__main__.py")
     if not os.path.isfile(entrypoint):
-        raise SystemExit(
-            f"CLI entrypoint not found: {entrypoint}\n"
-            f"pyproject.toml declares `saleha = \"saleha.cli.commands:cli\"`; "
-            f"this build must point at the same module."
-        )
+        raise SystemExit(f"CLI entrypoint not found: {entrypoint}")
 
     if clean:
         print("🧹 Cleaning previous build artifacts...")
@@ -63,8 +59,34 @@ def build_binary(clean: bool = False, use_nuitka: bool = False):
             "--hidden-import=pydantic",
             "--hidden-import=anyio",
             "--hidden-import=saleha",
-            entrypoint
+            # The server imports these only inside request handlers (lazy, so
+            # start-up stays fast). PyInstaller's static scan misses lazy
+            # imports, and the frozen engine then answered those endpoints
+            # with a dropped connection. Listed explicitly, they are bundled.
+            "--hidden-import=saleha.server.studio_api",
+            "--hidden-import=saleha.server.mcp_api",
+            "--hidden-import=saleha.server.agents_api",
+            "--hidden-import=saleha.server.account_api",
+            "--hidden-import=saleha.server.admin_metrics",
+            "--hidden-import=saleha.server.swarm_stream_hub",
+            "--hidden-import=saleha.core.platform.mcp_registry",
+            "--hidden-import=saleha.core.platform.mcp_runtime",
+            "--hidden-import=saleha.core.platform.agent_store",
+            "--hidden-import=saleha.core.skills.custom_tools",
+            # The agents (saleha/skills/*.md) and souls (souls/) are data files
+            # read from disk at runtime. PyInstaller only bundles code, so the
+            # desktop engine started with 0 agents and 0 souls, and every chat
+            # with an agent failed with "unknown agent".
+            f"--add-data={os.path.join(root_dir, 'saleha', 'skills')}{os.pathsep}saleha/skills",
+            f"--add-data={os.path.join(root_dir, 'souls')}{os.pathsep}souls",
         ]
+        # z3 finds libz3.dll next to its package at import time, and PyInstaller
+        # has no hook that collects it: without this the frozen engine died at
+        # startup with "libz3.dll not found".
+        import importlib.util
+        if importlib.util.find_spec("z3") is not None:
+            cmd.append("--collect-binaries=z3")
+        cmd.append(entrypoint)
 
     print(f"Executing: {' '.join(cmd)}")
     # A failed compile used to print a warning and return normally, so callers
@@ -80,7 +102,121 @@ def build_binary(clean: bool = False, use_nuitka: bool = False):
 
     if res.returncode != 0:
         raise SystemExit(f"Compilation failed with exit code {res.returncode}")
+    binary = os.path.join(dist_dir, "saleha.exe" if os.name == "nt" else "saleha")
+    smoke_test(binary)
+    smoke_test_server(binary)
     print("\nStandalone binary successfully compiled in ./dist/saleha")
+
+
+def smoke_test(binary: str) -> None:
+    """Run the built binary once, the way the desktop app does. A freeze can
+    succeed and still produce a binary that crashes on its first import (a
+    native library left out) or lacks the `serve` command the app starts --
+    and the desktop app then shows only "the engine stopped"."""
+    try:
+        res = subprocess.run([binary, "serve", "--help"], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=300)
+    except subprocess.TimeoutExpired as exc:
+        raise SystemExit(f"Built binary did not answer `serve --help` within 300s: {binary}") from exc
+    if res.returncode != 0:
+        tail = (res.stderr or res.stdout or "").strip()[-1500:]
+        raise SystemExit(f"Built binary crashes on start (exit {res.returncode}):\n{tail}")
+
+    # Run from a folder that is not the repo, the way the desktop app runs it,
+    # so files found only through the current directory do not count.
+    import tempfile
+    checks = [(["agents"], "agent_software", "the agent profiles"), (["soul", "list"], "sovereign", "the souls")]
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as elsewhere:
+        for args, needle, what in checks:
+            out = subprocess.run([binary, *args], capture_output=True, text=True, encoding="utf-8",
+                                 errors="replace", timeout=300, cwd=elsewhere,
+                                 env={**os.environ, "COLUMNS": "200"})
+            if needle not in (out.stdout + out.stderr):
+                raise SystemExit(f"Built binary is missing {what}: `saleha {' '.join(args)}` did not list {needle!r}.")
+    print("Smoke test passed: the binary starts, has `serve`, and ships its agents and souls.")
+
+
+def smoke_test_server(binary: str) -> None:
+    """Boot the built engine and hit the lazily-imported endpoints.
+
+    A freeze can bundle every CLI command yet miss a module the server only
+    imports while answering (studio_api once dropped every /api/agents call
+    with a closed connection). This boots `serve` on a test port and requires
+    200 from each of those endpoints, so a bad bundle fails the build.
+    """
+    import json
+    import time
+    import urllib.request
+    import urllib.error
+
+    def call(path: str, token: str = "", timeout: int = 30) -> tuple:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}{path}",
+                                     headers={"X-Saleha-Token": token,
+                                              "Origin": "http://127.0.0.1:5173",
+                                              "Referer": "http://127.0.0.1:5173/"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            return err.code, {}
+
+    proc = None
+    port = 18003
+    try:
+        for attempt in range(3):
+            port = 18003 + attempt
+            proc = subprocess.Popen(
+                [binary, "serve", "--host", "127.0.0.1", "--port", str(port), "--no-open"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            deadline = time.time() + 180
+            up = False
+            while time.time() < deadline:
+                if proc.poll() is not None:
+                    break  # died at once; next port won't help, fail below
+                try:
+                    if call("/api/health")[0] == 200:
+                        up = True
+                        break
+                except OSError:
+                    time.sleep(2)
+            if up:
+                break
+            _kill_tree(proc)
+            proc = None
+        if proc is None or proc.poll() is not None:
+            raise SystemExit("Built binary's `serve` did not come up for the endpoint check.")
+        status, paired = call("/api/studio/pair")
+        token = paired.get("token", "") if status == 200 else ""
+        if not token:
+            raise SystemExit("Built binary refused local pairing; cannot check endpoints.")
+        for path in ("/api/agents", "/api/tools/custom", "/api/mcp/installed",
+                     "/api/settings/providers", "/api/mcp/servers"):
+            status, _ = call(path, token)
+            if status != 200:
+                raise SystemExit(f"Built binary answers {path} with HTTP {status}, not 200.")
+    finally:
+        if proc is not None:
+            _kill_tree(proc)
+    print("Smoke test passed: the frozen engine serves the lazily-imported endpoints.")
+
+
+def _kill_tree(proc: "subprocess.Popen") -> None:
+    """Stop a test server and every child it started (MCP servers, if any)."""
+    try:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+        if proc.poll() is None:
+            if sys.platform == "win32":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                               capture_output=True, creationflags=0x08000000)
+            else:
+                proc.kill()
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":

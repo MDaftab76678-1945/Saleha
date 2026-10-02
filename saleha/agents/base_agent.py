@@ -10,7 +10,7 @@ import os
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Dict, Optional
 
 from saleha.core.platform.model_provider import MockProvider, ModelProvider, default_provider
 
@@ -165,7 +165,7 @@ class BaseAgent:
             return AgentResponse(
                 success=True,
                 content=provider_result.content,
-                model_used=selected_model,
+                model_used=provider_result.model_used or selected_model,
                 response_time=response_time,
                 tokens_used=tokens_used,
                 context_trimmed_chars=context_trimmed_chars,
@@ -175,14 +175,15 @@ class BaseAgent:
                 success=False,
                 content="",
                 error_message=provider_result.error_message,
-                model_used=selected_model,
+                model_used=provider_result.model_used or selected_model,
                 response_time=response_time,
                 context_trimmed_chars=context_trimmed_chars,
             )
 
     def think_stream(self, prompt: str, on_token=None,
                      previous_error_reflexion: Optional[str] = None,
-                     complexity_score: float = 0.0) -> AgentResponse:
+                     complexity_score: float = 0.0,
+                     on_thinking=None, think: bool = False) -> AgentResponse:
         """Token-level real-time streaming variant of think().
 
         `on_token(str)` fires on every streamed token chunk (Ollama NDJSON
@@ -226,8 +227,20 @@ class BaseAgent:
 
         stream_fn = getattr(self.provider, "stream_generate", None)
         if callable(stream_fn):
-            provider_result = stream_fn(model=selected_model, prompt=full_prompt,
-                                        callback=on_token, options=self._options())
+            # Only providers with real thinking support (Ollama) take
+            # on_thinking; the rest keep their old signature.
+            stream_opts = self._options() or {}
+            if think:
+                stream_opts = {**stream_opts, "think": True}
+            stream_kwargs: Dict[str, Any] = {"model": selected_model, "prompt": full_prompt,
+                                             "callback": on_token, "options": stream_opts or None}
+            try:
+                import inspect as _inspect
+                if on_thinking is not None and "on_thinking" in _inspect.signature(stream_fn).parameters:
+                    stream_kwargs["on_thinking"] = on_thinking
+            except (TypeError, ValueError):
+                pass
+            provider_result = stream_fn(**stream_kwargs)
         else:
             provider_result = self.provider.generate(model=selected_model, prompt=full_prompt,
                                                      options=self._options())
@@ -258,7 +271,7 @@ class BaseAgent:
             return AgentResponse(
                 success=True,
                 content=provider_result.content,
-                model_used=selected_model,
+                model_used=provider_result.model_used or selected_model,
                 response_time=response_time,
                 tokens_used=tokens_used,
                 context_trimmed_chars=context_trimmed_chars,
@@ -267,7 +280,7 @@ class BaseAgent:
             success=False,
             content="",
             error_message=provider_result.error_message,
-            model_used=selected_model,
+            model_used=provider_result.model_used or selected_model,
             response_time=response_time,
             context_trimmed_chars=context_trimmed_chars,
         )
