@@ -35,7 +35,9 @@ from typing import Any, Callable, Dict, List, Optional, Set
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 CORE_DIR = os.path.join(REPO_ROOT, "saleha", "core")
 TEST_DIR = os.path.join(REPO_ROOT, "saleha", "tests")
-LOG_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "self_improve_log.jsonl")
+from saleha.core.platform.path_utils import get_saleha_home
+
+LOG_PATH = str(get_saleha_home() / "self_improve_log.jsonl")
 BRANCH_NAME = "auto/self-improve"
 MAX_GENERATION_ATTEMPTS = 2
 

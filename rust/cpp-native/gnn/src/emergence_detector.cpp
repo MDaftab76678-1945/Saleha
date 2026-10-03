@@ -1,9 +1,8 @@
 #include "../include/emergence_detector.hpp"
+#include "../../common/include/common.hpp"
 #include <algorithm>
-#include <numeric>
 #include <cmath>
 #include <random>
-#include <queue>
 #include <unordered_set>
 
 namespace saleha::gnn {
@@ -115,6 +114,9 @@ struct EmergenceDetector::Impl {
         gnn_layers.emplace_back(dim, dim);
     }
 };
+
+EmergenceDetector::EmergenceDetector()
+    : EmergenceDetector(Config{}) {}
 
 EmergenceDetector::EmergenceDetector(Config config)
     : pimpl_(std::make_unique<Impl>(config)) {}
@@ -314,3 +316,94 @@ std::vector<EmergencePattern> EmergenceDetector::detect_collective_intelligence(
 }
 
 } // namespace saleha::gnn
+
+// ═══════════════════════════════════════════════
+// C-ABI Export Interface for GNN Emergence FFI
+// ═══════════════════════════════════════════════
+
+#ifdef _WIN32
+  #define GNN_API extern "C" __declspec(dllexport)
+#else
+  #define GNN_API extern "C" __attribute__((visibility("default")))
+#endif
+
+GNN_API void* gnn_graph_create() {
+    return new (std::nothrow) saleha::gnn::Graph();
+}
+
+GNN_API void gnn_graph_destroy(void* handle) {
+    if (handle) {
+        delete static_cast<saleha::gnn::Graph*>(handle);
+    }
+}
+
+GNN_API int32_t gnn_graph_add_node(void* handle, uint32_t node_id, const float* features, size_t feature_dim) {
+    if (!handle) return -1;
+    auto* g = static_cast<saleha::gnn::Graph*>(handle);
+    g->add_node(node_id, feature_dim);
+    if (features && feature_dim > 0) {
+        g->nodes[node_id].features.assign(features, features + feature_dim);
+    }
+    return 0;
+}
+
+GNN_API int32_t gnn_graph_add_edge(void* handle, uint32_t source, uint32_t target, float weight) {
+    if (!handle) return -1;
+    auto* g = static_cast<saleha::gnn::Graph*>(handle);
+    g->add_edge(source, target, weight);
+    return 0;
+}
+
+GNN_API void* gnn_detector_create(size_t embedding_dim, size_t num_layers) {
+    saleha::gnn::EmergenceDetector::Config cfg;
+    cfg.embedding_dim = embedding_dim > 0 ? embedding_dim : 64;
+    cfg.num_gnn_layers = num_layers > 0 ? num_layers : 2;
+    return new (std::nothrow) saleha::gnn::EmergenceDetector(cfg);
+}
+
+GNN_API void gnn_detector_destroy(void* handle) {
+    if (handle) {
+        delete static_cast<saleha::gnn::EmergenceDetector*>(handle);
+    }
+}
+
+GNN_API int32_t gnn_detector_analyze(
+    void* detector_handle,
+    void* graph_handle,
+    int32_t* out_types,
+    float* out_confidences,
+    size_t max_patterns,
+    size_t* out_count
+) {
+    if (!detector_handle || !graph_handle || !out_count) return -1;
+    auto* det = static_cast<saleha::gnn::EmergenceDetector*>(detector_handle);
+    auto* g = static_cast<saleha::gnn::Graph*>(graph_handle);
+    
+    auto patterns = det->analyze(*g);
+    size_t count = std::min(patterns.size(), max_patterns);
+    for (size_t i = 0; i < count; ++i) {
+        if (out_types) out_types[i] = static_cast<int32_t>(patterns[i].type);
+        if (out_confidences) out_confidences[i] = patterns[i].confidence;
+    }
+    *out_count = patterns.size();
+    return 0;
+}
+
+GNN_API float gnn_compute_gini(const float* volumes, size_t count) {
+    if (!volumes || count < 2) return 0.0f;
+    std::vector<float> sorted(volumes, volumes + count);
+    std::sort(sorted.begin(), sorted.end());
+    
+    float total = 0.0f;
+    for (float v : sorted) total += v;
+    if (total <= 0.0f) return 0.0f;
+    
+    float diff_sum = 0.0f;
+    for (size_t i = 0; i < count; ++i) {
+        for (size_t j = 0; j < count; ++j) {
+            diff_sum += std::abs(sorted[i] - sorted[j]);
+        }
+    }
+    return diff_sum / (2.0f * count * total);
+}
+

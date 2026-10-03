@@ -25,8 +25,10 @@ import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-DEFAULT_VAULT_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "vault.enc")
-DEFAULT_SALT_PATH = os.path.join(os.path.expanduser("~"), ".saleha", ".vault_salt")
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_VAULT_PATH = str(get_saleha_home() / "vault.enc")
+DEFAULT_SALT_PATH = str(get_saleha_home() / ".vault_salt")
 
 
 @dataclass

@@ -15,7 +15,9 @@ import os
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-DEFAULT_AUDIT_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "audit_log.jsonl")
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_AUDIT_PATH = str(get_saleha_home() / "audit_log.jsonl")
 
 
 class AuditLog:

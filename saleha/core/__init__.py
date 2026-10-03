@@ -295,7 +295,7 @@ _MOD_TO_SUBPACKAGE = {
     "agent_profile_loader": "platform", "collab": "platform", "context_budget": "platform",
     "fast_inference": "platform", "hybrid_gateway": "platform",
     "inference_router_bridge": "platform", "intent_kernel": "platform",
-    "local_inference_engine": "platform", "lsp_server": "platform", "mcp_engine": "platform",
+    "local_inference_engine": "platform", "lsp_navigation": "platform", "lsp_server": "platform", "mcp_engine": "platform",
     "mcp_server": "platform", "model_manager": "platform", "ollama_endpoint": "platform",
     "path_utils": "platform", "sandboxed_mcp_client": "platform",
     "speculative_accelerator": "platform", "user_store": "platform", "websocket_bridge": "platform",

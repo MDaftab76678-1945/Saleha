@@ -1,5 +1,6 @@
 #pragma once
-#include "../../common/include/common.hpp"
+#include <cstdint>
+#include <string>
 #include <vector>
 #include <unordered_map>
 #include <memory>
@@ -80,7 +81,8 @@ public:
         float consensus_threshold = 0.8f;
     };
     
-    explicit EmergenceDetector(Config config = {});
+    EmergenceDetector();
+    explicit EmergenceDetector(Config config);
     ~EmergenceDetector();
     
     std::vector<EmergencePattern> analyze(const Graph& graph);

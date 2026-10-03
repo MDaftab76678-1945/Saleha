@@ -79,9 +79,14 @@ class SoulEngine:
             self.souls_dir = Path(souls_dir)
         else:
             # Look in repo root or current directory
+            # souls/ sits next to the saleha package (repo root, or the frozen
+            # desktop engine's bundle dir). The old second candidate pointed
+            # inside the package (saleha/souls), which never exists, so outside
+            # the repo root -- the desktop engine, `saleha soul list` from any
+            # other folder -- every soul went missing.
             candidates = [
                 Path.cwd() / "souls",
-                Path(__file__).resolve().parent.parent.parent / "souls",
+                Path(__file__).resolve().parents[3] / "souls",
             ]
             self.souls_dir = next((c for c in candidates if c.exists() and c.is_dir()), candidates[0])
 

@@ -15,17 +15,19 @@
   "app": {
     "windows": [
       {
-        "title": "Saleha AI Studio 2.0",
-        "width": 1440,
-        "height": 900,
+        "title": "Saleha",
+        "width": 1280,
+        "height": 800,
         "minWidth": 1024,
-        "minHeight": 700,
+        "minHeight": 640,
+        "center": true,
+        "maximized": true,
         "decorations": true,
         "transparent": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://localhost:11434 http://127.0.0.1:*;"
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' ipc: http://ipc.localhost http://localhost:11434 http://127.0.0.1:* http://localhost:*; frame-src 'self' http: https:; img-src 'self' data: blob: http: https:;"
     }
   }
 }

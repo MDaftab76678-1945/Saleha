@@ -61,7 +61,8 @@ _audit_cache = _TtlCache(_AUDIT_CACHE_TTL_SECONDS)
 
 
 def _saleha_home() -> str:
-    return os.path.join(os.path.expanduser("~"), ".saleha")
+    from saleha.core.platform.path_utils import get_saleha_home
+    return str(get_saleha_home())
 
 
 def _file_info(filename: str) -> Dict[str, Any]:

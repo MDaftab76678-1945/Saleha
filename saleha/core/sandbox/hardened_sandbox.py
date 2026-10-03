@@ -85,7 +85,7 @@ class HardenedSandboxEngine:
                 ),
             )
 
-        # Tier 2: Isolated Process Sandbox
+        # Tier 2: Isolated Process Sandbox with Hardware Ceilings
         return self._execute_process_sandbox(code, language=language, timeout=timeout)
 
     def _execute_process_sandbox(
@@ -94,7 +94,9 @@ class HardenedSandboxEngine:
         language: str = "python",
         timeout: int = 15,
     ) -> HardenedExecutionResult:
-        """Executes code in an isolated subprocess within an ephemeral temp workspace."""
+        """Executes code in an isolated subprocess with hardware limits and secret sanitization."""
+        from saleha.core.sandbox.universal_sandbox import UniversalSandbox
+
         temp_dir = tempfile.mkdtemp(prefix="saleha_sandbox_")
         ext = ".py" if language == "python" else (".js" if language in ("js", "javascript") else ".txt")
         script_path = os.path.join(temp_dir, f"sandbox_script{ext}")
@@ -104,43 +106,37 @@ class HardenedSandboxEngine:
             with open(script_path, "w", encoding="utf-8") as f:
                 f.write(code)
 
-            cmd = [sys.executable, script_path] if language == "python" else ["node", script_path]
-
-            proc = subprocess.run(
-                cmd,
-                cwd=temp_dir,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1"),
-            )
+            sandbox = UniversalSandbox(memory_limit_mb=128, timeout_sec=float(timeout))
+            if language == "python":
+                run_res = sandbox.run_isolated_python_snippet(
+                    code=code,
+                    timeout_sec=float(timeout),
+                    cwd=temp_dir,
+                )
+            else:
+                cmd = ["node", script_path]
+                run_res = sandbox.run_isolated(
+                    cmd=cmd,
+                    timeout_sec=float(timeout),
+                    cwd=temp_dir,
+                )
 
             elapsed = round(time.time() - start_t, 3)
+            peak_mb = round(run_res.peak_memory_bytes / (1024 * 1024), 2)
+
             return HardenedExecutionResult(
-                success=(proc.returncode == 0),
-                output=proc.stdout or "",
-                error=proc.stderr or "",
+                success=run_res.passed,
+                output=run_res.output,
+                error=run_res.error,
                 sandbox_tier="process",
                 resource_usage=SandboxResourceUsage(
                     duration_seconds=elapsed,
-                    exit_code=proc.returncode,
-                    timed_out=False,
+                    peak_memory_mb=peak_mb,
+                    exit_code=run_res.exit_code,
+                    timed_out=run_res.timed_out,
                 ),
             )
 
-        except subprocess.TimeoutExpired:
-            elapsed = round(time.time() - start_t, 3)
-            return HardenedExecutionResult(
-                success=False,
-                output="",
-                error=f"Execution timed out after {timeout}s",
-                sandbox_tier="process",
-                resource_usage=SandboxResourceUsage(
-                    duration_seconds=elapsed,
-                    exit_code=-1,
-                    timed_out=True,
-                ),
-            )
         except Exception as e:
             elapsed = round(time.time() - start_t, 3)
             return HardenedExecutionResult(

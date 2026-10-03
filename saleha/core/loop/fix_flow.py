@@ -51,8 +51,8 @@ _OTHER_FAILED = [
     re.compile(r"^✖\s+(?P<id>.+?)\s+\(\d+(?:\.\d+)?ms\)$"),            # node --test (spec reporter)
 ]
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-DATASET = os.environ.get("SALEHA_FIX_DATASET",
-                         os.path.join(os.path.expanduser("~"), ".saleha", "proven_fixes.jsonl"))
+from saleha.core.platform.path_utils import get_saleha_home
+DATASET = os.environ.get("SALEHA_FIX_DATASET", str(get_saleha_home() / "proven_fixes.jsonl"))
 
 
 def is_generated(path: str) -> bool:
@@ -365,7 +365,7 @@ def fix_repo(root_dir: str = ".", model: Optional[str] = None,
 
     factory = agent_factory or _default_agent_factory
     from saleha.core.verification import proof_receipt as pr
-    ledger = ledger_path or os.path.join(os.path.expanduser("~"), ".saleha", "fix-ledger.jsonl")
+    ledger = ledger_path or str(get_saleha_home() / "fix-ledger.jsonl")
     goal = build_goal(failing, output, where)
     models = [model] + ([escalate] if escalate and escalate != model else [])
     # The search goes first: a one-edit bug is fixed in seconds, with no model.

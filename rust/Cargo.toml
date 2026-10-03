@@ -26,6 +26,8 @@ members = [
     "crates/agent-cognition",
     "crates/saleha-federated",
     "crates/saleha-l1-oracle",
+    "crates/agent-ipc-core",
+    "crates/agent-substrate",
 ]
 # Not members, and why (checked with cargo check, not assumed):
 #   crates/saleha-benchmarks   benches call APIs that do not exist (PbftNode::simulate_round, ...)

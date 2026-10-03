@@ -25,7 +25,9 @@ from rich.table import Table
 from saleha.harness.metrics import BenchmarkSummary
 
 console = Console()
-HISTORY_FILE = os.path.join(os.path.expanduser("~"), ".saleha", "harness_history.json")
+from saleha.core.platform.path_utils import get_saleha_home
+
+HISTORY_FILE = str(get_saleha_home() / "harness_history.json")
 
 
 @dataclass

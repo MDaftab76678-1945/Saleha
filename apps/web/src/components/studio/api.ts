@@ -51,7 +51,24 @@ export const postJSON = <T,>(conn: StudioConnection, path: string, body: unknown
 
 // ---- payload types -------------------------------------------------------------
 
-export interface Health { status: string; version: string }
+/** `authorized` is whether the token sent with the request is accepted. */
+export interface Health { status: string; version: string; authorized?: boolean }
+
+/**
+ * Ask a Saleha running on this computer for its access token, so nobody has
+ * to copy it from the terminal. The backend answers only a page on a local
+ * origin over loopback; anywhere else this returns "".
+ */
+export async function pairWithLocalEngine(baseUrl: string): Promise<string> {
+  try {
+    const resp = await fetch(`${baseUrl}/api/studio/pair`);
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    return typeof data?.token === "string" ? data.token : "";
+  } catch {
+    return "";
+  }
+}
 
 export interface AgentInfo {
   id: string;

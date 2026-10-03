@@ -153,10 +153,8 @@ class WindowsJobSandbox:
     ) -> SandboxRunResult:
         start_time = time.perf_counter()
         job_handle = self._create_job_object()
-        # Output is decoded as UTF-8, so the child must write UTF-8 even when the
-        # parent console is cp1252.
-        child_env = dict(env if env is not None else os.environ)
-        child_env["PYTHONIOENCODING"] = "utf-8"
+        from saleha.core.sandbox.environment_sanitizer import sanitize_environment
+        child_env = sanitize_environment(base_env=env)
 
         try:
             proc = subprocess.Popen(
@@ -204,7 +202,11 @@ class WindowsJobSandbox:
                     peak_memory_bytes=peak_bytes,
                 )
             except subprocess.TimeoutExpired:
-                proc.kill()
+                if IS_WINDOWS and job_handle:
+                    with contextlib.suppress(Exception):
+                        ctypes.windll.kernel32.TerminateJobObject(job_handle, 1)
+                from saleha.core.sandbox.bounded_run import kill_tree
+                kill_tree(proc)
                 with contextlib.suppress(Exception):
                     proc.communicate(timeout=2.0)
                 elapsed_ms = (time.perf_counter() - start_time) * 1000.0
@@ -212,7 +214,7 @@ class WindowsJobSandbox:
                 return SandboxRunResult(
                     passed=False,
                     output="",
-                    error="[CRITICAL_TIMEOUT] Execution exceeded hardware time limit (Infinite Loop Killed).",
+                    error="[CRITICAL_TIMEOUT] Execution timed out: exceeded hardware time limit (Infinite Loop Killed).",
                     exit_code=-1,
                     execution_time_ms=elapsed_ms,
                     memory_limit_hit=False,

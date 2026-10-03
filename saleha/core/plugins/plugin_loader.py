@@ -33,7 +33,8 @@ class PluginLoader:
         # Set SALEHA_PLUGIN_DIRS (os.pathsep-separated) to opt a project
         # directory back in explicitly.
         if plugin_dirs is None:
-            plugin_dirs = [os.path.join(os.path.expanduser("~"), ".saleha", "plugins")]
+            from saleha.core.platform.path_utils import get_saleha_home
+            plugin_dirs = [str(get_saleha_home() / "plugins")]
             env_dirs = os.environ.get("SALEHA_PLUGIN_DIRS", "").strip()
             if env_dirs:
                 plugin_dirs.extend(

@@ -162,7 +162,8 @@ def _clean_verified(raw: Any) -> Dict[str, Dict[str, float]]:
 
 
 def get_default_history_path() -> str:
-    saleha_dir = os.path.join(os.path.expanduser("~"), ".saleha")
+    from saleha.core.platform.path_utils import get_saleha_home
+    saleha_dir = str(get_saleha_home())
     with contextlib.suppress(OSError):
         os.makedirs(saleha_dir, exist_ok=True)
     return os.path.join(saleha_dir, "router_history.json")

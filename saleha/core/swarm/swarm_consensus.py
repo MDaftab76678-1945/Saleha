@@ -23,7 +23,7 @@ from __future__ import annotations
 import hashlib
 import time
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional
 
 
 @dataclass
@@ -65,7 +65,12 @@ class ConsensusDecision:
 class SwarmPBFTConsensus:
     """PBFT-based multi-agent consensus engine with Confidence-Weighted BFT (CP-WBFT)."""
 
-    def __init__(self, validator_agent_ids: Optional[list[str]] = None, weights: Optional[dict[str, float]] = None):
+    def __init__(
+        self,
+        validator_agent_ids: Optional[list[str]] = None,
+        weights: Optional[dict[str, float]] = None,
+        enable_native_bridge: bool = True,
+    ) -> None:
         """Initializes the PBFT consensus engine with a set of registered validator agents and optional weights."""
         self.validators: set[str] = set(
             validator_agent_ids or ["ArchitectAgent", "CoderAgent", "SecurityAgent", "TesterAgent"]
@@ -77,6 +82,16 @@ class SwarmPBFTConsensus:
         self.proposals: dict[str, SwarmProposal] = {}
         self.prepare_votes: dict[str, list[ConsensusVote]] = {}
         self.commit_votes: dict[str, list[ConsensusVote]] = {}
+        self.enable_native_bridge = enable_native_bridge
+        self._native_bridge: Optional[Any] = None
+        if self.enable_native_bridge:
+            try:
+                from saleha.core.swarm.pbft_consensus_bridge import PBFTConsensusBridge
+                n = len(self.validators)
+                f = max(0, (n - 1) // 3)
+                self._native_bridge = PBFTConsensusBridge(num_nodes=n, num_byzantine=f)
+            except Exception:
+                self._native_bridge = None
 
     def set_validator_weight(self, voter_id: str, weight: float) -> None:
         """Sets the reputation or domain weight for an authorized validator."""
@@ -97,6 +112,17 @@ class SwarmPBFTConsensus:
         self.proposals[prop_id] = proposal
         self.prepare_votes[prop_id] = []
         self.commit_votes[prop_id] = []
+
+        if self._native_bridge is not None:
+            try:
+                self._native_bridge.submit_proposal(
+                    client_id=1,
+                    operation=target_file,
+                    proposal_data=code_patch,
+                )
+            except Exception:
+                pass
+
         return proposal
 
     def cast_prepare_vote(
@@ -153,7 +179,17 @@ class SwarmPBFTConsensus:
         prep_ok = sum(1 for v in self.prepare_votes.get(proposal_id, []) if v.approved)
         comm_ok = sum(1 for v in self.commit_votes.get(proposal_id, []) if v.approved)
 
-        is_committed = (prep_ok >= required_quorum) and (comm_ok >= required_quorum)
+        if self._native_bridge is not None:
+            try:
+                self._native_bridge.process_pending_messages()
+                is_prep_super = self._native_bridge.validate_supermajority(prep_ok)
+                is_comm_super = self._native_bridge.validate_supermajority(comm_ok)
+                is_committed = is_prep_super and is_comm_super
+            except Exception:
+                is_committed = (prep_ok >= required_quorum) and (comm_ok >= required_quorum)
+        else:
+            is_committed = (prep_ok >= required_quorum) and (comm_ok >= required_quorum)
+
         summary = (
             f"PBFT Consensus for '{proposal_id}': "
             f"Prepare ({prep_ok}/{required_quorum}) & Commit ({comm_ok}/{required_quorum}) -> "
@@ -171,6 +207,15 @@ class SwarmPBFTConsensus:
             commit_votes=comm_ok,
             summary=summary,
         )
+
+    def close(self) -> None:
+        """Releases native PBFT consensus bridge resources."""
+        if self._native_bridge is not None:
+            try:
+                self._native_bridge.destroy()
+            except Exception:
+                pass
+            self._native_bridge = None
 
     def evaluate_confidence_weighted_consensus(
         self,

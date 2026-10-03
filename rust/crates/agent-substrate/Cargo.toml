@@ -1,0 +1,11 @@
+[package]
+name = "agent-substrate"
+version = "0.1.0"
+edition = "2021"
+description = "Native SIMD-accelerated continuous neuro-symbolic substrate with Neural ODE, OWM zero-forgetting and lock-free SPSC IPC ring buffer"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+agent-ipc-core = { path = "../agent-ipc-core" }

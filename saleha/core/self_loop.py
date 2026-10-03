@@ -30,7 +30,9 @@ import time
 import urllib.request
 from typing import Any, Dict, List, Optional
 
-SELF_LOOP_DIR = os.path.join(os.path.expanduser("~"), ".saleha", "self_loop")
+from saleha.core.platform.path_utils import get_saleha_home
+
+SELF_LOOP_DIR = str(get_saleha_home() / "self_loop")
 
 # What Saleha recommends today (mirrors the cloud fallback defaults). The
 # scan compares the live market against exactly these, so drift is found,

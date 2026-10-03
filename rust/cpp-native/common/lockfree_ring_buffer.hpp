@@ -4,18 +4,26 @@
 
 #include <atomic>
 #include <cstddef>
-#include <new>
-#include <optional>
 #include <type_traits>
+
+#if (defined(__cplusplus) && __cplusplus >= 201703L) || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L)
+#include <optional>
+#endif
 
 namespace saleha::concurrent {
 
 // Cache line size for false-sharing prevention
 inline constexpr std::size_t CACHE_LINE_SIZE = 64;
 
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4324) // structure was padded due to alignment specifier
+#endif
+
 template <typename T, std::size_t Capacity>
-requires std::is_trivially_copyable_v<T> && ((Capacity & (Capacity - 1)) == 0) // Power of 2
 class alignas(CACHE_LINE_SIZE) SPSCRingBuffer {
+    static_assert(std::is_trivially_copyable_v<T>, "T must be trivially copyable for lock-free ring buffer");
+    static_assert(Capacity > 1 && ((Capacity & (Capacity - 1)) == 0), "Capacity must be a power of 2");
 public:
     SPSCRingBuffer() noexcept : head_(0), tail_(0) {}
     
@@ -40,21 +48,32 @@ public:
         return true;
     }
     
-    /// Try to pop an element (consumer side)
-    /// Returns std::nullopt if buffer is empty
-    [[nodiscard]] std::optional<T> try_pop() noexcept {
+    /// Try to pop an element into out_item (consumer side)
+    /// Returns true if successful, false if buffer is empty
+    [[nodiscard]] bool try_pop(T& out_item) noexcept {
         const std::size_t tail = tail_.load(std::memory_order_relaxed);
         
         // Check if empty (acquire fence to see latest head)
         if (tail == head_.load(std::memory_order_acquire)) {
-            return std::nullopt; // Buffer empty
+            return false; // Buffer empty
         }
         
         // Read data before updating tail
-        T item = buffer_[tail];
+        out_item = buffer_[tail];
         tail_.store((tail + 1) & MASK, std::memory_order_release);
-        return item;
+        return true;
     }
+    
+#if (defined(__cplusplus) && __cplusplus >= 201703L) || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L)
+    /// Try to pop an element returning std::optional (consumer side)
+    [[nodiscard]] std::optional<T> try_pop() noexcept {
+        T item{};
+        if (try_pop(item)) {
+            return item;
+        }
+        return std::nullopt;
+    }
+#endif
     
     /// Push with spin-wait (blocks until space available)
     void push(const T& item) noexcept {
@@ -70,16 +89,15 @@ public:
     
     /// Pop with spin-wait (blocks until data available)
     T pop() noexcept {
-        while (true) {
-            if (auto item = try_pop()) {
-                return *item;
-            }
+        T item{};
+        while (!try_pop(item)) {
             #if defined(__x86_64__) || defined(_M_X64)
                 _mm_pause();
             #elif defined(__aarch64__)
                 asm volatile("yield");
             #endif
         }
+        return item;
     }
     
     [[nodiscard]] std::size_t size() const noexcept {
@@ -106,5 +124,9 @@ private:
     // Buffer data (cache-line aligned)
     alignas(CACHE_LINE_SIZE) T buffer_[Capacity];
 };
+
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 } // namespace saleha::concurrent

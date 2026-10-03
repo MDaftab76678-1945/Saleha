@@ -15,7 +15,9 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Optional
 
-DEFAULT_ANALYTICS_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "token_analytics.json")
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_ANALYTICS_PATH = str(get_saleha_home() / "token_analytics.json")
 
 # Cloud pricing per 1 Million tokens (USD)
 # Reference: Claude 3.5 Sonnet ($3.00 in / $15.00 out), GPT-4o ($2.50 in / $10.00 out)

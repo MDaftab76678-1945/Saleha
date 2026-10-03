@@ -77,7 +77,8 @@ def _find_llama_cpp_converter() -> Optional[str]:
     env_dir = os.environ.get("SALEHA_LLAMA_CPP_DIR")
     if env_dir:
         candidates.append(env_dir)
-    candidates.append(os.path.join(os.path.expanduser("~"), ".saleha", "llama.cpp"))
+    from saleha.core.platform.path_utils import get_saleha_home
+    candidates.append(str(get_saleha_home() / "llama.cpp"))
     for d in candidates:
         script = os.path.join(d, "convert_hf_to_gguf.py")
         if os.path.isfile(script):
@@ -221,7 +222,10 @@ class LoRATuner:
     real before/after quality measurement.
     """
 
-    def __init__(self, work_dir: str = os.path.join(os.path.expanduser("~"), ".saleha", "lora_work")):
+    def __init__(self, work_dir: Optional[str] = None):
+        if work_dir is None:
+            from saleha.core.platform.path_utils import get_saleha_home
+            work_dir = str(get_saleha_home() / "lora_work")
         self.work_dir = work_dir
         os.makedirs(work_dir, exist_ok=True)
         self.collector = TrainingCollector()

@@ -38,7 +38,9 @@ from saleha.agents.base_agent import AgentResponse, BaseAgent
 from saleha.agents.coder import CoderAgent
 from saleha.agents.tester import TesterAgent
 
-DEFAULT_PROJECTS_DIR = os.path.join(os.path.expanduser("~"), "saleha_projects")
+from saleha.core.platform.path_utils import get_saleha_projects_dir
+
+DEFAULT_PROJECTS_DIR = str(get_saleha_projects_dir())
 
 
 @dataclass

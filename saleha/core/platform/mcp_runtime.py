@@ -37,7 +37,9 @@ from typing import Any, Deque, Dict, List, Optional
 
 PROTOCOL_VERSION = "2025-06-18"
 CLIENT_INFO = {"name": "saleha", "version": "2.6.0"}
-DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "mcp_servers.json")
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_CONFIG_PATH = str(get_saleha_home() / "mcp_servers.json")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 
 

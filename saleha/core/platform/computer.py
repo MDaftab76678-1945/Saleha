@@ -21,7 +21,9 @@ import sys
 import time
 from typing import Any, Dict, List
 
-SHOT_DIR = os.path.join(os.path.expanduser("~"), ".saleha", "shots")
+from saleha.core.platform.path_utils import get_saleha_home
+
+SHOT_DIR = str(get_saleha_home() / "shots")
 MAX_SHOTS = 20
 MAX_CONTROLS = 120
 
@@ -145,12 +147,12 @@ def click_at(x: int, y: int) -> str:
     _require_windows()
     try:
         from pywinauto import mouse
-        mouse.click(button="left", coords=(int(x), int(y)))
+        mouse.click(button="left", coords=(x, y))
     except ImportError as exc:
         raise ComputerError("Desktop control libraries are not installed (pywinauto).") from exc
     except Exception as exc:
         raise ComputerError(f"Could not click ({x}, {y}): {exc}") from exc
-    return f"Clicked ({int(x)}, {int(y)})."
+    return f"Clicked ({x}, {y})."
 
 
 def type_text(text: str) -> str:
@@ -162,13 +164,13 @@ def type_text(text: str) -> str:
         from pywinauto.keyboard import send_keys
         # Braces are key-codes to send_keys; escape what the agent meant
         # literally in one pass (two replaces re-escape each other).
-        safe = "".join("{{}" if c == "{" else "{}}" if c == "}" else c for c in str(text))
+        safe = "".join("{{}" if c == "{" else "{}}" if c == "}" else c for c in text)
         send_keys(safe, with_spaces=True)
     except ImportError as exc:
         raise ComputerError("Desktop control libraries are not installed (pywinauto).") from exc
     except Exception as exc:
         raise ComputerError(f"Could not type: {exc}") from exc
-    return f"Typed {len(str(text))} characters."
+    return f"Typed {len(text)} characters."
 
 
 def press_key(key: str) -> str:
@@ -274,12 +276,12 @@ def _parse_point(text: str) -> "tuple[int, int]":
     import re as _re
     match = _re.search(r"\{[^{}]*\}", text or "")
     if not match:
-        raise ComputerError(f"The vision model gave no coordinates: {str(text)[:200]}")
+        raise ComputerError(f"The vision model gave no coordinates: {text[:200]}")
     try:
         data = _json.loads(match.group(0))
         x, y = int(data["x"]), int(data["y"])
     except (ValueError, KeyError, TypeError) as exc:
-        raise ComputerError(f"Bad coordinates from vision model: {str(text)[:200]}") from exc
+        raise ComputerError(f"Bad coordinates from vision model: {text[:200]}") from exc
     if not (0 <= x <= 1000 and 0 <= y <= 1000):
         raise ComputerError(f"Coordinates out of range: {x},{y}.")
     return x, y

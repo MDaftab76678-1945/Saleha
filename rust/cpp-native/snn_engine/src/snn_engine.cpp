@@ -1,7 +1,6 @@
-#include "snn_engine.hpp"
+#include "../include/snn_engine.hpp"
 #include <immintrin.h>  // AVX2/AVX-512
 #include <algorithm>
-#include <numeric>
 #include <stdexcept>
 
 namespace saleha::snn {
@@ -12,7 +11,7 @@ namespace saleha::snn {
 
 SIMDNeuronLayer::SIMDNeuronLayer(std::size_t neuron_count, LIFConfig<float> config)
     : membrane_(neuron_count, 0.0f)
-    , spikes_(neuron_count, false)
+    , spikes_(neuron_count, 0)
     , firing_counts_(neuron_count, 0.0f)
     , config_(config)
 {
@@ -50,8 +49,8 @@ void SIMDNeuronLayer::step_simd_(const float* input, std::size_t count) {
         // Extract spike bits
         int spike_bits = _mm256_movemask_ps(v_spike_mask);
         for (int j = 0; j < 8; ++j) {
-            bool spiked = (spike_bits >> j) & 1;
-            spikes_[i + j] = spiked;
+            bool spiked = ((spike_bits >> j) & 1) != 0;
+            spikes_[i + j] = static_cast<uint8_t>(spiked ? 1 : 0);
             if (spiked) firing_counts_[i + j] += 1.0f;
         }
     }
@@ -60,16 +59,16 @@ void SIMDNeuronLayer::step_simd_(const float* input, std::size_t count) {
     for (; i < count; ++i) {
         membrane_[i] = membrane_[i] * config_.decay + input[i];
         if (membrane_[i] >= config_.threshold) {
-            spikes_[i] = true;
+            spikes_[i] = 1;
             firing_counts_[i] += 1.0f;
             membrane_[i] -= config_.reset;
         } else {
-            spikes_[i] = false;
+            spikes_[i] = 0;
         }
     }
 }
 
-std::span<const bool> SIMDNeuronLayer::step(std::span<const float> input_current) {
+std::span<const uint8_t> SIMDNeuronLayer::step(std::span<const float> input_current) {
     if (input_current.size() < membrane_.size()) {
         throw std::invalid_argument("Input size must match neuron count");
     }
@@ -83,7 +82,7 @@ std::vector<float> SIMDNeuronLayer::forward(std::span<const float> input_sequenc
     
     for (std::size_t t = 0; t < timesteps; ++t) {
         std::span<const float> step_input(input_sequence.data() + t * neurons, neurons);
-        step(step_input);
+        (void)step(step_input);
     }
     
     // Normalize to firing rates
@@ -107,9 +106,26 @@ std::vector<float> SIMDNeuronLayer::forward(std::span<const float> input_sequenc
 
 void SIMDNeuronLayer::reset() noexcept {
     std::fill(membrane_.begin(), membrane_.end(), 0.0f);
-    std::fill(spikes_.begin(), spikes_.end(), false);
+    std::fill(spikes_.begin(), spikes_.end(), static_cast<uint8_t>(0));
     std::fill(firing_counts_.begin(), firing_counts_.end(), 0.0f);
 }
+
+// ═══════════════════════════════════════════════
+// GPU Layer CPU-Only Fallback Stubs
+// ═══════════════════════════════════════════════
+
+#ifndef __CUDACC__
+struct GPUNeuronLayer::Impl {};
+GPUNeuronLayer::GPUNeuronLayer(std::size_t, int, LIFConfig<float>) : pimpl_(nullptr) {
+    throw std::runtime_error("CUDA backend not supported in CPU-only build");
+}
+GPUNeuronLayer::~GPUNeuronLayer() = default;
+GPUNeuronLayer::GPUNeuronLayer(GPUNeuronLayer&&) noexcept = default;
+GPUNeuronLayer& GPUNeuronLayer::operator=(GPUNeuronLayer&&) noexcept = default;
+std::vector<float> GPUNeuronLayer::forward(std::span<const float>, std::size_t, std::size_t) {
+    throw std::runtime_error("CUDA backend not supported in CPU-only build");
+}
+#endif
 
 // ═══════════════════════════════════════════════
 // Unified Engine
@@ -147,3 +163,63 @@ SNNInferenceEngine::Backend SNNInferenceEngine::active_backend() const noexcept 
 }
 
 } // namespace saleha::snn
+
+// ═══════════════════════════════════════════════
+// C-ABI Export Interface for Python/Rust FFI
+// ═══════════════════════════════════════════════
+
+#ifdef _WIN32
+  #define SNN_API extern "C" __declspec(dllexport)
+#else
+  #define SNN_API extern "C" __attribute__((visibility("default")))
+#endif
+
+SNN_API void* snn_create(std::size_t neuron_count, float threshold, float decay, float reset, float refractory_ms) {
+    try {
+        saleha::snn::LIFConfig<float> config{
+            .threshold = threshold,
+            .decay = decay,
+            .reset = reset,
+            .refractory_ms = refractory_ms,
+        };
+        return new saleha::snn::SIMDNeuronLayer(neuron_count, config);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+SNN_API void snn_destroy(void* handle) {
+    if (handle) {
+        delete static_cast<saleha::snn::SIMDNeuronLayer*>(handle);
+    }
+}
+
+SNN_API int32_t snn_step(void* handle, const float* input_current, uint8_t* out_spikes) {
+    if (!handle || !input_current || !out_spikes) return -1;
+    auto* layer = static_cast<saleha::snn::SIMDNeuronLayer*>(handle);
+    std::size_t count = layer->neuron_count();
+    auto spikes = layer->step(std::span<const float>(input_current, count));
+    std::copy(spikes.begin(), spikes.end(), out_spikes);
+    return 0;
+}
+
+SNN_API int32_t snn_forward(void* handle, const float* input_sequence, std::size_t timesteps, float* out_rates) {
+    if (!handle || !input_sequence || !out_rates) return -1;
+    auto* layer = static_cast<saleha::snn::SIMDNeuronLayer*>(handle);
+    std::size_t count = layer->neuron_count();
+    auto rates = layer->forward(std::span<const float>(input_sequence, count * timesteps), timesteps);
+    std::copy(rates.begin(), rates.end(), out_rates);
+    return 0;
+}
+
+SNN_API void snn_reset(void* handle) {
+    if (handle) {
+        static_cast<saleha::snn::SIMDNeuronLayer*>(handle)->reset();
+    }
+}
+
+SNN_API std::size_t snn_neuron_count(void* handle) {
+    if (!handle) return 0;
+    return static_cast<saleha::snn::SIMDNeuronLayer*>(handle)->neuron_count();
+}
+

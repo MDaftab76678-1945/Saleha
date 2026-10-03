@@ -14,7 +14,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-DEFAULT_DATASET_DIR = os.path.join(os.path.expanduser("~"), ".saleha", "training_data")
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_DATASET_DIR = str(get_saleha_home() / "training_data")
 
 
 @dataclass

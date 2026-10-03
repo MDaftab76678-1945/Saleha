@@ -43,7 +43,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-SALEHA_HOME = os.path.join(os.path.expanduser("~"), ".saleha")
+from saleha.core.platform.path_utils import get_saleha_home
+
+SALEHA_HOME = str(get_saleha_home())
 DEFAULT_USERS_PATH = os.path.join(SALEHA_HOME, "users.json")
 DEFAULT_SESSIONS_PATH = os.path.join(SALEHA_HOME, "sessions.json")
 
@@ -77,6 +79,8 @@ class User:
     created_at: str
     last_login_at: Optional[str] = None
     disabled: bool = False
+    display_name: str = ""
+    email: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         """Public representation. Never includes salt or hash."""
@@ -87,6 +91,8 @@ class User:
             "created_at": self.created_at,
             "last_login_at": self.last_login_at,
             "disabled": self.disabled,
+            "display_name": self.display_name,
+            "email": self.email,
         }
 
 
@@ -187,6 +193,8 @@ class UserStore:
             created_at=record.get("created_at", ""),
             last_login_at=record.get("last_login_at"),
             disabled=bool(record.get("disabled", False)),
+            display_name=str(record.get("display_name") or ""),
+            email=str(record.get("email") or ""),
         )
 
     def create_user(self, username: str, password: str, role: str = ROLE_USER) -> User:
@@ -245,6 +253,26 @@ class UserStore:
         self._save_users(users)
         # A password change must not leave old sessions usable.
         self.revoke_all_for_user(record["id"])
+
+    def update_profile(self, username: str, display_name: Optional[str] = None, email: Optional[str] = None) -> User:
+        """Changes the fields a person may edit about themselves. None leaves a field as it is."""
+        users = self._load_users()
+        key = self._normalise(username)
+        record = users.get(key)
+        if not record:
+            raise UserStoreError(f"No such user: {key}")
+        if display_name is not None:
+            name = display_name.strip()
+            if len(name) > 80:
+                raise UserStoreError("Display name must be at most 80 characters.")
+            record["display_name"] = name
+        if email is not None:
+            address = email.strip()
+            if address and (len(address) > 254 or "@" not in address or address.startswith("@") or address.endswith("@")):
+                raise UserStoreError("That does not look like an email address.")
+            record["email"] = address
+        self._save_users(users)
+        return self._record_to_user(record)
 
     def set_role(self, username: str, role: str) -> User:
         if role not in VALID_ROLES:

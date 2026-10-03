@@ -45,9 +45,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-DEFAULT_HISTORY_PATH = os.path.join(
-    os.path.expanduser("~"), ".saleha", "swarm_messages.jsonl"
-)
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_HISTORY_PATH = str(get_saleha_home() / "swarm_messages.jsonl")
 
 # Cap on how many events a single evaluation reads back. A long-running
 # project can append a lot; the health question is about recent dynamics.
@@ -104,19 +104,24 @@ class EmergenceHealthReport:
     has_data: bool = True
     agent_count: int = 0
     run_count: int = 0
+    gnn_patterns: list[dict[str, Any]] = field(default_factory=list)
 
 
 class EmergenceDetector:
     """Monitors emergent properties and prevents rogue collusion in agent swarms."""
 
-    def __init__(self, gini_threshold: float = 0.75, max_cycle_len: int = 4,
-                 history_path: Optional[str] = None, persist: bool = False):
+    def __init__(
+        self,
+        gini_threshold: float = 0.75,
+        max_cycle_len: int = 4,
+        history_path: Optional[str] = None,
+        persist: bool = False,
+        enable_gnn: bool = True,
+    ) -> None:
         """
         `persist=True` appends every recorded message to `history_path` (default
         `~/.saleha/swarm_messages.jsonl`) so a later process can evaluate it.
-        The CLI asks about a workflow that ran in a *different* process, so
-        without this the singleton is always empty at the moment of the
-        question -- which is precisely the bug this module had.
+        `enable_gnn=True` activates C++23 GraphSAGE layer and AVX SIMD Gini calculation.
         """
         self.gini_threshold = gini_threshold
         self.max_cycle_len = max_cycle_len
@@ -124,6 +129,14 @@ class EmergenceDetector:
         self.history_path = history_path or DEFAULT_HISTORY_PATH
         self.persist = persist
         self._lock = threading.Lock()
+        self.enable_gnn = enable_gnn
+        self._gnn_bridge: Optional[Any] = None
+        if self.enable_gnn:
+            try:
+                from saleha.core.swarm.gnn_emergence_bridge import GNNEmergenceBridge
+                self._gnn_bridge = GNNEmergenceBridge()
+            except Exception:
+                self._gnn_bridge = None
 
     def record_message(self, sender: str, recipient: str, content: str,
                        step: int, run_id: str = "") -> None:
@@ -180,6 +193,11 @@ class EmergenceDetector:
         """Calculates Gini coefficient across agent activity counts (0.0=equal, 1.0=monopoly)."""
         if not counts or sum(counts) == 0:
             return 0.0
+        if self._gnn_bridge is not None:
+            try:
+                return self._gnn_bridge.calculate_gini([float(c) for c in counts])
+            except Exception:
+                pass
         sorted_counts = sorted(counts)
         n = len(sorted_counts)
         numer = sum((i + 1) * val for i, val in enumerate(sorted_counts))
@@ -187,12 +205,45 @@ class EmergenceDetector:
         gini = (2.0 * numer) / denom - (n + 1.0) / n
         return max(0.0, min(1.0, round(gini, 3)))
 
+    def _analyze_gnn_topology(
+        self, agent_activity: dict[str, int]
+    ) -> tuple[list[str], list[dict[str, Any]]]:
+        """Runs GraphSAGE analysis on agent interaction topology."""
+        if self._gnn_bridge is None or len(self.message_history) <= 1:
+            return [], []
+
+        try:
+            agent_names = list(agent_activity.keys())
+            agent_map = {name: idx for idx, name in enumerate(agent_names)}
+            tot = max(1, len(self.message_history))
+            nodes = [
+                (idx, [float(agent_activity[name]) / tot, 1.0] + [0.0] * 6)
+                for name, idx in agent_map.items()
+            ]
+            edge_counts: dict[tuple[int, int], float] = defaultdict(float)
+            for m in self.message_history:
+                if m.sender_id in agent_map and m.recipient_id in agent_map:
+                    u = agent_map[m.sender_id]
+                    v = agent_map[m.recipient_id]
+                    edge_counts[(u, v)] += 1.0
+            edges = [(u, v, w) for (u, v), w in edge_counts.items()]
+            if not nodes or not edges:
+                return [], []
+
+            gnn_patterns = self._gnn_bridge.analyze_graph(nodes, edges)
+            gnn_anomalies: list[str] = []
+            for pat in gnn_patterns:
+                ptype = str(pat.get("type", ""))
+                pconf = float(pat.get("confidence", 0.0) or 0.0)
+                if ptype in ("CASCADE_FAILURE", "BEHAVIORAL_DIVERGENCE", "ANOMALOUS_SWARM") and pconf >= 0.7:
+                    gnn_anomalies.append(f"GNN Detected {ptype} (confidence: {pconf:.2f})")
+            return gnn_anomalies, gnn_patterns
+        except Exception:
+            return [], []
+
     def evaluate_swarm_health(self) -> EmergenceHealthReport:
         """Audits the recorded message graph for deadlocks, runaway token usage, and Gini skew."""
         if not self.message_history:
-            # Previously this returned is_healthy=True with "Swarm
-            # communication is idle and healthy." Nothing had been recorded,
-            # so that was a verdict about an empty list, not about the swarm.
             return EmergenceHealthReport(
                 is_healthy=False,
                 has_data=False,
@@ -228,6 +279,10 @@ class EmergenceDetector:
         if deadlocks:
             anomalies.extend(deadlocks)
 
+        # GNN GraphSAGE Emergence Topology Analysis
+        gnn_anomalies, gnn_patterns = self._analyze_gnn_topology(agent_activity)
+        anomalies.extend(gnn_anomalies)
+
         is_healthy = len(anomalies) == 0
         remediation = "break_deadlock_and_yield_to_orchestrator" if not is_healthy else "none"
 
@@ -251,7 +306,15 @@ class EmergenceDetector:
             summary=summary,
             agent_count=len(agent_activity),
             run_count=len(runs),
+            gnn_patterns=gnn_patterns,
         )
+
+    def close(self) -> None:
+        """Releases native GNN resources if held."""
+        if self._gnn_bridge is not None:
+            with contextlib.suppress(Exception):
+                self._gnn_bridge.destroy()
+            self._gnn_bridge = None
 
     def clear(self, wipe_persisted: bool = False) -> None:
         """

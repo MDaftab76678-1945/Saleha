@@ -64,7 +64,9 @@ class AgentProfile:
         return "\n".join(lines)
 
 
-CUSTOM_AGENTS_DIR = os.path.join(os.path.expanduser("~"), ".saleha", "agents")
+from saleha.core.platform.path_utils import get_saleha_home
+
+CUSTOM_AGENTS_DIR = str(get_saleha_home() / "agents")
 
 
 class AgentProfileRegistry:

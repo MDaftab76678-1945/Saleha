@@ -19,7 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from saleha.core.sandbox.windows_job_sandbox import SandboxRunResult, WindowsJobSandbox
+from saleha.core.sandbox.universal_sandbox import UniversalSandbox
+from saleha.core.sandbox.windows_job_sandbox import SandboxRunResult
 from saleha.core.verification.formal_smt_verifier import FormalProofContract, FormalSMTVerifier
 from saleha.sandbox.ast_security_verifier import ASTContractAuditor
 
@@ -84,9 +85,9 @@ class RLHVRVerifier:
     def __init__(self, memory_limit_mb: int = 100, timeout_sec: float = 5.0) -> None:
         self.memory_limit_mb = memory_limit_mb
         self.timeout_sec = timeout_sec
-        self.job_sandbox = WindowsJobSandbox(
+        self.job_sandbox = UniversalSandbox(
             memory_limit_mb=memory_limit_mb,
-            timeout_ms=int(timeout_sec * 1000),
+            timeout_sec=timeout_sec,
         )
         self.smt_verifier = FormalSMTVerifier()
 

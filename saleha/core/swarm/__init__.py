@@ -84,6 +84,13 @@ from saleha.core.swarm.swarm_self_play_arena import (
     SwarmSelfPlaySummary,
     swarm_self_play_arena,
 )
+from saleha.core.swarm.emergence_detector import (
+    EmergenceDetector,
+    EmergenceHealthReport,
+    emergence_detector,
+)
+from saleha.core.swarm.gnn_emergence_bridge import GNNEmergenceBridge
+from saleha.core.swarm.pbft_consensus_bridge import PBFTConsensusBridge
 from saleha.core.swarm.team_orchestrator import (
     TeamOrchestrator,
     TeamResult,
@@ -106,6 +113,11 @@ __all__ = [
     "SwarmProposal",
     "ConsensusVote",
     "ConsensusDecision",
+    "PBFTConsensusBridge",
+    "GNNEmergenceBridge",
+    "EmergenceDetector",
+    "EmergenceHealthReport",
+    "emergence_detector",
     "TeamOrchestrator",
     "team_orchestrator",
     "TeamResult",

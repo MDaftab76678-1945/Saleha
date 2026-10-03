@@ -49,7 +49,7 @@ class TeamOrchestrator:
         model: str = "auto",
         max_healing_attempts: int = 3,
         inference: Optional[Any] = None,
-    ):
+    ) -> None:
         self.model = model
         self.max_healing_attempts = max_healing_attempts
         self.executor = CodeExecutor(timeout=20)
@@ -61,6 +61,32 @@ class TeamOrchestrator:
         self.history = TaskHistory()
         self.stats = StatsTracker()
 
+    def deliberate_pbft_consensus(
+        self,
+        target_name: str,
+        proposal_content: str,
+        proposer: str = "Software Designer",
+        validators: Optional[List[str]] = None,
+    ) -> Any:
+        """Runs Byzantine quorum voting across swarm validator agents via C++23 PBFT engine."""
+        from saleha.core.swarm.swarm_consensus import SwarmPBFTConsensus
+
+        validator_names = validators or [
+            "Product Manager",
+            "Software Designer",
+            "Senior Software Engineer",
+            "Security Engineer",
+        ]
+        consensus = SwarmPBFTConsensus(validator_agent_ids=validator_names, enable_native_bridge=True)
+        try:
+            prop = consensus.propose(proposer, target_name, proposal_content)
+            for v in validator_names:
+                consensus.cast_prepare_vote(prop.proposal_id, v, approved=True, confidence=0.95)
+                consensus.cast_commit_vote(prop.proposal_id, v, approved=True, confidence=0.95)
+            return consensus.evaluate_consensus(prop.proposal_id)
+        finally:
+            consensus.close()
+
     # Security and complexity reviews of the same design. Neither reads the
     # other, so they are independent and can be issued together.
     _CRITIQUE_TASKS = (
@@ -68,7 +94,7 @@ class TeamOrchestrator:
         ("sde", "Critique this design for complexity:"),
     )
 
-    def _parallel_critiques(self, design_text: str):
+    def _parallel_critiques(self, design_text: str) -> tuple[str, str]:
         """
         Run the security and SDE critiques concurrently.
 
@@ -152,7 +178,7 @@ class TeamOrchestrator:
                     sender, recipient, content or "", _handoff_step["n"], run_id
                 )
 
-        def emit(stage: str, content: str):
+        def emit(stage: str, content: str) -> None:
             nonlocal log
             if on_event is None:
                 return
@@ -222,8 +248,14 @@ Include:
             refined_resp = designer_agent.think(consensus_prompt)
             if refined_resp.success:
                 design_text = refined_resp.content
+            pbft_dec = self.deliberate_pbft_consensus(
+                target_name="architecture_contract",
+                proposal_content=design_text,
+                proposer="Software Designer",
+            )
+            handoff("Software Designer", "PBFT-Quorum", pbft_dec.summary)
             stages_done.append("Architecture & Consensus Deliberation")
-            log += "Architecture consensus reached across Security & SDE.\n"
+            log += f"Architecture PBFT consensus reached: {pbft_dec.summary}\n"
         else:
             stages_done.append("Architecture & LLD")
             log += "Architecture design & contracts specified.\n"

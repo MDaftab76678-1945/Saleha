@@ -54,7 +54,11 @@ try:
     import z3  # type: ignore
 
     Z3_AVAILABLE = True
-except (ImportError, ModuleNotFoundError):
+except Exception:
+    # Not only ImportError: an installed z3 whose native library is missing
+    # (a frozen build that left libz3.dll out) raises Z3Exception on import,
+    # and that took the whole engine down at startup instead of just
+    # switching formal proofs off.
     class _Z3Fallback:
         def __getattr__(self, name: str) -> Any:
             return None

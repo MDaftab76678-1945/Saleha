@@ -25,7 +25,9 @@ import time
 from dataclasses import dataclass
 from typing import Optional
 
-DEFAULT_STATS_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "stats.json")
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_STATS_PATH = str(get_saleha_home() / "stats.json")
 
 
 @dataclass

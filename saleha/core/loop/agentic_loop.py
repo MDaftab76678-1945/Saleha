@@ -456,6 +456,10 @@ class LoopResult:
     # changed files but ran no tests is "finished", not "verified", and the
     # CLI must not print the two alike. "" means nothing was changed.
     verification: str = ""
+    tool_counts: Dict[str, int] = field(default_factory=dict)
+    rollbacks_executed: int = 0
+    observations_folded: int = 0
+    tokens_saved: int = 0
 
     @property
     def transcript(self) -> str:
@@ -564,7 +568,12 @@ def _truncate(text: str, limit: int = MAX_OBSERVATION_CHARS) -> str:
     text = (text or "").strip()
     if len(text) <= limit:
         return text
-    return text[:limit] + f"\n...[truncated {len(text) - limit} chars]"
+    try:
+        from saleha.core.loop.observation_folding import ObservationFolder
+        folder = ObservationFolder(max_chars=limit, save_to_disk=False)
+        return folder.fold(text, max_chars=limit).text
+    except Exception:
+        return text[:limit] + f"\n...[truncated {len(text) - limit} chars]"
 
 
 class AgentLoop:
@@ -631,6 +640,10 @@ Never invent tool outputs. One block per reply. Be efficient."""
         "get_file_outline": '{"path": "<.py file path>"}',
         "find_symbols": '{"symbol_name": "<function or class name>"}',
         "find_callees": '{"symbol_name": "<function or method name>"}',
+        "goto_definition": '{"symbol": "<function, method, or class name>", "context_file": "<optional file path>"}',
+        "find_references": '{"symbol": "<symbol name>"}',
+        "inspect_symbol": '{"symbol": "<function, method, or class name>", "file": "<optional file path>"}',
+        "get_document_symbols": '{"path": "<.py file path>"}',
         "search_repo": '{"pattern": "<regex>"}',
         "run_code": '{"code": "<python source>"}',
         "run_tests": ('{} (no arguments -- discovers the project\'s test command; '
@@ -642,6 +655,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
                        '"auto_commit": <optional bool>}'),
         "scout_symbols": '{"query": "<symbol name or search phrase>"}',
         "find_importers": '{"path": "<source file whose dependants you want>"}',
+        "rollback_to_checkpoint": '{"step": <optional int step number, 0 for clean baseline>}',
     }
 
     def __init__(self, agent: Any, root_dir: str = ".",
@@ -661,8 +675,35 @@ Never invent tool outputs. One block per reply. Be efficient."""
                  reproduce_first: bool = True,
                  lenient_escapes: bool = True,
                  patch_candidates: int = 0,
-                 enable_repo_graph: bool = False) -> None:
+                 enable_repo_graph: bool = False,
+                 auto_rollback_on_rejection: bool = False,
+                 enable_cognitive_substrate: bool = True,
+                 cognitive_substrate: Optional[Any] = None,
+                 enable_ipc_telemetry: bool = False,
+                 telemetry_ring_buffer: Optional[Any] = None,
+                 enable_snn_encoding: bool = True,
+                 snn_engine: Optional[Any] = None) -> None:
         self.agent = agent
+        self.root_dir = os.path.abspath(root_dir)
+        self.auto_rollback_on_rejection = auto_rollback_on_rejection
+        self.enable_cognitive_substrate = enable_cognitive_substrate
+        self.cognitive_substrate = cognitive_substrate
+        if self.enable_cognitive_substrate and self.cognitive_substrate is None:
+            self._init_cognitive_substrate()
+        self.enable_ipc_telemetry = enable_ipc_telemetry
+        self.telemetry_ring_buffer = telemetry_ring_buffer
+        if self.enable_ipc_telemetry and self.telemetry_ring_buffer is None:
+            from saleha.core.ipc.native_ring_buffer import NativeRingBuffer
+            self.telemetry_ring_buffer = NativeRingBuffer(capacity=1024)
+        self.enable_snn_encoding = enable_snn_encoding
+        self.snn_engine = snn_engine
+        self.last_snn_spike_density = 0.0
+        if self.enable_snn_encoding and self.snn_engine is None:
+            try:
+                from saleha.core.cognitive.snn_bridge import SNNBridge
+                self.snn_engine = SNNBridge(neuron_count=32, threshold=1.0, decay=0.85, reset=1.0)
+            except Exception:
+                self.snn_engine = None
         # Repo-relative path -> (first, last) line to show when that file is
         # read whole but is too long to fit (set by fault localization).
         self.focus_ranges: Dict[str, Tuple[int, int]] = {}
@@ -717,7 +758,16 @@ Never invent tool outputs. One block per reply. Be efficient."""
             self.max_observation_chars = MAX_OBSERVATION_CHARS
             self.max_file_read_chars = MAX_FILE_READ_CHARS
             self.transcript_steps = _DEFAULT_TRANSCRIPT_STEPS
-        self.root_dir = os.path.abspath(root_dir)
+        from saleha.core.loop.observation_folding import ObservationFolder
+        self.observation_folder = ObservationFolder(
+            root_dir=self.root_dir,
+            max_chars=self.max_observation_chars,
+            save_to_disk=True,
+        )
+        from saleha.core.git.shadow_workspace import GitShadowWorkspace
+        self.shadow_workspace = GitShadowWorkspace(root_dir=self.root_dir)
+        from saleha.core.platform.lsp_navigation import LSPNavigationEngine
+        self.lsp_engine = LSPNavigationEngine(root_dir=self.root_dir)
         self.max_steps = max_steps
         self.allow_write = allow_write
         self.timeout_sec = timeout_sec
@@ -1191,8 +1241,34 @@ Never invent tool outputs. One block per reply. Be efficient."""
         verdict = "PASSED" if proc.returncode == 0 else "FAILED"
         head = (f"{verdict} (exit {proc.returncode}) -- ran `{' '.join(argv)}` "
                 f"in {self.root_dir} [{why}]")
+        if hasattr(self, "observation_folder"):
+            folded = self.observation_folder.fold_test_output(
+                output, argv=argv, exit_code=proc.returncode, why=why, max_chars=self.max_observation_chars
+            )
+            return folded.text
         body = summary or _truncate(output, 1500)
         return f"{head}\n{body}"
+
+    def _tool_rollback_to_checkpoint(self, step: Optional[int] = None) -> str:
+        """Rollback workspace to a previous checkpoint or step 0 baseline to discard bad edits."""
+        if not self.allow_write:
+            return "rollback disabled: allow_write is False"
+        target_cp = None
+        if hasattr(self, "shadow_workspace"):
+            if step is not None:
+                for cp in getattr(self.shadow_workspace, "_checkpoints", []):
+                    if cp.step_number == step:
+                        target_cp = cp
+                        break
+                if not target_cp:
+                    return f"no checkpoint found for step {step}"
+            res = self.shadow_workspace.rollback(target_cp)
+            if res.success:
+                self._rollbacks_executed = getattr(self, "_rollbacks_executed", 0) + 1
+                return (f"WORKSPACE RESTORED to '{res.checkpoint_id}': {len(res.restored_files)} files reverted, "
+                        f"{len(res.deleted_rogue_files)} rogue files deleted. Workspace is clean.")
+            return f"Rollback failed: {res.message}"
+        return "shadow workspace unavailable"
 
     def _revert_check(self, patched: List[str],
                       snapshot: Dict[str, Optional[str]]
@@ -1432,6 +1508,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
             # platform default, as before.
             existing = _newline_of(abs_p) if os.path.isfile(abs_p) else None
             _write_text(abs_p, content, newline=existing)
+            norm_rel = safe_relpath(abs_p, self.root_dir).replace("\\", "/")
+            if hasattr(self, "lsp_engine"):
+                self.lsp_engine.invalidate_file(norm_rel)
             return f"written: {path} ({len(content)} chars)"
         except OSError as err:
             return f"write error: {err}"
@@ -1495,6 +1574,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
                             f"{syn_err.msg} at line {syn_err.lineno}). "
                             f"The search/replace text was not written to disk.")
             _write_text(abs_p, patched, newline=file_newline)
+            norm_rel = safe_relpath(abs_p, self.root_dir).replace("\\", "/")
+            if hasattr(self, "lsp_engine"):
+                self.lsp_engine.invalidate_file(norm_rel)
             return f"successfully patched: {path}"
         except OSError as err:
             return f"patch error: {err}"
@@ -1624,31 +1706,26 @@ Never invent tool outputs. One block per reply. Be efficient."""
         return None
 
     def _tool_find_symbols(self, symbol_name: str) -> str:
-        """Locate a symbol, and report the line it is defined on.
-
-        This used to return only the filename. Measured against a real
-        `requests` bug: the model called find_symbols, learned the function
-        lived in `src/requests/utils.py`, and then had no idea *where* -- the
-        file is 1155 lines, so a plain read_file shows only its head. It
-        re-read that same head instead of narrowing, and finished without ever
-        attempting a fix. Naming the line turns "which file" into a
-        directly actionable range read.
-        """
-        from saleha.core.graph.codebase_indexer import CodebaseIndexer
-        name = symbol_name.strip()
-        indexer = CodebaseIndexer(root_dir=self.root_dir)
-        indexer.scan()
-        files = indexer.find_symbol(name)
-        if not files:
-            return f"symbol '{name}' not found in codebase"
-
-        # Find the defining line so the model can read exactly that region.
-        pattern = re.compile(
-            rf"^\s*(?:async\s+def|def|class)\s+{re.escape(name)}\b")
-        located = []
-        for rel in files:
-            line_no = self._defining_line(rel, pattern)
-            located.append(f"{rel}:{line_no}" if line_no else rel)
+        """Locate a symbol, and report the line it is defined on."""
+        name = (symbol_name or "").strip()
+        if not name:
+            return "find_symbols needs a 'symbol_name' argument."
+        defs = self.lsp_engine.goto_definition(name)
+        if not defs:
+            # Fallback to indexer scanner
+            from saleha.core.graph.codebase_indexer import CodebaseIndexer
+            indexer = CodebaseIndexer(root_dir=self.root_dir)
+            indexer.scan()
+            files = indexer.find_symbol(name)
+            if not files:
+                return f"symbol '{name}' not found in codebase"
+            pattern = re.compile(rf"^\s*(?:async\s+def|def|class)\s+{re.escape(name)}\b")
+            located = []
+            for rel in files:
+                line_no = self._defining_line(rel, pattern)
+                located.append(f"{rel}:{line_no}" if line_no else rel)
+        else:
+            located = [f"{d.file_path}:{d.line}" for d in defs]
 
         first = located[0]
         hint = ""
@@ -1661,37 +1738,97 @@ Never invent tool outputs. One block per reply. Be efficient."""
         return f"symbol '{name}' defined at: {', '.join(located)}{hint}"
 
     def _tool_find_callees(self, symbol_name: str) -> str:
-        """List what a function calls, so a fix one level too shallow can
-        be told apart from the real one without guessing.
-
-        Measured, real, and still open at the end of pass 106: qwen3:8b
-        found the exact right function for a planted requests.py bug in 3
-        steps, then patched it -- and the patch was wrong, because the
-        actual defect lived one call deeper, in a helper the located
-        function calls but the model never looked at (it had no tool that
-        would show it without a blind read_file guess at a filename it did
-        not have). find_symbols only answers "where is X defined"; this
-        answers "what does X call", which is the missing half of the same
-        question when the symptom and the defect are in different frames.
-        """
-        from saleha.core.graph.dependency_graph import CodebaseDependencyGraph
-        name = symbol_name.strip()
-        graph = CodebaseDependencyGraph(root_dir=self.root_dir)
-        graph.build_graph()
-        callees = graph.find_callees(name)
-        if not callees:
+        """List what a function calls."""
+        name = (symbol_name or "").strip()
+        if not name:
+            return "find_callees needs a 'symbol_name' argument."
+        detail = self.lsp_engine.inspect_symbol(name)
+        if not detail or not detail.callees:
             return (f"'{name}' calls nothing this graph resolved (either it "
                      f"has no calls, or '{name}' itself was not found as a "
                      f"function/method -- check the name with find_symbols).")
-        # One line per distinct callee, first call site only -- a function
-        # called five times only needs to be inspected once.
-        seen: Dict[str, str] = {}
-        for ref in callees:
-            if ref.symbol_called not in seen:
-                seen[ref.symbol_called] = f"{ref.symbol_called} (called at {ref.caller_file}:{ref.caller_line})"
-        lines = list(seen.values())
+        lines = [f"{c} (called inside {name})" for c in detail.callees]
         return (f"'{name}' calls: {', '.join(lines)}\n"
                 f"To inspect one, call find_symbols on its name.")
+
+    def _tool_goto_definition(self, symbol: str = "", symbol_name: str = "",
+                              context_file: Optional[str] = None) -> str:
+        """Jump to the exact file and line where a function, class, or method is defined."""
+        name = (symbol or symbol_name or "").strip()
+        if not name:
+            return "goto_definition needs a 'symbol' argument (function, method, or class name)."
+        defs = self.lsp_engine.goto_definition(name, context_file=context_file)
+        if not defs:
+            return f"symbol '{name}' not found in codebase definitions"
+
+        lines = []
+        for d in defs[:5]:
+            sig_part = f" -> {d.signature}" if d.signature else ""
+            doc_part = f"\n  Docstring: {d.docstring.splitlines()[0]}" if d.docstring else ""
+            lines.append(f"- {d.file_path}:{d.line} (lines {d.line}-{d.end_line}, {d.kind}){sig_part}{doc_part}")
+
+        first = defs[0]
+        hint = (f"\n\nTo view its full body without reading the whole file, call inspect_symbol on '{first.symbol_name}'."
+                f"\nTo read its line range, call read_file on {first.file_path} with start_line {first.line} and end_line {min(first.end_line + 5, first.line + 80)}.")
+        return f"symbol '{name}' defined at:\n" + "\n".join(lines) + hint
+
+    def _tool_find_references(self, symbol: str = "", symbol_name: str = "") -> str:
+        """Find all call sites and usages of a symbol across the workspace."""
+        name = (symbol or symbol_name or "").strip()
+        if not name:
+            return "find_references needs a 'symbol' argument."
+        refs = self.lsp_engine.find_references(name, limit=30)
+        if not refs:
+            return f"no references/call sites found for '{name}'"
+        lines = []
+        for i, r in enumerate(refs, 1):
+            ctx = f" (in {r.caller_context})" if r.caller_context else ""
+            code = f": {r.source_line}" if r.source_line else ""
+            lines.append(f"{i}. {r.caller_file}:{r.caller_line}{ctx}{code}")
+        return f"{len(refs)} reference(s) found for '{name}':\n" + "\n".join(lines)
+
+    def _tool_inspect_symbol(self, symbol: str = "", symbol_name: str = "",
+                             file: Optional[str] = None, path: Optional[str] = None) -> str:
+        """Extract signature, docstring, source snippet, callers and callees without reading entire files."""
+        name = (symbol or symbol_name or "").strip()
+        file_arg = file or path
+        if not name:
+            return "inspect_symbol needs a 'symbol' argument."
+        detail = self.lsp_engine.inspect_symbol(name, file_path=file_arg)
+        if not detail:
+            return f"symbol '{name}' could not be inspected (not found in codebase)"
+
+        callees_str = f"Calls: {', '.join(detail.callees[:10])}" if detail.callees else "Calls: none"
+        callers_str = f"Referenced by {len(detail.callers)} call site(s)"
+        header = f"=== {detail.kind.upper()} {detail.symbol} ({detail.file_path}:{detail.start_line}-{detail.end_line}) ===\n"
+        if detail.signature:
+            header += f"Signature: {detail.signature}\n"
+        if detail.docstring:
+            header += f"Docstring: {detail.docstring.strip()}\n"
+        header += f"{callers_str} | {callees_str}\n"
+        header += f"--- Source Snippet ---\n{detail.body_snippet}\n"
+        return header
+
+    def _tool_get_document_symbols(self, path: str = "") -> str:
+        """Hierarchical AST outline of all classes, methods, and functions in a file."""
+        rel = (path or "").strip().replace("\\", "/").lstrip("./")
+        if not rel:
+            return "get_document_symbols needs a 'path' argument."
+        abs_p = self._safe_path(rel)
+        if not abs_p or not os.path.isfile(abs_p):
+            return f"file not found: {path}"
+        syms = self.lsp_engine.get_document_symbols(rel)
+        if not syms:
+            return f"no symbols found in {rel}"
+
+        lines = [f"Symbols in {rel}:"]
+        for s in syms:
+            sig = f" -> {s.signature}" if s.signature else ""
+            lines.append(f"- {s.kind} {s.name} (lines {s.start_line}-{s.end_line}){sig}")
+            for c in s.children:
+                c_sig = f" -> {c.signature}" if c.signature else ""
+                lines.append(f"    * {c.kind} {c.name} (lines {c.start_line}-{c.end_line}){c_sig}")
+        return "\n".join(lines)
 
     def _tool_find_importers(self, path: str) -> str:
         """Which files import this one -- "what breaks if I change it".
@@ -1827,6 +1964,149 @@ Never invent tool outputs. One block per reply. Be efficient."""
         if not dossier.has_matches:
             return f"no symbols or callees resolved for query: {query}"
         return dossier.format_briefing(max_chars=self.max_observation_chars)
+
+    def _init_cognitive_substrate(self) -> None:
+        """Initializes continuous neuro-symbolic substrate and restores persisted checkpoint."""
+        try:
+            from saleha.core.cognitive.neuro_symbolic_substrate import CognitiveSubstrate
+            self.cognitive_substrate = CognitiveSubstrate(input_dim=16, latent_dim=8, action_dim=4)
+            ckpt_file = os.path.join(self.root_dir, ".saleha", "cognitive_substrate_ckpt.json")
+            if os.path.isfile(ckpt_file):
+                self.cognitive_substrate.load_checkpoint(ckpt_file)
+        except Exception:
+            self.cognitive_substrate = None
+
+    def _project_tool_action_safety(
+        self, tool_name: str, args: Dict[str, Any], step_no: int
+    ) -> Tuple[bool, List[float], str]:
+        """Projects continuous action metrics onto the symbolic invariant manifold."""
+        if not getattr(self, "enable_cognitive_substrate", False) or self.cognitive_substrate is None:
+            return False, [], ""
+        try:
+            p0 = float(step_no) / max(1.0, float(self.max_steps))
+            content_len = len(str(args.get("content", "") or ""))
+            lines_est = float(args.get("end_line", 0) or 0) - float(args.get("start_line", 0) or 0)
+            p1 = max(0.0, min(1.0, (lines_est if lines_est > 0 else content_len / 4000.0)))
+            patch_len = len(str(args.get("search", "") or "")) + len(str(args.get("replace", "") or ""))
+            p2 = max(0.0, min(1.0, patch_len / 2000.0))
+            p3 = 1.0 if tool_name in ("patch_file", "write_file", "run_code") else 0.0
+
+            cand_action = [p0, p1, p2, p3]
+            proj_res = self.cognitive_substrate.projector.project_onto_safe_manifold(cand_action)
+            viol_note = f"barrier violation: {proj_res.barrier_violation:.4f}" if proj_res.projected else ""
+            return proj_res.projected, proj_res.safe_action, viol_note
+        except Exception:
+            return False, [], ""
+
+    def _update_cognitive_substrate_plasticity(
+        self,
+        tool_name: str,
+        args: Dict[str, Any],
+        success: bool,
+        call_failed: bool,
+        observation: str,
+    ) -> None:
+        """Adapts synaptic fast weights via OWM and evaluates SNN spike density on observation feedback."""
+        has_error = (
+            call_failed
+            or not success
+            or observation.startswith(('no such file', 'file not found', 'bad args', 'tool error', 'unknown tool'))
+            or 'REJECTED:' in observation
+        )
+        surprise_val = 0.6 if has_error else 0.05
+
+        if getattr(self, "enable_cognitive_substrate", False) and self.cognitive_substrate is not None:
+            try:
+                name_hash = (abs(hash(tool_name)) % 1000) / 1000.0
+                s_metric = 1.0 if success and not call_failed else -1.0
+                obs_ratio = min(1.0, len(observation) / float(self.max_observation_chars))
+                is_mut = 1.0 if tool_name in ("patch_file", "write_file") else 0.0
+
+                x_stream = [name_hash, s_metric, obs_ratio, 1.0 if call_failed else 0.0, is_mut] + [0.0] * 11
+                z_t = self.cognitive_substrate.encoder.encode(x_stream).vector
+                surprise_gradient = [surprise_val] * 8
+                self.cognitive_substrate.plasticity.update_fast_weights(z_t, surprise_gradient)
+            except Exception:
+                pass
+
+        # SNN Neuromorphic Spike-Rate Encoding
+        snn = self.snn_engine
+        if self.enable_snn_encoding and snn is not None:
+            try:
+                current_vec = [surprise_val * 2.0] * 32
+                seq = current_vec * 4
+                rates = snn.forward(seq, timesteps=4)
+                self.last_snn_spike_density = sum(rates) / len(rates)
+                ring = self.telemetry_ring_buffer
+                if ring is not None:
+                    ring.push_json(104, {
+                        'action': 'snn-spike-density',
+                        'tool': tool_name,
+                        'density': round(self.last_snn_spike_density, 3),
+                        'call_failed': call_failed,
+                    })
+                    if self.last_snn_spike_density >= 0.60:
+                        ring.push_json(105, {
+                            'action': 'snn-critical-spike',
+                            'tool': tool_name,
+                            'density': round(self.last_snn_spike_density, 3),
+                        })
+            except Exception:
+                pass
+
+    def evaluate_snn_decision_gate(
+        self,
+        tool_name: str,
+        observation: str,
+        step_no: int,
+    ) -> Dict[str, Any]:
+        """
+        Non-autoregressive neuromorphic decision gate powered by SNN spike density.
+
+        Analyzes recent tool execution dynamics without awaiting autoregressive LLM tokens,
+        providing rapid attractor detection, Lyapunov phase-reset triggers, and concrete
+        next-action hints when the trajectory shows high surprise.
+        """
+        density = float(getattr(self, "last_snn_spike_density", 0.0) or 0.0)
+        is_critical = density >= 0.60
+        attractor_detected = density >= 0.75
+
+        # Recommend concrete non-autoregressive action based on the failing observation pattern
+        if "patch failed" in observation or "patch error" in observation:
+            rec = "Patch string mismatch detected. Do NOT guess file content. Call read_file with precise start_line and end_line to retrieve verbatim source lines."
+        elif "no such file" in observation or "file not found" in observation:
+            rec = "File not found. Do NOT invent filenames. Call search_repo or list_dir on the root directory to locate genuine source files."
+        elif "bad args" in observation:
+            rec = f"Malformed arguments for {tool_name}. Inspect the tool signature in the system prompt and provide strictly valid JSON parameters."
+        elif "REJECTED:" in observation:
+            rec = "Action rejected by loop invariant verification. Re-examine test diagnostics and address specific failure causes."
+        else:
+            rec = "High surprise gradient detected. Decompose the problem into atomic sub-goals and proceed step-by-step."
+
+        temp_boost = 0.3 if attractor_detected else (0.1 if is_critical else 0.0)
+
+        return {
+            "spike_density": density,
+            "is_critical": is_critical,
+            "attractor_detected": attractor_detected,
+            "recommended_action": rec,
+            "temperature_boost": temp_boost,
+            "step_no": step_no,
+        }
+
+    def _persist_cognitive_substrate(self, consolidate: bool = False) -> None:
+        """Persists cognitive substrate checkpoint and optionally triggers sleep consolidation."""
+        if not getattr(self, "enable_cognitive_substrate", False) or self.cognitive_substrate is None:
+            return
+        try:
+            dot_saleha = os.path.join(self.root_dir, ".saleha")
+            os.makedirs(dot_saleha, exist_ok=True)
+            ckpt_file = os.path.join(dot_saleha, "cognitive_substrate_ckpt.json")
+            if consolidate:
+                self.cognitive_substrate.plasticity.sleep_wake_consolidation(decay_fast=0.1)
+            self.cognitive_substrate.save_checkpoint(ckpt_file)
+        except Exception:
+            pass
 
     @staticmethod
 
@@ -2001,10 +2281,25 @@ Never invent tool outputs. One block per reply. Be efficient."""
     # ------------------------------------------------------------------
     def run(self, goal: str, on_event: Optional[Callable[[Dict], None]] = None) -> LoopResult:
         self._run_start_time = time.time()
+        self._rollbacks_executed = 0
         try:
-            return self._run(goal, on_event)
+            res = self._run(goal, on_event)
+            res.rollbacks_executed = getattr(self, "_rollbacks_executed", 0)
+            return res
         finally:
             self._run_start_time = None
+            self._persist_cognitive_substrate()
+
+    def drain_telemetry_events(self) -> List[Tuple[int, Dict[str, Any]]]:
+        """Drains all accumulated events from the native lock-free ring buffer."""
+        events: List[Tuple[int, Dict[str, Any]]] = []
+        if self.telemetry_ring_buffer is not None:
+            while True:
+                item = self.telemetry_ring_buffer.pop_json()
+                if item is None:
+                    break
+                events.append(item)
+        return events
 
     def _run(self, goal: str, on_event: Optional[Callable[[Dict], None]] = None) -> LoopResult:
         result = LoopResult()
@@ -2012,7 +2307,23 @@ Never invent tool outputs. One block per reply. Be efficient."""
         repair_goal = (self.repair_goal if self.repair_goal is not None
                        else _looks_like_a_repair_goal(goal))
 
+        # Git-Backed Shadow Baseline: capture clean state before step 1
+        baseline_cp = None
+        if hasattr(self, "shadow_workspace"):
+            baseline_cp = self.shadow_workspace.create_checkpoint("baseline_clean", step=0)
+
         def emit(ev: Dict) -> None:
+            if self.telemetry_ring_buffer is not None:
+                step_val = ev.get('step', 0)
+                topic = step_val if isinstance(step_val, int) else 0
+                compact_ev = dict(ev)
+                if "observation" in compact_ev and isinstance(compact_ev["observation"], str):
+                    compact_ev["observation"] = compact_ev["observation"][:100]
+                if "thought" in compact_ev and isinstance(compact_ev["thought"], str):
+                    compact_ev["thought"] = compact_ev["thought"][:100]
+                if "args" in compact_ev and isinstance(compact_ev["args"], dict):
+                    compact_ev["args"] = {str(k)[:20]: str(v)[:40] for k, v in list(compact_ev["args"].items())[:4]}
+                self.telemetry_ring_buffer.push_json(topic, compact_ev)
             if on_event:
                 with contextlib.suppress(Exception):
                     on_event(ev)
@@ -2023,6 +2334,10 @@ Never invent tool outputs. One block per reply. Be efficient."""
             "get_file_outline": self._tool_get_file_outline,
             "find_symbols": self._tool_find_symbols,
             "find_callees": self._tool_find_callees,
+            "goto_definition": self._tool_goto_definition,
+            "find_references": self._tool_find_references,
+            "inspect_symbol": self._tool_inspect_symbol,
+            "get_document_symbols": self._tool_get_document_symbols,
             "search_repo": self._tool_search_repo,
             "run_code": self._tool_run_code,
             "run_tests": self._tool_run_tests,
@@ -2031,6 +2346,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
             "forge_tool": self._tool_forge_tool,
             "scout_symbols": self._tool_scout_symbols,
         }
+        if self.allow_write:
+            tools["rollback_to_checkpoint"] = self._tool_rollback_to_checkpoint
         if self.enable_repo_graph or (self.allowed_tools and "find_importers" in self.allowed_tools):
             tools["find_importers"] = self._tool_find_importers
 
@@ -2094,6 +2411,10 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 "search_repo": EvidenceKind.SEARCH_PERFORMED,
                 "find_symbols": EvidenceKind.SEARCH_PERFORMED,
                 "find_callees": EvidenceKind.SEARCH_PERFORMED,
+                "goto_definition": EvidenceKind.SEARCH_PERFORMED,
+                "find_references": EvidenceKind.SEARCH_PERFORMED,
+                "inspect_symbol": EvidenceKind.FILE_READ,
+                "get_document_symbols": EvidenceKind.FILE_READ,
                 "scout_symbols": EvidenceKind.SEARCH_PERFORMED,
                 "find_importers": EvidenceKind.SEARCH_PERFORMED,
                 "write_file": EvidenceKind.FILE_MODIFIED,
@@ -2142,7 +2463,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
         reads_since_mutation_attempt = 0
         _READ_ONLY_TOOLS = ("read_file", "list_dir", "find_symbols",
                             "find_callees", "get_file_outline", "search_repo",
-                            "scout_symbols", "find_importers")
+                            "scout_symbols", "find_importers",
+                            "goto_definition", "find_references", "inspect_symbol",
+                            "get_document_symbols")
         # Last region the tools actually located (path, start, end), from
         # get_file_outline or find_symbols. A rejection that says "read the
         # exact lines" is useless if the model has to invent the numbers --
@@ -2296,8 +2619,27 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 checklist = _progress_checklist(source_files_read, sorted(test_files_read),
                                                 mutations_succeeded > 0, tests_after_patch)
                 checklist_section = f"## Progress (ticked by real tool results)\n{checklist}\n\n"
+
+            # Non-autoregressive SNN neuromorphic decision gate
+            snn_guidance = ""
+            if getattr(self, "enable_snn_encoding", False) and getattr(self, "last_snn_spike_density", 0.0) >= 0.60:
+                snn_gate = self.evaluate_snn_decision_gate(
+                    tool_name=result.steps[-1].action if result.steps else "",
+                    observation=result.steps[-1].observation if result.steps else "",
+                    step_no=step_no,
+                )
+                if snn_gate.get("is_critical"):
+                    rec = snn_gate.get("recommended_action", "")
+                    snn_guidance = f"## Neuromorphic Reflex Guidance (SNN Spike Density: {self.last_snn_spike_density:.2f})\n{rec}\n\n"
+                    emit({
+                        "step": step_no,
+                        "action": "snn-non-autoregressive-gate",
+                        "observation": f"Spike density {self.last_snn_spike_density:.3f} triggered non-autoregressive guidance: {rec}",
+                    })
+
             prompt = (
                 f"{system}\n\n{notes_section}## Goal\n{goal}\n\n"
+                f"{snn_guidance}"
                 f"{repro_section}"
                 f"{checklist_section}"
                 f"{scout_section}"
@@ -2517,12 +2859,21 @@ Never invent tool outputs. One block per reply. Be efficient."""
                     # not fail a repair for a repo this loop cannot test; the
                     # verification label below says so plainly instead.
                     if not passed and not test_observation.startswith("no test command found:"):
+                        rb_note = ""
+                        if self.auto_rollback_on_rejection and hasattr(self, "shadow_workspace") and baseline_cp:
+                            rb = self.shadow_workspace.rollback(baseline_cp)
+                            if rb.success and (rb.restored_files or rb.deleted_rogue_files):
+                                self._rollbacks_executed = getattr(self, "_rollbacks_executed", 0) + 1
+                                rb_note = (f"\n[STATE RESET]: Rolled back {len(rb.restored_files)} file(s) and "
+                                           f"deleted {len(rb.deleted_rogue_files)} rogue file(s) to clean baseline. "
+                                           f"Workspace is clean -- formulate a fresh fix.\n")
                         observation = (
                             f"REJECTED: you claimed the fix is done, but "
                             f"running the project's real test suite says "
                             f"otherwise. This is not evidence of a fix -- it "
                             f"is evidence the fix is wrong or incomplete.\n"
                             f"Test result:\n{_truncate(test_observation, 1200)}\n"
+                            f"{rb_note}"
                             f"DO THIS NEXT: re-read the failing test(s) named "
                             f"above, re-read the source function the goal "
                             f"describes, and patch_file again with a "
@@ -2865,6 +3216,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
             pre_patch_text: Optional[str] = None
             pre_patch_rel = ""
             if tool_name in ("patch_file", "write_file"):
+                if hasattr(self, "shadow_workspace"):
+                    self.shadow_workspace.create_checkpoint(f"before_step_{step_no}_{tool_name}", step=step_no)
                 pre_patch_rel = _norm_rel_path(str(args.get("path", "") or ""))
                 _pre_abs = self._safe_path(pre_patch_rel) if pre_patch_rel else None
                 if _pre_abs and os.path.isfile(_pre_abs):
@@ -2876,7 +3229,13 @@ Never invent tool outputs. One block per reply. Be efficient."""
                                f"{', '.join(tools)}")
                 call_failed = True
             else:
+                result.tool_counts[tool_name] = result.tool_counts.get(tool_name, 0) + 1
                 try:
+                    if hasattr(self, "_project_tool_action_safety"):
+                        projected, _safe_a, viol_note = self._project_tool_action_safety(tool_name, args, step_no)
+                        if projected and viol_note:
+                            emit({"step": step_no, "action": f"{tool_name}-manifold-projected",
+                                  "observation": f"Action projected onto invariant manifold: {viol_note}"})
                     if (tool_name == "patch_file" and self.patch_candidates > 0
                             and self.allow_write and repair_goal):
                         args, raw_observation, searched_pre = self._search_patch(args, prompt)
@@ -2885,7 +3244,16 @@ Never invent tool outputs. One block per reply. Be efficient."""
                         pre_patch_rel, pre_patch_text = searched_pre or (pre_patch_rel, pre_patch_text)
                     else:
                         raw_observation = str(handler(**args))
-                    observation = _truncate(raw_observation, self.max_observation_chars)
+                    if hasattr(self, "observation_folder"):
+                        fold_res = self.observation_folder.fold(
+                            raw_observation, tool_name=tool_name, max_chars=self.max_observation_chars
+                        )
+                        observation = fold_res.text
+                        if fold_res.is_folded:
+                            result.observations_folded += 1
+                            result.tokens_saved += fold_res.tokens_saved
+                    else:
+                        observation = _truncate(raw_observation, self.max_observation_chars)
                 except TypeError as terr:
                     expected = self.tool_signatures.get(tool_name, self.TOOL_SIGNATURES.get(tool_name, "{...}"))
                     observation = (f"bad args for {tool_name}: {terr}. "
@@ -2894,6 +3262,11 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 except Exception as exc:
                     observation = f"tool error: {exc}"
                     call_failed = True
+
+            if hasattr(self, "_update_cognitive_substrate_plasticity"):
+                self._update_cognitive_substrate_plasticity(
+                    tool_name, args, success=not call_failed, call_failed=call_failed, observation=observation
+                )
 
             # If a tool was forged successfully on this turn, refresh registry so step N+1 can invoke it immediately
             if not call_failed and tool_name == "forge_tool":
@@ -3007,7 +3380,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 successful_actions += 1
             # Remember any concrete line range the tools just reported, so a
             # later rejection can name real numbers instead of placeholders.
-            if not call_failed and tool_name in ("get_file_outline", "find_symbols"):
+            if not call_failed and tool_name in ("get_file_outline", "find_symbols", "goto_definition", "inspect_symbol", "get_document_symbols"):
                 # get_file_outline lists every top-level function/class in
                 # the file, so a bare first-match search (what this used to
                 # do) picks whichever one happens to sit first in the file,
@@ -3015,25 +3388,32 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 # targeted -- the model asked for one specific symbol, so its
                 # first (only) hit is correct as-is.
                 target_line = observation
-                if tool_name == "get_file_outline":
+                if tool_name in ("get_file_outline", "get_document_symbols"):
                     relevant = _find_goal_relevant_outline_entry(
                         observation.split("\n"), goal)
                     if relevant:
                         target_line = relevant
                 span = re.search(r"\(lines (\d+)-(\d+)\)", target_line)
                 if span:
-                    where = args.get("path") or ""
+                    where = args.get("path") or args.get("file") or ""
                     if not where:
                         hit = re.search(r"defined at: ([^\s,:]+):", observation)
+                        if not hit:
+                            hit = re.search(r"- ([^\s,:]+):", observation)
                         where = hit.group(1) if hit else ""
                     if where:
                         located_region = (where, int(span.group(1)),
                                           int(span.group(2)))
                 else:
                     hit = re.search(r"defined at: ([^\s,]+):(\d+)", observation)
+                    if not hit:
+                        hit = re.search(r"- ([^\s,:]+):(\d+)", observation)
                     if hit:
                         line = int(hit.group(2))
                         located_region = (hit.group(1), max(1, line - 5), line + 80)
+                insp_hit = re.search(r"\(([^:]+):(\d+)-(\d+)\)", observation)
+                if insp_hit and not located_region:
+                    located_region = (insp_hit.group(1), int(insp_hit.group(2)), int(insp_hit.group(3)))
 
             # A write refused by policy is not a failed edit attempt -- the
             # tool declined before touching anything. Counting it made every

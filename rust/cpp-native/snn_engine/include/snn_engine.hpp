@@ -7,7 +7,6 @@
 #include <span>
 #include <vector>
 #include <memory>
-#include <expected>
 #include <concepts>
 
 namespace saleha::snn {
@@ -44,8 +43,8 @@ class SIMDNeuronLayer {
 public:
     explicit SIMDNeuronLayer(std::size_t neuron_count, LIFConfig<float> config = {});
     
-    // Process one timestep. Returns spike vector.
-    [[nodiscard]] std::span<const bool> step(std::span<const float> input_current);
+    // Process one timestep. Returns spike vector (contiguous byte mask).
+    [[nodiscard]] std::span<const uint8_t> step(std::span<const float> input_current);
     
     // Process T timesteps. Returns firing rates.
     [[nodiscard]] std::vector<float> forward(std::span<const float> input_sequence, std::size_t timesteps);
@@ -56,10 +55,10 @@ public:
     [[nodiscard]] std::size_t neuron_count() const noexcept { return membrane_.size(); }
 
 private:
-    std::vector<float> membrane_;
-    std::vector<bool>  spikes_;
-    std::vector<float> firing_counts_;
-    LIFConfig<float>   config_;
+    std::vector<float>   membrane_;
+    std::vector<uint8_t> spikes_;
+    std::vector<float>   firing_counts_;
+    LIFConfig<float>     config_;
     
     // AVX2/AVX-512 optimized inner loop
     void step_simd_(const float* input, std::size_t count);

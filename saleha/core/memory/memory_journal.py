@@ -14,7 +14,9 @@ import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-DEFAULT_JOURNAL_DIR = os.path.join(os.path.expanduser("~"), ".saleha", "journals")
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_JOURNAL_DIR = str(get_saleha_home() / "journals")
 
 
 @dataclass

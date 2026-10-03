@@ -27,7 +27,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-DEFAULT_SCORES_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "benchmark_scores.jsonl")
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_SCORES_PATH = str(get_saleha_home() / "benchmark_scores.jsonl")
 
 # Published Pass@1 figures for other tools on **SWE-bench Verified**, as
 # reported by their authors. Reference context only. Saleha has not run

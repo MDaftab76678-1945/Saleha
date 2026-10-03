@@ -24,7 +24,9 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Optional
 
-DEFAULT_HISTORY_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "history.jsonl")
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_HISTORY_PATH = str(get_saleha_home() / "history.jsonl")
 
 
 @dataclass

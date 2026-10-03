@@ -32,11 +32,12 @@ nothing here deploys anything.
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import time
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from saleha.agents.coder import CoderAgent
 from saleha.core.cognitive.neuro_symbolic_engine import neuro_symbolic_engine
@@ -55,6 +56,9 @@ class GRPORollout:
     composite_score: float  # from neuro_symbolic_engine, 0.0-1.0
     formal_verification_passed: bool = False
     formal_verification_details: str = ""
+    physical_execution_passed: Optional[bool] = None
+    physical_execution_details: str = ""
+    execution_time_ms: float = 0.0
     total_reward: float = 0.0
     normalized_advantage: float = 0.0
 
@@ -68,6 +72,7 @@ class GRPOTrainingStepResult:
     group_mean_reward: float
     group_std_reward: float
     winner_rollout: GRPORollout
+    dpo_pair_exported: bool = False
 
 
 @dataclass
@@ -77,6 +82,7 @@ class GRPOTrainingSummary:
     initial_mean_reward: float
     final_mean_reward: float
     steps: List[GRPOTrainingStepResult] = field(default_factory=list)
+    dpo_pairs_exported: int = 0
     training_duration_sec: float = 0.0
     note: str = (
         "This measures group-relative reward signal only. No policy weight "
@@ -111,8 +117,10 @@ class GRPOReasoningTrainer:
         code: str,
         rollout_id: str = "candidate_1",
         model_used: str = "direct_eval",
+        test_code: Optional[str] = None,
+        run_physical_verification: bool = False,
     ) -> GRPORollout:
-        """Scores candidate code directly against AST security, invariants, and SMT verification."""
+        """Scores candidate code directly against AST security, invariants, SMT verification, and optional physical sandbox."""
         if not code or not code.strip():
             return GRPORollout(
                 rollout_id=rollout_id,
@@ -143,13 +151,35 @@ class GRPOReasoningTrainer:
             formal_score = 1.0 if inv.ast_valid else 0.0
             formal_passed = inv.ast_valid
 
-        # Reward = invariant quality (55%) + security factor (25%) + formal proof score (20%).
-        total_r = round(
+        # Optional Physical Execution Verification via UniversalSandbox
+        physical_passed: Optional[bool] = None
+        physical_details: str = ""
+        exec_ms: float = 0.0
+
+        if run_physical_verification or (test_code is not None and test_code.strip()):
+            from saleha.core.sandbox.universal_sandbox import UniversalSandbox
+            test_sandbox = UniversalSandbox(memory_limit_mb=64, timeout_sec=2.0)
+            payload = f"{code}\n\n{test_code or ''}\n"
+            run_res = test_sandbox.run_isolated_python_snippet(payload, timeout_sec=2.0)
+            physical_passed = run_res.passed
+            exec_ms = run_res.execution_time_ms
+            if run_res.passed:
+                physical_details = f"Physical run passed (exit code 0, {round(exec_ms, 1)}ms)"
+            else:
+                physical_details = f"Physical run failed: {run_res.error or 'Non-zero exit'}"
+
+        # Base reward = invariant quality (55%) + security factor (25%) + formal proof score (20%).
+        base_r = (
             (0.55 * inv.composite_score)
             + (0.25 * security_factor)
-            + (0.20 * formal_score),
-            4,
+            + (0.20 * formal_score)
         )
+        if physical_passed is False:
+            base_r = min(0.3, base_r * 0.5)
+        elif physical_passed is True:
+            base_r = min(1.0, base_r + 0.1)
+
+        total_r = round(base_r, 4)
 
         return GRPORollout(
             rollout_id=rollout_id,
@@ -161,6 +191,9 @@ class GRPOReasoningTrainer:
             composite_score=inv.composite_score,
             formal_verification_passed=formal_passed,
             formal_verification_details=contract.mathematical_certificate,
+            physical_execution_passed=physical_passed,
+            physical_execution_details=physical_details,
+            execution_time_ms=exec_ms,
             total_reward=total_r,
         )
 
@@ -204,7 +237,51 @@ class GRPOReasoningTrainer:
 
         return rollouts
 
-    def train_step(self, step: int, prompt: str) -> GRPOTrainingStepResult:
+    def export_dpo_pair(
+        self,
+        step_result: GRPOTrainingStepResult,
+        min_reward_delta: float = 0.05,
+    ) -> Optional[Any]:
+        """
+        Extracts a preference pair (chosen=winner, rejected=loser) from group rollouts
+        for downstream Direct Preference Optimization (DPO) and LoRA tuning.
+        """
+        valid_rollouts = [r for r in step_result.rollouts if r.generation_succeeded and r.ast_valid]
+        if len(valid_rollouts) < 2:
+            return None
+
+        valid_rollouts.sort(key=lambda r: r.total_reward, reverse=True)
+        winner = valid_rollouts[0]
+        loser = valid_rollouts[-1]
+
+        reward_delta = winner.total_reward - loser.total_reward
+        if reward_delta < min_reward_delta:
+            return None
+
+        from saleha.core.training.dpo_dataset_engine import DPOPreferencePair
+        pair = DPOPreferencePair(
+            pair_id=f"grpo_step_{step_result.step}_{int(time.time() * 1000)}",
+            prompt=step_result.prompt,
+            chosen=winner.code,
+            rejected=loser.code,
+            language="python",
+            category="grpo_reasoning",
+            margin_score=round(reward_delta, 4),
+        )
+
+        work_dir = self._ensure_work_dir()
+        dpo_path = os.path.join(work_dir, "grpo_dpo_pairs.jsonl")
+        with open(dpo_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(pair.to_dict()) + "\n")
+
+        return pair
+
+    def train_step(
+        self,
+        step: int,
+        prompt: str,
+        export_dpo: bool = False,
+    ) -> GRPOTrainingStepResult:
         """Runs one real group rollout for a prompt and reports its reward spread."""
         rollouts = self._sample_group_rollouts(prompt)
         rollouts.sort(key=lambda r: r.total_reward, reverse=True)
@@ -213,7 +290,7 @@ class GRPOReasoningTrainer:
         mean_r = round(sum(rewards) / len(rewards), 4)
         std_r = round(math.sqrt(sum((r - mean_r) ** 2 for r in rewards) / len(rewards)), 4)
 
-        return GRPOTrainingStepResult(
+        result = GRPOTrainingStepResult(
             step=step,
             prompt=prompt,
             group_size=self.group_size,
@@ -221,14 +298,22 @@ class GRPOReasoningTrainer:
             group_mean_reward=mean_r,
             group_std_reward=std_r,
             winner_rollout=rollouts[0],
+            dpo_pair_exported=False,
         )
 
-    def run_full_grpo_training(self, target_steps: int = 3) -> GRPOTrainingSummary:
-        """Runs real group-rollout scoring across a fixed set of prompts.
+        if export_dpo:
+            exported = self.export_dpo_pair(result)
+            if exported is not None:
+                result.dpo_pair_exported = True
 
-        Named run_*_training for backward compatibility with existing
-        callers; it does not train a model -- see module docstring.
-        """
+        return result
+
+    def run_full_grpo_training(
+        self,
+        target_steps: int = 3,
+        export_dpo: bool = False,
+    ) -> GRPOTrainingSummary:
+        """Runs real group-rollout scoring across a fixed set of prompts."""
         start_t = time.time()
         prompts = [
             "Implement a thread-safe LRU cache",
@@ -237,8 +322,11 @@ class GRPOReasoningTrainer:
         ]
 
         steps_results: List[GRPOTrainingStepResult] = []
+        dpo_count = 0
         for idx in range(min(target_steps, len(prompts))):
-            res = self.train_step(step=idx + 1, prompt=prompts[idx])
+            res = self.train_step(step=idx + 1, prompt=prompts[idx], export_dpo=export_dpo)
+            if res.dpo_pair_exported:
+                dpo_count += 1
             steps_results.append(res)
 
         duration = round(time.time() - start_t, 2)
@@ -251,6 +339,7 @@ class GRPOReasoningTrainer:
             initial_mean_reward=initial_mean,
             final_mean_reward=final_mean,
             steps=steps_results,
+            dpo_pairs_exported=dpo_count,
             training_duration_sec=duration,
         )
 

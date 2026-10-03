@@ -60,6 +60,8 @@ class ProviderResponse:
 class ModelProvider(ABC):
     """Base interface for all LLM inference providers."""
 
+    provider_name: str = "generic"
+
     @abstractmethod
     def generate(self, model: str, prompt: str, options: Optional[dict] = None,
                  response_format: Optional[dict] = None,
@@ -84,7 +86,8 @@ class ModelProvider(ABC):
         return "not available"
 
     def stream_generate(self, model: str, prompt: str, callback: Callable[[str], None],
-                         options: Optional[dict] = None) -> "ProviderResponse":
+                         options: Optional[dict] = None,
+                         on_thinking: Optional[Callable[[str], None]] = None) -> "ProviderResponse":
         """Streams tokens to `callback` as they arrive, returning the final response.
 
         Base implementation for providers without real streaming support: calls
@@ -820,7 +823,9 @@ CLOUD_PROVIDERS: List[Dict[str, str]] = [
      "model": "gemini-3.8-flash", "model_env": "SALEHA_GEMINI_MODEL"},
 ]
 
-CLOUD_SETTINGS_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "cloud.json")
+from saleha.core.platform.path_utils import get_saleha_home
+
+CLOUD_SETTINGS_PATH = str(get_saleha_home() / "cloud.json")
 
 
 def get_cloud_settings(path: Optional[str] = None) -> Dict[str, Any]:
@@ -845,8 +850,8 @@ def save_cloud_settings(enabled: bool = True, models: Optional[Dict[str, str]] =
     import json as _json
 
     known = {c["id"] for c in CLOUD_PROVIDERS}
-    clean = {k: v.strip() for k, v in (models or {}).items() if k in known and str(v).strip()}
-    data = {"enabled": bool(enabled), "models": clean}
+    clean = {k: v.strip() for k, v in (models or {}).items() if k in known and v.strip()}
+    data = {"enabled": enabled, "models": clean}
     target = path or CLOUD_SETTINGS_PATH
     os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
     tmp = target + ".tmp"

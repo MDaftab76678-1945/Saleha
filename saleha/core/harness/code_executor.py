@@ -155,29 +155,56 @@ class CodeExecutor:
                         block_reason=reason, backend="none",
                     )
             run_cmd = build_docker_command(temp_file) if backend == "docker" else [self.python_cmd, temp_file]
-            result = subprocess.run(
-                run_cmd,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=effective_timeout,
-                cwd=os.path.dirname(temp_file),
-            )
 
-            output = result.stdout[:MAX_OUTPUT_CHARS] + ("\n...[output truncated]..." if len(result.stdout) > MAX_OUTPUT_CHARS else "")
-            error = result.stderr[:MAX_OUTPUT_CHARS] + ("\n...[error truncated]..." if len(result.stderr) > MAX_OUTPUT_CHARS else "")
-            truncated = len(result.stdout) > MAX_OUTPUT_CHARS or len(result.stderr) > MAX_OUTPUT_CHARS
-            exec_success = result.returncode == 0
+            if backend == "docker":
+                result = subprocess.run(
+                    run_cmd,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=effective_timeout,
+                    cwd=os.path.dirname(temp_file),
+                )
+                stdout_text = result.stdout
+                stderr_text = result.stderr
+                return_code = result.returncode
+                timed_out = False
+            else:
+                from saleha.core.sandbox.universal_sandbox import UniversalSandbox
+                sandbox = UniversalSandbox(memory_limit_mb=256, timeout_sec=float(effective_timeout))
+                run_res = sandbox.run_isolated(
+                    cmd=run_cmd,
+                    timeout_sec=float(effective_timeout),
+                    cwd=os.path.dirname(temp_file),
+                )
+                stdout_text = run_res.output
+                stderr_text = run_res.error
+                return_code = run_res.exit_code
+                timed_out = run_res.timed_out
+
+            if timed_out:
+                timeout_error = f"Code execution timed out after {effective_timeout} seconds"
+                if self.audit_log:
+                    self.audit_log.record(
+                        code=code, allowed=True, reason=f"backend={backend}; {timeout_error}",
+                        executed=True, success=False, exit_code=-1,
+                    )
+                return ExecutionResult(success=False, output="", error=timeout_error, exit_code=-1, backend=backend)
+
+            output = stdout_text[:MAX_OUTPUT_CHARS] + ("\n...[output truncated]..." if len(stdout_text) > MAX_OUTPUT_CHARS else "")
+            error = stderr_text[:MAX_OUTPUT_CHARS] + ("\n...[error truncated]..." if len(stderr_text) > MAX_OUTPUT_CHARS else "")
+            truncated = len(stdout_text) > MAX_OUTPUT_CHARS or len(stderr_text) > MAX_OUTPUT_CHARS
+            exec_success = return_code == 0
 
             if self.audit_log:
                 self.audit_log.record(
                     code=code, allowed=True, reason=f"backend={backend}; {backend_reason}",
-                    executed=True, success=exec_success, exit_code=result.returncode,
+                    executed=True, success=exec_success, exit_code=return_code,
                 )
 
             return ExecutionResult(
-                success=exec_success, output=output, error=error, exit_code=result.returncode,
+                success=exec_success, output=output, error=error, exit_code=return_code,
                 output_truncated=truncated, backend=backend,
             )
 

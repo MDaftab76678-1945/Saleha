@@ -36,7 +36,9 @@ from saleha.tools.base import tool_registry
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 TOOLS_DIR = os.path.join(REPO_ROOT, "saleha", "tools")
 TEST_DIR = os.path.join(REPO_ROOT, "saleha", "tests")
-LOG_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "tool_forge_log.jsonl")
+from saleha.core.platform.path_utils import get_saleha_home
+
+LOG_PATH = str(get_saleha_home() / "tool_forge_log.jsonl")
 
 
 @dataclass

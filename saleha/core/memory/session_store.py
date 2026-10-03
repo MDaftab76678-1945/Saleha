@@ -39,7 +39,8 @@ class SessionState:
 class SessionStore:
     def __init__(self, storage_path: Optional[str] = None):
         if storage_path is None:
-            saleha_dir = os.path.join(os.path.expanduser("~"), ".saleha")
+            from saleha.core.platform.path_utils import get_saleha_home
+            saleha_dir = str(get_saleha_home())
             os.makedirs(saleha_dir, exist_ok=True)
             storage_path = os.path.join(saleha_dir, "session.json")
         self.storage_path = storage_path

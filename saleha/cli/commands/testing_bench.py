@@ -9,6 +9,7 @@ behavior for whatever this file's commands use.
 """
 import json
 import os
+from typing import Optional
 
 import click
 from rich.markdown import Markdown
@@ -334,6 +335,129 @@ def resolve_issue_cmd(issue_ref: str, branch: str, auto_pr: bool, test_command: 
 
     if res.tests_passed is False:
         raise click.exceptions.Exit(1)
+
+
+@cli.command(name='agent-bench')
+@click.option('--model', '-m', default=None, help='Model to benchmark (e.g. qwen2.5-coder:3b, qwen3.5:4b)')
+@click.option('--limit', '-l', default=None, type=int, help='Limit number of tasks to run')
+@click.option('--max-steps', default=15, type=int, help='Max loop steps per task')
+@click.option('--timeout', default=300, type=int, help='Per-task timeout in seconds')
+@click.option('--save-report', default=True, is_flag=True, help='Save report to .saleha/benchmarks/latest.md')
+@click.option('--json', 'as_json', is_flag=True, help='Output report as JSON')
+def agent_bench_cmd(model: Optional[str], limit: Optional[int], max_steps: int,
+                    timeout: int, save_report: bool, as_json: bool) -> None:
+    """Run Saleha's physical repository benchmark (16 tasks with double-gate hidden tests).
+
+    Every task is a miniature multi-file repository with a planted bug. The agent must
+    investigate, locate, and patch the bug. Solved is decided exclusively by running
+    hidden tests from outside the repository -- never on the agent's claim.
+
+    Example: saleha agent-bench -m qwen2.5-coder:3b
+    """
+    from saleha.core.harness.agent_bench import AGENT_TASKS, run_bench
+    from saleha.core.harness.real_task_bench import DEFAULT_MODEL
+
+    chosen_model = model or DEFAULT_MODEL
+    tasks = AGENT_TASKS[:limit] if limit else AGENT_TASKS
+
+    if not as_json:
+        console.print(Panel(
+            f"[bold cyan]⚡ SALEHA REPO AGENT BENCHMARK[/bold cyan]\n"
+            f"Model: [bold yellow]{chosen_model}[/] | Tasks: [bold green]{len(tasks)}[/] | Max steps: {max_steps}\n"
+            f"[dim]Physical verification: each task is evaluated by hidden pytest suites outside the repo.[/dim]",
+            border_style="cyan"
+        ))
+
+    from rich.table import Table
+    table = Table(title="Live Task Execution", border_style="cyan")
+    table.add_column("Task ID", style="bold white", width=24)
+    table.add_column("Result", width=12)
+    table.add_column("Claimed", width=10)
+    table.add_column("Steps", justify="right", width=8)
+    table.add_column("Time", justify="right", width=8)
+    table.add_column("Rollbacks", justify="right", width=10)
+    table.add_column("Folded", justify="right", width=8)
+    table.add_column("Detail", style="dim", width=30)
+
+    def on_task(outcome):
+        res_str = "[bold green]✅ PASS[/]" if outcome.solved else "[bold red]❌ FAIL[/]"
+        claim_str = "[green]Yes[/]" if outcome.agent_claimed else "[dim]No[/]"
+        table.add_row(
+            outcome.task_id,
+            res_str,
+            claim_str,
+            str(outcome.steps),
+            f"{outcome.seconds}s",
+            str(outcome.rollbacks_executed),
+            str(outcome.observations_folded),
+            (outcome.detail or "")[:30],
+        )
+        if not as_json:
+            status_msg = f"{outcome.task_id:<24} {'PASS' if outcome.solved else 'FAIL'} ({outcome.seconds}s, steps={outcome.steps}, rollbacks={outcome.rollbacks_executed}, folded={outcome.observations_folded})"
+            console.print(f"  {'[green]✓[/]' if outcome.solved else '[red]✗[/]'} {status_msg}")
+
+    report = run_bench(
+        model=chosen_model,
+        tasks=tasks,
+        on_task=on_task,
+        max_steps=max_steps,
+        timeout_sec=float(timeout),
+    )
+
+    if as_json:
+        payload = {
+            "model": report.model,
+            "solved": report.solved,
+            "total": len(report.outcomes),
+            "pass_rate_pct": report.pass_rate_pct,
+            "false_claims": report.false_claims,
+            "total_rollbacks": report.total_rollbacks,
+            "total_observations_folded": report.total_observations_folded,
+            "total_tokens_saved": report.total_tokens_saved,
+            "total_seconds": report.total_seconds,
+            "refused": report.refused,
+            "outcomes": [
+                {
+                    "task_id": o.task_id,
+                    "solved": o.solved,
+                    "claimed": o.agent_claimed,
+                    "steps": o.steps,
+                    "seconds": o.seconds,
+                    "detail": o.detail,
+                    "tool_counts": o.tool_counts,
+                    "rollbacks_executed": o.rollbacks_executed,
+                    "observations_folded": o.observations_folded,
+                    "tokens_saved": o.tokens_saved,
+                }
+                for o in report.outcomes
+            ]
+        }
+        click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+
+    console.print()
+    console.print(table)
+    summary_color = "green" if report.solved > 0 else "yellow"
+    console.print(Panel(
+        f"[bold {summary_color}]BENCHMARK SUMMARY[/]\n\n"
+        f"• Model: [bold yellow]{report.model}[/]\n"
+        f"• Pass@1: [bold {summary_color}]{report.solved}/{len(report.outcomes)} ({report.pass_rate_pct:.1f}%)[/]\n"
+        f"• False Success Claims: [bold {'red' if report.false_claims else 'green'}]{report.false_claims}[/]\n"
+        f"• Shadow Rollbacks Executed: [bold cyan]{report.total_rollbacks}[/]\n"
+        f"• Folded Observations: [bold cyan]{report.total_observations_folded}[/] ({report.total_tokens_saved} tokens saved)\n"
+        f"• Total Time: [dim]{report.total_seconds:.1f}s[/]",
+        title="🏆 Final Report",
+        border_style=summary_color
+    ))
+
+    if save_report:
+        bench_dir = os.path.join(os.getcwd(), ".saleha", "benchmarks")
+        os.makedirs(bench_dir, exist_ok=True)
+        report_path = os.path.join(bench_dir, "latest.md")
+        with open(report_path, "w", encoding="utf-8") as fh:
+            fh.write(report.render_markdown())
+        console.print(f"[dim]Report saved to: {report_path}[/dim]")
+
 
 @cli.command(name='benchmark-eval')
 @click.option('--model', default='auto', help='Model to benchmark')

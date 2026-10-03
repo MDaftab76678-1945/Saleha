@@ -24,7 +24,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-DEFAULT_SCHEDULE_PATH = os.path.join(os.path.expanduser("~"), ".saleha", "scheduled_tasks.json")
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_SCHEDULE_PATH = str(get_saleha_home() / "scheduled_tasks.json")
 
 
 @dataclass

@@ -16,7 +16,9 @@ import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-DEFAULT_MEMORY_DIR = os.path.join(os.path.expanduser("~"), ".saleha", "project_memory")
+from saleha.core.platform.path_utils import get_saleha_home
+
+DEFAULT_MEMORY_DIR = str(get_saleha_home() / "project_memory")
 
 
 @dataclass

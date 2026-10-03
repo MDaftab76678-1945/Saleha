@@ -14,7 +14,9 @@ import time
 import urllib.parse
 from typing import Any
 
-SHOT_DIR = os.path.join(os.path.expanduser("~"), ".saleha", "shots")
+from saleha.core.platform.path_utils import get_saleha_home
+
+SHOT_DIR = str(get_saleha_home() / "shots")
 MAX_TEXT = 6000
 NAV_TIMEOUT = 25000
 

@@ -1,0 +1,7 @@
+[package]
+name = "agent-ipc-core"
+version = "0.1.0"
+edition = "2021"
+description = "High-throughput, lock-free, zero-copy IPC and SPSC ring buffers for Saleha agents"
+
+[dependencies]
