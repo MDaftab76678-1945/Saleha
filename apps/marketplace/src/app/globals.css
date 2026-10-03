@@ -1,0 +1,869 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-fraunces);
+  /* Mint-leaf green scale — vivid light greens for accents, deep for CTAs (white text) */
+  --color-brand-50: #ebfdf1;
+  --color-brand-100: #d1fae0;
+  --color-brand-200: #a7f3c7;
+  --color-brand-300: #6ce9a6;
+  --color-brand-400: #32d97f;
+  --color-brand-500: #12bd63;
+  --color-brand-600: #07974f;
+  --color-brand-700: #077a42;
+  --color-brand-800: #0a6337;
+  --color-brand-900: #084e2e;
+  /* Moonlit mint canvas + deep-space green-black dark surface, cool sage neutrals */
+  --color-canvas: #f1f6f3;
+  --color-surface-dark: #0a100d;
+  --color-ink-50: #f1f4f2;
+  --color-ink-100: #e4e9e6;
+  --color-ink-200: #d0d7d2;
+  --color-ink-300: #adb7b0;
+  --color-ink-400: #828c85;
+  --color-ink-500: #616b64;
+  --color-ink-600: #49514b;
+  --color-ink-700: #383e39;
+  --color-ink-800: #232826;
+  --color-ink-900: #151918;
+  --color-ink-950: #0c100d;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink-900);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Editorial display voice: serif headlines with tight tracking.
+   Small UI headings keep the sans. */
+:is(h1, h2, h3):not([class*="text-sm"]):not([class*="text-xs"]) {
+  font-family: var(--font-fraunces), var(--font-sans), ui-serif, Georgia, serif;
+  font-optical-sizing: auto;
+  letter-spacing: -0.012em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+/* Native radios/checkboxes/ranges follow the brand accent */
+input[type="radio"],
+input[type="checkbox"],
+input[type="range"] {
+  accent-color: var(--color-brand-600);
+}
+
+/* Warm brand links and hovers stay legible on dark surfaces */
+.dark .hover\:text-brand-700:hover,
+.dark .group:hover .group-hover\:text-brand-700 {
+  color: var(--color-brand-300);
+}
+
+.dark .hover\:bg-brand-50:hover,
+.dark .hover\:bg-brand-100:hover {
+  background-color: rgb(18 189 99 / 0.22);
+}
+
+/* Checked selection cards stay legible on dark (AuthForm role picker) */
+.dark [class*="has-[:checked]:bg-brand-50"]:has(:checked) {
+  background-color: rgb(18 189 99 / 0.15);
+}
+
+/* ---------- House poster (editorial brand frame) ---------- */
+.poster {
+  --poster-bg: #fffdf8;
+  --poster-fg: var(--color-ink-950);
+  position: relative;
+  border: 3px solid var(--poster-fg);
+  border-radius: 28px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(18, 189, 99, 0.07), transparent 55%),
+    var(--poster-bg);
+}
+
+.poster::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1.5px solid var(--poster-fg);
+  border-radius: 19px;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.dark .poster {
+  --poster-bg: #101613;
+  --poster-fg: var(--color-ink-100);
+}
+
+.poster-label {
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--color-ink-600);
+}
+
+.dark .poster-label {
+  color: var(--color-ink-400);
+}
+
+.poster-word {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-weight: 700;
+  font-optical-sizing: auto;
+  text-transform: uppercase;
+  font-size: clamp(3.4rem, 16vw, 10rem);
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  color: var(--poster-fg);
+}
+
+/* Paper grain across the whole site */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+.dark .group:hover .group-hover\:bg-brand-600 {
+  background-color: rgb(18 189 99 / 0.3);
+}
+
+.dark body,
+.dark {
+  background: var(--color-surface-dark);
+  color: var(--color-ink-100);
+}
+
+.dark ::selection {
+  background: rgba(18, 189, 99, 0.4);
+  color: #fff;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+.dark .glass {
+  background: rgba(14, 22, 18, 0.62);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.dark .glass-card {
+  background: rgba(14, 22, 18, 0.74);
+  border-color: rgba(56, 66, 60, 0.9);
+}
+
+.dark .glass-dark {
+  background: rgba(9, 14, 11, 0.78);
+}
+
+::selection {
+  background: var(--color-brand-200);
+  color: var(--color-ink-950);
+}/* ---------- Keyframes ---------- */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0) translateX(0);
+  }
+  50% {
+    transform: translateY(-18px) translateX(6px);
+  }
+}
+
+@keyframes gradient-shift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- Animation utilities ---------- */
+.anim-fade-up {
+  animation: fade-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-fade-in {
+  animation: fade-in 0.8s ease both;
+}
+
+.anim-float {
+  animation: float 8s ease-in-out infinite;
+}
+
+.anim-float-slow {
+  animation: float 13s ease-in-out infinite;
+}
+
+.anim-delay-150 {
+  animation-delay: 150ms;
+}
+
+.anim-delay-300 {
+  animation-delay: 300ms;
+}
+
+.anim-delay-500 {
+  animation-delay: 500ms;
+}
+
+.anim-delay-700 {
+  animation-delay: 700ms;
+}
+
+.page-fade {
+  animation: fade-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.gradient-border-animated {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--color-canvas), var(--color-canvas)) padding-box,
+    linear-gradient(120deg, var(--color-brand-600), #12bd63, #7dd3fc, var(--color-brand-600)) border-box;
+  background-size: 100% 100%, 300% 300%;
+  animation: gradient-shift 6s linear infinite;
+}
+
+.dark .gradient-border-animated {
+  background:
+    linear-gradient(#141b17, #141b17) padding-box,
+    linear-gradient(120deg, var(--color-brand-600), #12bd63, #7dd3fc, var(--color-brand-600)) border-box;
+  background-size: 100% 100%, 300% 300%;
+}
+
+.anim-spin-slow {
+  animation: spin-slow 26s linear infinite;
+}
+
+.gradient-text {
+  background: linear-gradient(
+    90deg,
+    var(--color-brand-700),
+    var(--color-brand-500),
+    #38bdf8,
+    var(--color-brand-600)
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gradient-shift 9s ease infinite;
+}
+
+/* Lighter stops keep the animated headline legible on the dark cosmos */
+.dark .gradient-text {
+  background: linear-gradient(
+    90deg,
+    var(--color-brand-300),
+    #6ce9a6,
+    #7dd3fc,
+    var(--color-brand-400)
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.shimmer-text {
+  background: linear-gradient(
+    100deg,
+    var(--color-brand-300) 40%,
+    #ffffff 50%,
+    var(--color-brand-300) 60%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 4.5s linear infinite;
+}
+
+/* ---------- Glass ---------- */
+.glass {
+  background: rgba(241, 246, 243, 0.66);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow:
+    0 8px 32px rgba(12, 20, 16, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.glass-dark {
+  background: rgba(12, 18, 15, 0.6);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 32px rgba(12, 18, 15, 0.35);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid rgba(208, 215, 210, 0.85);
+  transition:
+    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.4s ease;
+}
+
+.glass-card:hover {
+  transform: translateY(-6px);
+  border-color: rgba(18, 189, 99, 0.5);
+  box-shadow:
+    0 20px 45px -18px rgba(7, 151, 79, 0.38),
+    0 8px 24px -12px rgba(12, 20, 16, 0.16);
+}
+
+/* ---------- Background orbs ---------- */
+.orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.orb-brand {
+  background: radial-gradient(circle at 30% 30%, rgba(18, 189, 99, 0.42), rgba(18, 189, 99, 0));
+}
+
+.orb-blue {
+  background: radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.5), rgba(56, 189, 248, 0));
+}
+
+.orb-cyan {
+  background: radial-gradient(circle at 30% 30%, rgba(45, 212, 191, 0.34), rgba(45, 212, 191, 0));
+}
+
+/* ---------- 3D tilt ---------- */
+.tilt {
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.tilt-inner {
+  transform: translateZ(30px);
+}
+
+.tilt-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    420px circle at var(--glare-x, 50%) var(--glare-y, 50%),
+    rgba(255, 255, 255, 0.55),
+    transparent 45%
+  );
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+.tilt:hover .tilt-glare {
+  opacity: 1;
+}
+
+/* ---------- Scroll reveal ---------- */
+.reveal {
+  opacity: 0;
+  transform: translateY(26px);
+  transition:
+    opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Misc ---------- */
+.text-gradient-border {
+  position: relative;
+}
+
+.text-gradient-border::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(18, 189, 99, 0.65), rgba(125, 211, 252, 0.5));
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Editorial series: eyebrows & rules ---------- */
+.eyebrow {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.eyebrow-rule {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, var(--color-ink-200), transparent);
+}
+
+.dark .eyebrow-rule {
+  background: linear-gradient(to right, var(--color-ink-700), transparent);
+}
+
+.footnote-list {
+  font-size: 0.6875rem;
+  line-height: 1.7;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-500);
+}
+
+.dark .footnote-list {
+  color: var(--color-ink-400);
+}
+
+.fn-mark {
+  font-size: 0.6em;
+  font-weight: 700;
+  vertical-align: super;
+  color: var(--color-brand-600);
+  letter-spacing: 0.05em;
+}
+
+.dark .fn-mark {
+  color: var(--color-brand-400);
+}
+
+/* ---------- Marquee ticker ---------- */
+.marquee {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-ink-950);
+  border-top: 1px solid var(--color-ink-800);
+  border-bottom: 1px solid var(--color-ink-800);
+  padding: 0.7rem 0;
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee 38s linear infinite;
+}
+
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+.marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.75rem;
+  padding-right: 2.75rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--color-ink-300);
+}
+
+.marquee-sep {
+  color: var(--color-brand-500);
+}
+
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ---------- Poster motion ---------- */
+@keyframes poster-settle {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.poster {
+  animation: poster-settle 0.85s cubic-bezier(0.22, 0.9, 0.25, 1) both;
+}
+
+@keyframes word-drift {
+  from {
+    translate: 0 10px;
+  }
+  to {
+    translate: 0 -18px;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .poster-word {
+    animation: word-drift linear both;
+    animation-timeline: view();
+    animation-range: entry 100% exit 0%;
+  }
+}
+
+/* ---------- Theme crossfade ---------- */
+.theme-transition *,
+.theme-transition *::before,
+.theme-transition *::after {
+  transition:
+    background-color 0.28s ease,
+    border-color 0.28s ease,
+    color 0.28s ease,
+    fill 0.28s ease,
+    stroke 0.28s ease,
+    box-shadow 0.28s ease !important;
+}
+
+/* ---------- Risk stamp ---------- */
+.risk-stamp {
+  transform: rotate(-5deg);
+  border-radius: 5px;
+  border-width: 1.5px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+/* ---------- Crest watermark (empty states) ---------- */
+.crest-watermark {
+  --poster-bg: var(--color-canvas);
+  color: var(--color-ink-900);
+  opacity: 0.1;
+}
+
+.dark .crest-watermark {
+  --poster-bg: #101613;
+  color: var(--color-ink-100);
+  opacity: 0.14;
+}
+
+/* ---------- Warm skeleton shimmer ---------- */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-ink-100);
+}
+
+.dark .skeleton {
+  background: var(--color-ink-800);
+}
+
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(18, 189, 99, 0.14), transparent);
+  animation: shimmer-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer-slide {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ---------- Hero glow mouse parallax ---------- */
+.hero-glow {
+  background: radial-gradient(
+    75% 55% at calc(50% + var(--glow-x, 0px)) calc(0% + var(--glow-y, 0px)),
+    rgba(18, 189, 99, 0.13),
+    rgba(56, 189, 248, 0.06) 45%,
+    transparent 70%
+  );
+  transition: opacity 0.4s ease;
+}
+
+/* ---------- Cosmos (milky-way universe backdrop) ---------- */
+.cosmos {
+  position: fixed;
+  inset: 0;
+  z-index: -10;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cosmos canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0.55;
+}
+
+.dark .cosmos canvas {
+  opacity: 1;
+}
+
+/* Diagonal milky-way band: mint edges, sky core */
+.cosmos-band {
+  position: absolute;
+  left: 50%;
+  top: -24%;
+  width: 150vmax;
+  height: 52vmax;
+  transform: translateX(-50%) rotate(17deg);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(18, 189, 99, 0.08) 28%,
+    rgba(125, 211, 252, 0.1) 50%,
+    rgba(18, 189, 99, 0.08) 72%,
+    transparent
+  );
+  filter: blur(56px);
+}
+
+.dark .cosmos-band {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(18, 189, 99, 0.13) 28%,
+    rgba(125, 211, 252, 0.17) 50%,
+    rgba(18, 189, 99, 0.13) 72%,
+    transparent
+  );
+}
+
+.cosmos-core {
+  position: absolute;
+  left: 50%;
+  top: -16%;
+  width: 120vmax;
+  height: 16vmax;
+  transform: translateX(-50%) rotate(17deg);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(209, 250, 224, 0.12) 40%,
+    rgba(186, 230, 253, 0.14) 60%,
+    transparent
+  );
+  filter: blur(30px);
+}
+
+.dark .cosmos-core {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(209, 250, 224, 0.2) 40%,
+    rgba(186, 230, 253, 0.22) 60%,
+    transparent
+  );
+}
+
+/* Slow-drifting nebulae: mint + sky */
+.cosmos-nebula-a,
+.cosmos-nebula-b {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+}
+
+.cosmos-nebula-a {
+  width: 44vmax;
+  height: 44vmax;
+  left: -12vmax;
+  top: 22%;
+  background: radial-gradient(circle at 40% 40%, rgba(18, 189, 99, 0.1), transparent 65%);
+}
+
+.cosmos-nebula-b {
+  width: 40vmax;
+  height: 40vmax;
+  right: -10vmax;
+  top: 48%;
+  background: radial-gradient(circle at 60% 40%, rgba(56, 189, 248, 0.1), transparent 65%);
+}
+
+.dark .cosmos-nebula-a {
+  background: radial-gradient(circle at 40% 40%, rgba(18, 189, 99, 0.16), transparent 65%);
+}
+
+.dark .cosmos-nebula-b {
+  background: radial-gradient(circle at 60% 40%, rgba(56, 189, 248, 0.16), transparent 65%);
+}
+
+/* ---------- Robot motion ---------- */
+@keyframes bot-blink {
+  0%,
+  91%,
+  100% {
+    transform: scaleY(1);
+  }
+  94% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes bot-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes bot-wave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-26deg);
+  }
+}
+
+@keyframes bot-glow-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes bot-shadow-pulse {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.32;
+  }
+  50% {
+    transform: scaleX(0.8);
+    opacity: 0.2;
+  }
+}
+
+.robo-eye {
+  animation: bot-blink 4.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.robo-float {
+  animation: bot-float 5s ease-in-out infinite;
+}
+
+.robo-arm-wave {
+  animation: bot-wave 2.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 20% 12%;
+}
+
+.robo-light {
+  animation: bot-glow-pulse 2.2s ease-in-out infinite;
+}
+
+.robo-shadow {
+  animation: bot-shadow-pulse 5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}

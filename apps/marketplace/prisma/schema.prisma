@@ -1,0 +1,692 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  BUYER
+  SELLER
+  ADMIN
+}
+
+enum AgentStatus {
+  DRAFT
+  PENDING
+  PUBLISHED
+  SUSPENDED
+  QUARANTINED
+}
+
+enum PricingModel {
+  FREE
+  FIXED
+  SUBSCRIPTION
+}
+
+enum PurchaseStatus {
+  PENDING
+  COMPLETED
+  REFUNDED
+  FAILED
+}
+
+enum ReviewStatus {
+  PENDING
+  PUBLISHED
+  HIDDEN
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum SandboxMode {
+  SIMULATED
+  REAL
+}
+
+enum RunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  TIMEOUT
+}
+
+model User {
+  id               String   @id @default(cuid())
+  email            String   @unique
+  passwordHash     String
+  name             String
+  bio              String?
+  role             Role     @default(BUYER)
+  website          String?
+  image            String?
+  twitter          String?
+  github           String?
+  sessionVersion   Int      @default(0)
+  resetTokenHash   String?
+  resetTokenExpiresAt DateTime?
+  stripeCustomerId String?  @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  agents          Agent[]
+  purchases       Purchase[]
+  reviews         Review[]
+  apiKeys         ApiKey[]
+  runs            PlaygroundRun[]
+  usageRecords    UsageRecord[]
+  affiliateLinks  AffiliateLink[]
+  questions       AgentQuestion[]
+  scheduledJobs   ScheduledJob[]
+  gatewayChannels GatewayChannel[]
+  idempotencyKeys IdempotencyKey[]
+  webhookEndpoints WebhookEndpoint[]
+  spendSessions   SpendSession[]
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String
+  icon        String
+  createdAt   DateTime @default(now())
+
+  agents Agent[]
+}
+
+model Agent {
+  id              String                      @id @default(cuid())
+  slug            String                      @unique
+  name            String
+  tagline         String
+  description     String
+  installCommand  String
+  repoUrl         String?
+  homepageUrl     String?
+  logoUrl         String?
+  pricing         PricingModel                @default(FREE)
+  priceCents      Int?
+  pricePer1kTokensCents Int                  @default(0)
+  pricePerCallCents     Int?
+  currency        String                      @default("usd")
+  status          AgentStatus                 @default(DRAFT)
+  featured        Boolean                     @default(false)
+  verified        Boolean                     @default(false)
+  version         String                      @default("0.1.0")
+  downloads       Int                         @default(0)
+  viewCount       Int                         @default(0)
+  ratingAverage   Float                       @default(0)
+  ratingCount     Int                         @default(0)
+  tags            String[]                    @default([])
+  manifest        Json?
+  demo            Json?
+  riskLevel       RiskLevel?
+  riskScore       Int?
+  evalPassRate    Float?
+  evalRanAt       DateTime?
+  searchEmbedding Unsupported("vector(384)")?
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+
+  seller          User             @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  sellerId        String
+  category        Category         @relation(fields: [categoryId], references: [id])
+  categoryId      String
+  versions        AgentVersion[]
+  reviews         Review[]
+  purchases       Purchase[]
+  riskAssessments RiskAssessment[]
+  runs            PlaygroundRun[]
+  usageRecords    UsageRecord[]
+  affiliateLinks  AffiliateLink[]
+  events          AgentEvent[]
+  skills          Skill[]
+  mcpServers      McpServer[]
+  questions       AgentQuestion[]
+  coupons         Coupon[]
+  evalTasks       EvalTask[]
+  evalRuns        EvalRun[]
+  benchmarkResults BenchmarkResult[]
+  scheduledJobs   ScheduledJob[]
+  x402Payments    X402Payment[]
+
+  @@index([status, featured])
+  @@index([categoryId, status])
+  @@index([sellerId])
+}
+
+model Skill {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  tagline     String
+  description String
+  runtime     String   @default("python")
+  icon        String   @default("zap")
+  installs    Int      @default(0)
+  verified    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  agents Agent[]
+
+  @@index([installs])
+}
+
+model McpServer {
+  id            String    @id @default(cuid())
+  name          String
+  slug          String    @unique
+  tagline       String
+  description   String
+  transport     String    @default("stdio")
+  endpoint      String?
+  homepage      String?
+  verified      Boolean   @default(false)
+  installs      Int       @default(0)
+  tools         Json      @default("[]")
+  status        String    @default("UNKNOWN")
+  latencyMs     Int?
+  lastCheckedAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  agents Agent[]
+
+  @@index([installs])
+}
+
+model AgentVersion {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  version   String
+  changelog String   @default("")
+  manifest  Json?
+  createdAt DateTime @default(now())
+
+  @@unique([agentId, version])
+}
+
+model AgentEvent {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  type      String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([agentId, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model RunArtifact {
+  id        String   @id @default(cuid())
+  name      String
+  content   String
+  createdAt DateTime @default(now())
+
+  run   PlaygroundRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  runId String
+
+  @@index([runId])
+}
+
+model Purchase {
+  id                  String         @id @default(cuid())
+  amountCents         Int
+  commissionCents     Int
+  currency            String         @default("usd")
+  status              PurchaseStatus @default(PENDING)
+  stripeSessionId     String?        @unique
+  stripePaymentIntent String?
+  runCredits          Int            @default(3)
+  refundedAt          DateTime?
+  couponCode          String?
+  discountCents       Int            @default(0)
+  affiliateCode       String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  buyer   User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  buyerId String
+  agent   Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId String
+  dispute Dispute?
+
+  @@index([buyerId])
+  @@index([agentId, status])
+}
+
+model Review {
+  id        String       @id @default(cuid())
+  rating    Int
+  title     String
+  body      String
+  status    ReviewStatus @default(PENDING)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  buyer   User   @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  buyerId String
+  agent   Agent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId String
+
+  @@unique([buyerId, agentId])
+  @@index([agentId, status])
+}
+
+model ApiKey {
+  id                 String    @id @default(cuid())
+  name               String
+  keyPrefix          String
+  keyHash            String
+  rateLimitPerMin    Int       @default(60)
+  dailySpendCapCents Int?
+  spentTodayCents    Int       @default(0)
+  spendDay           String?
+  revokedAt          DateTime?
+  lastUsedAt         DateTime?
+  createdAt          DateTime  @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  @@index([userId])
+}
+
+model IdempotencyKey {
+  id         String   @id @default(cuid())
+  scope      String
+  idemKey   String
+  status     String   @default("PROCESSING")
+  response   Json?
+  createdAt  DateTime @default(now())
+  completedAt DateTime?
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  @@unique([userId, scope, idemKey])
+  @@index([userId, createdAt])
+}
+
+model SandboxSlot {
+  id          Int       @id
+  lockedBy    String?
+  lockedUntil DateTime?
+}
+
+model WebhookEndpoint {
+  id        String   @id @default(cuid())
+  url       String
+  secret    String
+  events    String   @default("run.completed,purchase.completed")
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  deliveries WebhookDelivery[]
+
+  @@index([userId])
+}
+
+model WebhookDelivery {
+  id            String    @id @default(cuid())
+  event         String
+  payload       Json
+  status        String    @default("PENDING")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  lastError     String?
+  responseCode  Int?
+  createdAt     DateTime  @default(now())
+  deliveredAt   DateTime?
+
+  endpoint   WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  endpointId String
+
+  @@index([status, nextAttemptAt])
+  @@index([endpointId, createdAt])
+}
+
+model RiskAssessment {
+  id        String    @id @default(cuid())
+  level     RiskLevel
+  score     Int
+  findings  Json
+  createdAt DateTime  @default(now())
+
+  agent   Agent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId String
+
+  @@index([agentId, createdAt])
+}
+
+model PlaygroundRun {
+  id          String      @id @default(cuid())
+  status      RunStatus   @default(QUEUED)
+  input       String
+  output      String?
+  error       String?
+  durationMs  Int?
+  sandboxMode SandboxMode @default(SIMULATED)
+  attestation String?
+  ipHash      String?
+  createdAt   DateTime    @default(now())
+
+  agent     Agent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId   String
+  user      User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId    String?
+  artifacts RunArtifact[]
+
+  @@index([agentId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model UsageRecord {
+  id            String   @id @default(cuid())
+  quantity      Int      @default(1)
+  amountCents   Int      @default(0)
+  inputTokens   Int      @default(0)
+  outputTokens  Int      @default(0)
+  stripeEventId String?  @unique
+  createdAt     DateTime @default(now())
+
+  agent   Agent   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId String
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId  String?
+
+  @@index([agentId, createdAt])
+}
+
+model X402Payment {
+  id          String   @id @default(cuid())
+  network     String
+  scheme      String   @default("exact")
+  payer       String
+  nonce       String   @unique
+  amount      String
+  amountCents Int
+  asset       String
+  payTo       String
+  txHash      String
+  testMode    Boolean  @default(false)
+  status      String   @default("SETTLED")
+  runId       String?
+  createdAt   DateTime @default(now())
+
+  agent   Agent   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId String
+
+  @@index([agentId, createdAt])
+}
+
+model SpendSession {
+  id           String   @id @default(cuid())
+  budgetCents  Int
+  settledCents Int      @default(0)
+  status       String   @default("OPEN")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+  steps  SpendStep[]
+
+  @@index([userId, createdAt])
+}
+
+model SpendStep {
+  id        String   @id @default(cuid())
+  index     Int
+  agentSlug String
+  costCents Int
+  status    String   @default("SETTLED")
+  createdAt DateTime @default(now())
+
+  session   SpendSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionId String
+
+  @@index([sessionId])
+}
+
+model AffiliateLink {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  clicks      Int      @default(0)
+  conversions Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  agent   Agent   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId String
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId  String?
+
+  @@index([agentId])
+}
+
+model Coupon {
+  id         String    @id @default(cuid())
+  code       String    @unique
+  percentOff Int
+  active     Boolean   @default(true)
+  uses       Int       @default(0)
+  maxUses    Int?
+  expiresAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  agent   Agent?  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId String?
+
+  @@index([agentId])
+}
+
+model AgentQuestion {
+  id         String    @id @default(cuid())
+  question   String
+  answer     String?
+  status     String    @default("PENDING")
+  createdAt  DateTime  @default(now())
+  answeredAt DateTime?
+
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  authorId String
+  agent    Agent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId  String
+
+  @@index([agentId, status])
+}
+
+model Dispute {
+  id         String   @id @default(cuid())
+  reason     String
+  details    String
+  status     String   @default("OPEN")
+  resolution String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  purchaseId String   @unique
+
+  @@index([status])
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+}
+
+model EvalTask {
+  id            String   @id @default(cuid())
+  name          String
+  input         String
+  expectPattern String   @default("")
+  kind          String   @default("pattern")
+  rubric        String?
+  vertical      String   @default("general")
+  order         Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  agent   Agent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId String
+
+  @@index([agentId, order])
+}
+
+model EvalRun {
+  id          String   @id @default(cuid())
+  passed      Int
+  total       Int
+  durationMs  Int      @default(0)
+  results     Json     @default("[]")
+  trigger     String   @default("manual")
+  regressed   Boolean  @default(false)
+  ranByUserId String?
+  createdAt   DateTime @default(now())
+
+  agent   Agent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId String
+
+  @@index([agentId, createdAt])
+}
+
+model ScheduledJob {
+  id            String    @id @default(cuid())
+  label         String
+  schedule      String    @default("daily")
+  prompt        String
+  enabled       Boolean   @default(true)
+  nextRunAt     DateTime
+  lastRunAt     DateTime?
+  lastRunStatus String?
+  lastRunId     String?
+  createdAt     DateTime  @default(now())
+
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId String
+  agent   Agent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId String
+
+  @@index([enabled, nextRunAt])
+  @@index([ownerId])
+}
+
+model GatewayChannel {
+  id        String   @id @default(cuid())
+  name      String
+  platform  String   @default("webhook")
+  token     String   @unique
+  createdAt DateTime @default(now())
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+  messages GatewayMessage[]
+
+  @@index([userId])
+}
+
+model GatewayMessage {
+  id          String   @id @default(cuid())
+  direction   String
+  body        String
+  agentSlug   String?
+  runId       String?
+  status      String   @default("ok")
+  createdAt   DateTime @default(now())
+
+  channel   GatewayChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  channelId String
+
+  @@index([channelId, createdAt])
+}
+
+model RegistryItem {
+  id          String   @id @default(cuid())
+  source      String
+  externalId  String
+  name        String
+  description String   @default("")
+  url         String?
+  tags        String[] @default([])
+  trustScore  Int      @default(0)
+  raw         Json?
+  embedding   Unsupported("vector(384)")?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([source, externalId])
+  @@index([source, trustScore])
+}
+
+model BenchmarkSuite {
+  id           String            @id @default(cuid())
+  slug         String            @unique
+  name         String
+  categorySlug String
+  description  String            @default("")
+  createdAt    DateTime          @default(now())
+  cases        BenchmarkCase[]
+  results      BenchmarkResult[]
+
+  @@index([categorySlug])
+}
+
+model BenchmarkCase {
+  id            String  @id @default(cuid())
+  name          String
+  input         String
+  kind          String  @default("pattern")
+  expectPattern String  @default("")
+  rubric        String?
+  order         Int     @default(0)
+  createdAt     DateTime @default(now())
+
+  suite   BenchmarkSuite @relation(fields: [suiteId], references: [id], onDelete: Cascade)
+  suiteId String
+
+  @@index([suiteId, order])
+}
+
+model BenchmarkResult {
+  id         String   @id @default(cuid())
+  passed     Int
+  total      Int
+  passRate   Float
+  durationMs Int      @default(0)
+  results    Json     @default("[]")
+  trigger    String   @default("manual")
+  ranAt      DateTime @default(now())
+
+  agent   Agent           @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId String
+  suite   BenchmarkSuite  @relation(fields: [suiteId], references: [id], onDelete: Cascade)
+  suiteId String
+
+  @@unique([agentId, suiteId])
+  @@index([suiteId, passRate])
+  @@index([agentId, ranAt])
+}

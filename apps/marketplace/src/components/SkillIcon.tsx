@@ -1,0 +1,30 @@
+import {
+  BookOpen,
+  Calendar,
+  ClipboardList,
+  Database,
+  FileText,
+  GitPullRequest,
+  Globe,
+  Mail,
+  MessageCircle,
+  Receipt,
+  Sparkles,
+  Target,
+  type LucideIcon,
+} from "lucide-react";
+
+export const skillIcons: Record<string, LucideIcon> = {
+  globe: Globe,
+  "file-text": FileText,
+  database: Database,
+  mail: Mail,
+  calendar: Calendar,
+  "book-open": BookOpen,
+  "git-pull-request": GitPullRequest,
+  "message-circle": MessageCircle,
+  target: Target,
+  receipt: Receipt,
+  "clipboard-list": ClipboardList,
+  sparkles: Sparkles,
+};

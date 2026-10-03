@@ -1,0 +1,58 @@
+import { SITE_BASE } from "@/lib/utils";
+
+export async function GET() {
+  const body = [
+    "# Saleha robots.txt — https://www.robotstxt.org/robotstxt.html",
+    "",
+    "# AI crawlers explicitly welcomed",
+    "User-agent: GPTBot",
+    "User-agent: OAI-SearchBot",
+    "User-agent: ChatGPT-User",
+    "User-agent: PerplexityBot",
+    "User-agent: Perplexity-User",
+    "User-agent: ClaudeBot",
+    "User-agent: Claude-User",
+    "User-agent: Claude-SearchBot",
+    "User-agent: anthropic-ai",
+    "User-agent: Google-Extended",
+    "User-agent: CCBot",
+    "User-agent: Bytespider",
+    "User-agent: cohere-ai",
+    "User-agent: Applebot-Extended",
+    "Allow: /",
+    "Disallow: /dashboard",
+    "Disallow: /admin",
+    "Disallow: /checkout",
+    "Disallow: /api/v1",
+    "",
+    "# SEO scrapers blocked",
+    "User-agent: SemrushBot",
+    "User-agent: AhrefsBot",
+    "User-agent: DotBot",
+    "User-agent: MJ12bot",
+    "User-agent: BLEXbot",
+    "Disallow: /",
+    "",
+    "User-agent: *",
+    "Allow: /agents.txt",
+    "Allow: /llms.txt",
+    "Allow: /.well-known/",
+    "Allow: /",
+    "Disallow: /dashboard",
+    "Disallow: /admin",
+    "Disallow: /checkout",
+    "Disallow: /api/v1",
+    "",
+    `Sitemap: ${SITE_BASE}/sitemap.xml`,
+    `LLM-Context: ${SITE_BASE}/llms.txt`,
+    `Agentmap: ${SITE_BASE}/.well-known/ard.json`,
+    "",
+  ].join("\r\n");
+
+  return new Response(body, {
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "public, max-age=3600",
+    },
+  });
+}
