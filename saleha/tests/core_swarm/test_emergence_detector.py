@@ -236,5 +236,38 @@ class OrchestratorWiringTests(unittest.TestCase):
         self.assertTrue(emergence_detector.persist)
 
 
+class GNNEmergenceIntegrationTests(unittest.TestCase):
+    """Verifies C++23 GraphSAGE and GNN Emergence Bridge integration in EmergenceDetector."""
+
+    def test_detector_initializes_with_gnn_bridge(self) -> None:
+        detector = EmergenceDetector(history_path=temp_history(), enable_gnn=True)
+        self.assertTrue(detector.enable_gnn)
+        # Should have a valid GNN bridge instance
+        self.assertIsNotNone(detector._gnn_bridge)
+        detector.close()
+
+    def test_gini_calculation_with_gnn_bridge(self) -> None:
+        detector = EmergenceDetector(history_path=temp_history(), enable_gnn=True)
+        # Test equal distribution
+        self.assertEqual(detector.calculate_gini([10, 10, 10, 10]), 0.0)
+        # Test extreme skew
+        self.assertGreater(detector.calculate_gini([1, 1, 1, 100]), 0.6)
+        detector.close()
+
+    def test_gnn_topology_analysis_in_swarm_report(self) -> None:
+        detector = EmergenceDetector(history_path=temp_history(), enable_gnn=True)
+        # Record communication across multiple agents
+        detector.record_message("AgentA", "AgentB", "task alpha", 1)
+        detector.record_message("AgentB", "AgentC", "task beta", 2)
+        detector.record_message("AgentC", "AgentD", "task gamma", 3)
+        detector.record_message("AgentD", "AgentA", "task delta", 4)
+
+        report = detector.evaluate_swarm_health()
+        self.assertTrue(report.has_data)
+        self.assertIsInstance(report.gnn_patterns, list)
+        detector.close()
+
+
 if __name__ == "__main__":
     unittest.main()
+

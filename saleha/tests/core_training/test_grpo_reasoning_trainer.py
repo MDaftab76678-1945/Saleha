@@ -118,6 +118,77 @@ class TestGRPOReasoningTrainer(unittest.TestCase):
         self.assertFalse(hasattr(summary, "deployed_model_name"))
         self.assertFalse(hasattr(summary, "red_team_vulnerabilities_neutralized"))
 
+    def test_score_candidate_with_physical_sandbox_pass(self) -> None:
+        code = "def add(a: int, b: int) -> int:\n    return a + b\n"
+        test_code = "assert add(2, 3) == 5\n"
+        rollout = self.trainer.score_candidate(
+            code=code,
+            test_code=test_code,
+            run_physical_verification=True,
+            rollout_id="phys_pass_1",
+        )
+        self.assertTrue(rollout.generation_succeeded)
+        self.assertTrue(rollout.physical_execution_passed)
+        self.assertIn("Physical run passed", rollout.physical_execution_details)
+        self.assertGreater(rollout.total_reward, 0.5)
+
+    def test_score_candidate_with_physical_sandbox_crash(self) -> None:
+        code = "def buggy_func() -> None:\n    raise RuntimeError('Intentional physical test failure')\n"
+        test_code = "buggy_func()\n"
+        rollout = self.trainer.score_candidate(
+            code=code,
+            test_code=test_code,
+            run_physical_verification=True,
+            rollout_id="phys_fail_1",
+        )
+        self.assertTrue(rollout.generation_succeeded)
+        self.assertFalse(rollout.physical_execution_passed)
+        self.assertIn("Physical run failed", rollout.physical_execution_details)
+        self.assertLessEqual(rollout.total_reward, 0.3)
+
+    def test_export_dpo_pair_from_rollout_advantage(self) -> None:
+        r1 = GRPORollout(
+            rollout_id="r1",
+            code="def clean(): return 42\n",
+            model_used="test",
+            generation_succeeded=True,
+            ast_valid=True,
+            security_findings_unresolved=0,
+            composite_score=0.9,
+            total_reward=0.85,
+        )
+        r2 = GRPORollout(
+            rollout_id="r2",
+            code="def messy(): pass\n",
+            model_used="test",
+            generation_succeeded=True,
+            ast_valid=True,
+            security_findings_unresolved=1,
+            composite_score=0.4,
+            total_reward=0.35,
+        )
+        step_res = GRPOTrainingStepResult(
+            step=1,
+            prompt="Implement clean function",
+            group_size=2,
+            rollouts=[r1, r2],
+            group_mean_reward=0.6,
+            group_std_reward=0.25,
+            winner_rollout=r1,
+        )
+
+        pair = self.trainer.export_dpo_pair(step_res)
+        self.assertIsNotNone(pair)
+        assert pair is not None
+        self.assertEqual(pair.chosen, r1.code)
+        self.assertEqual(pair.rejected, r2.code)
+        self.assertEqual(pair.prompt, "Implement clean function")
+        self.assertGreater(pair.margin_score, 0.0)
+
+        # File on disk was written
+        dpo_file = os.path.join(self.temp_dir, "grpo_dpo_pairs.jsonl")
+        self.assertTrue(os.path.exists(dpo_file))
+
     def test_module_singleton_constructs(self) -> None:
         self.assertIsInstance(grpo_reasoning_trainer, GRPOReasoningTrainer)
 

@@ -184,5 +184,33 @@ class OperatorFlipRegressionTests(unittest.TestCase):
         self.assertEqual(left_form.checks[0].status, "proven_safe")
 
 
+class BrokenZ3InstallTests(unittest.TestCase):
+    def test_z3_that_fails_to_load_its_library_only_switches_proofs_off(self) -> None:
+        """A frozen build without libz3.dll raised Z3Exception on `import z3`
+        and the desktop engine died at startup; it must load without z3."""
+        import builtins
+        import importlib
+        import sys
+
+        # Through sys.modules: the package re-exports a `formal_smt_verifier`
+        # instance that shadows the submodule's attribute name.
+        fsv = sys.modules[FormalSMTVerifier.__module__]
+
+        real_import = builtins.__import__
+
+        def broken_z3(name: str, *args: object, **kwargs: object) -> object:
+            if name == "z3":
+                raise RuntimeError("libz3.dll not found.")  # z3's own Z3Exception is not an ImportError
+            return real_import(name, *args, **kwargs)
+
+        builtins.__import__ = broken_z3
+        try:
+            reloaded = importlib.reload(fsv)
+            self.assertFalse(reloaded.Z3_AVAILABLE)
+        finally:
+            builtins.__import__ = real_import
+            importlib.reload(fsv)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -26,6 +26,18 @@ class TestSoulEngine(unittest.TestCase):
         for exp in expected:
             self.assertIn(exp, names)
 
+    def test_souls_found_when_started_outside_the_repo(self) -> None:
+        # The desktop engine and `saleha soul list` run from other folders;
+        # souls must come from next to the package, not from the cwd.
+        old_cwd = os.getcwd()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            os.chdir(tmp)
+            try:
+                engine = SoulEngine(config_dir=tmp)
+            finally:
+                os.chdir(old_cwd)
+            self.assertIn("sovereign", [s.name for s in engine.list_souls()])
+
     def test_soul_package_integrity(self) -> None:
         sovereign = soul_engine.get_soul("sovereign")
         self.assertIsNotNone(sovereign)

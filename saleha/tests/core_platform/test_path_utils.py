@@ -4,7 +4,12 @@ file (found during a test-coverage sweep of saleha/core/)."""
 import os
 import unittest
 
-from saleha.core.platform.path_utils import posix_basename, safe_relpath
+from saleha.core.platform.path_utils import (
+    get_saleha_home,
+    get_saleha_projects_dir,
+    posix_basename,
+    safe_relpath,
+)
 
 
 class SafeRelpathTests(unittest.TestCase):
@@ -33,6 +38,59 @@ class PosixBasenameTests(unittest.TestCase):
 
     def test_no_separator_returns_whole_string(self) -> None:
         self.assertEqual(posix_basename("solo.py"), "solo.py")
+
+
+class GetSalehaHomeTests(unittest.TestCase):
+    def test_custom_path_overrides_all(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            custom = os.path.join(td, "my_saleha")
+            res = get_saleha_home(custom)
+            self.assertEqual(str(res), os.path.abspath(custom))
+
+    def test_env_var_overrides(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            env_val = os.path.join(td, "env_saleha")
+            old = os.environ.get("SALEHA_HOME")
+            try:
+                os.environ["SALEHA_HOME"] = env_val
+                res = get_saleha_home()
+                self.assertEqual(str(res), os.path.abspath(env_val))
+            finally:
+                if old is not None:
+                    os.environ["SALEHA_HOME"] = old
+                else:
+                    os.environ.pop("SALEHA_HOME", None)
+
+    def test_in_repo_defaults_to_repo_saleha(self) -> None:
+        old = os.environ.pop("SALEHA_HOME", None)
+        try:
+            res = get_saleha_home()
+            self.assertTrue(str(res).endswith(".saleha"))
+            self.assertIn("saleha-0.1", str(res))
+        finally:
+            if old is not None:
+                os.environ["SALEHA_HOME"] = old
+
+
+class GetSalehaProjectsDirTests(unittest.TestCase):
+    def test_custom_path_overrides(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            custom = os.path.join(td, "custom_proj")
+            res = get_saleha_projects_dir(custom)
+            self.assertEqual(str(res), os.path.abspath(custom))
+
+    def test_in_repo_defaults_to_repo_projects(self) -> None:
+        old = os.environ.pop("SALEHA_PROJECTS_DIR", None)
+        try:
+            res = get_saleha_projects_dir()
+            self.assertTrue(str(res).endswith("saleha_projects"))
+            self.assertIn("saleha-0.1", str(res))
+        finally:
+            if old is not None:
+                os.environ["SALEHA_PROJECTS_DIR"] = old
 
 
 if __name__ == "__main__":

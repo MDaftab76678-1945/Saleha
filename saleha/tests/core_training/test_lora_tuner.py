@@ -191,11 +191,17 @@ class LlamaCppGgufFixTests(unittest.TestCase):
         fix) -- this test must still pass regardless of that."""
         from saleha.core.training.lora_tuner import _find_llama_cpp_converter
         tmp = tempfile.mkdtemp()
+        old_saleha_home = os.environ.get("SALEHA_HOME")
         try:
             os.environ["SALEHA_LLAMA_CPP_DIR"] = os.path.join(tmp, "does_not_exist")
+            os.environ["SALEHA_HOME"] = os.path.join(tmp, "fake_home")
             with unittest.mock.patch("os.path.expanduser", return_value=os.path.join(tmp, "fake_home")):
                 self.assertIsNone(_find_llama_cpp_converter())
         finally:
+            if old_saleha_home is not None:
+                os.environ["SALEHA_HOME"] = old_saleha_home
+            else:
+                os.environ.pop("SALEHA_HOME", None)
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_env_var_checkout_is_discovered(self) -> None:

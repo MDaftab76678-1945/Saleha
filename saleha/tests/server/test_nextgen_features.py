@@ -13,6 +13,7 @@ import shutil
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from http.server import HTTPServer
 from typing import Any, Dict
@@ -113,6 +114,59 @@ class NextGenFeaturesTests(unittest.TestCase):
         data2 = self._post("/api/terminal/exec", {"command": "echo safe && calc.exe"})
         self.assertFalse(data2["success"])
         self.assertIn("restricted for security", data2["output"])
+
+    def test_terminal_exec_runs_in_requested_folder(self) -> None:
+        # The desktop terminal sends the folder the user opened; the command
+        # must run there, not wherever the engine process was started.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            open(os.path.join(tmp_dir, "marker_in_cwd.txt"), "w").close()
+            data = self._post("/api/terminal/exec", {"command": "dir /b" if os.name == "nt" else "ls", "cwd": tmp_dir})
+            self.assertTrue(data["success"], data["output"])
+            self.assertIn("marker_in_cwd.txt", data["output"])
+            self.assertEqual(data["exit_code"], 0)
+
+    def test_terminal_exec_rejects_missing_folder(self) -> None:
+        missing = os.path.join(tempfile.gettempdir(), "saleha-no-such-folder-xyz")
+        data = self._post("/api/terminal/exec", {"command": "echo hi", "cwd": missing})
+        self.assertFalse(data["success"])
+        self.assertIn("Folder not found", data["output"])
+
+    def test_scheduler_add_registers_a_real_task(self) -> None:
+        from saleha.core.daemons import task_scheduler as ts_module
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
+            original = ts_module.task_scheduler
+            ts_module.task_scheduler = ts_module.TaskSchedulerEngine(path=os.path.join(tmp_dir, "schedule.json"))
+            try:
+                data = self._post("/api/scheduler/add", {"cron_expression": "0 9 * * *", "goal": "Run the tests", "agent": "QA"})
+                task = data["task"]
+                self.assertEqual(task["cron_expression"], "0 9 * * *")
+                self.assertEqual(task["goal"], "Run the tests")
+                self.assertIn(task["task_id"], [t.task_id for t in ts_module.task_scheduler.list_tasks()])
+                with self.assertRaises(urllib.error.HTTPError) as bad:
+                    self._post("/api/scheduler/add", {"cron_expression": "every day", "goal": "x"})
+                self.assertEqual(bad.exception.code, 400)
+
+                # Removing it takes it out of the engine's store; a second remove is a 404.
+                self.assertEqual(self._post("/api/scheduler/cancel", {"task_id": task["task_id"]})["cancelled"], task["task_id"])
+                self.assertNotIn(task["task_id"], [t.task_id for t in ts_module.task_scheduler.list_tasks()])
+                with self.assertRaises(urllib.error.HTTPError) as gone:
+                    self._post("/api/scheduler/cancel", {"task_id": task["task_id"]})
+                self.assertEqual(gone.exception.code, 404)
+            finally:
+                ts_module.task_scheduler = original
+
+    def test_mcp_servers_lists_the_hub_without_claiming_connections(self) -> None:
+        from saleha.core.platform.mcp_hub import mcp_hub
+
+        req = urllib.request.Request(self.base + "/api/mcp/servers", headers={"X-Saleha-Token": self.token})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        names = [s["name"] for s in data["servers"]]
+        self.assertEqual(sorted(names), sorted(s.name for s in mcp_hub.list_servers()))
+        fs = next(s for s in data["servers"] if s["name"] == "filesystem")
+        self.assertEqual(fs["launch_command_found"], shutil.which("npx") is not None)
+        self.assertNotIn("connected", fs)
 
     def test_workspace_sync_endpoint(self) -> None:
         tmp_dir = tempfile.mkdtemp()
