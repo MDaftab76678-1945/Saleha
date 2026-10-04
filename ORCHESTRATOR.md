@@ -83,9 +83,9 @@ When multiple domain agents propose competing implementations, or when a critic 
 | Evaluation Dimension | Real Measurement Mechanism | Forbidden Anti-Pattern |
 | --- | --- | --- |
 | **Correctness** | Live execution in `saleha/sandbox/sandbox_jail.py`. Must exit code 0. | Fabricated `success=True` without sandbox run. |
-| **Security** | AST traversal via `ast_security_verifier.py` inspecting syscalls and imports. | Constant `COMPLIANT` string on uninspected code. |
+| **Security** | AST traversal via `saleha/sandbox/ast_security_verifier.py` inspecting syscalls and imports. | Constant `COMPLIANT` string on uninspected code. |
 | **Code Simplicity** | Cyclomatic complexity via `saleha/core/research/math_logic.py` cross-checked with `radon`. | Arbitrary or hardcoded scores (e.g., 93.3/100). |
-| **Contract Rigor** | Z3 SMT logic solving in `formal_smt_verifier.py`. | Returning mock formal passes without solver check. |
+| **Contract Rigor** | Z3 SMT logic solving in `saleha/core/verification/formal_smt_verifier.py`. | Returning mock formal passes without solver check. |
 
 ---
 
@@ -101,7 +101,7 @@ The orchestrator guarantees repository safety during autonomous runs:
 
 ## 6. Local-Model Engineering Constraints (3B/8B Runtimes)
 
-The orchestrator operates inside physical consumer-grade hardware limits (1 local GPU, Ollama backend):
+The orchestrator operates inside physical consumer-grade hardware limits (local GPU, Ollama backend):
 
 - **Strict Context Budget:** Prompts must remain under 2048-4096 tokens. Massive multi-file dumps are chunked using BM25 relevance filtering (`saleha/core/rag/bm25.py`).
 - **Structured JSON Fallback:** If a small local model generates malformed JSON or markdown prefixes, the orchestrator applies a regex JSON-extractor fallback before reporting a parsing error.
@@ -164,7 +164,7 @@ Compared both duplicate pairs directly instead of guessing:
   earlier version of the project, not a source of truth. Treat it as
   historical, not current.
 - **Both threat-model docs are gone.** `docs/threat_model.md` was deleted
-  2026-09-23: it was the output of the old `threat_modeler.py` run on an empty
+  2026-09-23: it was the output of the old `saleha/core/security/threat_modeler.py` run on an empty
   directory (6 threats, 4 HIGH, recorded in `NOTEBOOK_IMPORT.md`), reading as a
   real audit. Its sibling was foreign and went in pass 44:
   `docs/manifestos/threat_model.md` (47 lines, "v1.0.0") was titled for the
@@ -179,7 +179,7 @@ Compared both duplicate pairs directly instead of guessing:
   read this pass.
 - Read 2026-09-23: `docs/AGENT_PROFILES.md`, `docs/SECURITY_MODEL.md`,
   `docs/TUTORIALS.md` (commands checked against the CLI), and
-  `docs/MCP_SPEC.md` (banner now lists the real tools in `mcp_engine.py`; the
+  `docs/MCP_SPEC.md` (banner now lists the real tools in `saleha/core/platform/mcp_engine.py`; the
   old table mostly did not match), and `docs/CLI_REFERENCE.md` (regenerated).
   `docs/manifestos/agentskills.md` and `harness.md` were Nexus-Universe/MUKTI
   documents from the same foreign project as `deploy/` (8.5) and were deleted
@@ -191,7 +191,7 @@ Compared both duplicate pairs directly instead of guessing:
   (pass 83).** `trust_kernel.py` and `prooftsilicon_trust.py` both use
   `did:mukti:saleha` / `did:mukti:rtl-verifier` as example DID identifiers —
   the same coincidental brand overlap already resolved for
-  `mukti_chain_bridge.py`/`mukti_economy.py` in CLAUDE.md, not the foreign
+  `saleha/core/research/mukti_chain_bridge.py`/`saleha/core/research/mukti_economy.py` in CLAUDE.md, not the foreign
   `deploy/` product (8.5). Both files are honest research prototypes: a
   standalone risk/care/capability trust-decision kernel with real weighted
   scoring and a deterministic hash "receipt," explicitly disclosed as a
@@ -229,7 +229,7 @@ Unlike most of section 8, these were traced end to end, not just listed.
 - **`contracts/`** is partially real: `saleha/core/research/mukti_chain_bridge.py`
   genuinely bridges Python to `contracts/M2MEscrow.sol` via `web3.py`, with
   a mirrored ABI at `saleha/server/web3_contracts/M2MEscrow.abi.json` and
-  live endpoints in `web_server.py`. That module's own docstring documents
+  live endpoints in `saleha/server/web_server.py`. That module's own docstring documents
   the exact failure mode this project keeps finding elsewhere: the
   "hallucination insurance" feature used to be pure in-memory bookkeeping
   with **no connection at all** to the contract it claimed to use, and this
@@ -253,8 +253,8 @@ Unlike most of section 8, these were traced end to end, not just listed.
 
 ### 8.3 `saleha/` subpackages (as first indexed, pass 43)
 
-`CLAUDE.md` discusses individual modules (`orchestrator.py`, `base_agent.py`,
-`quality_guard.py`, etc.) but never names these package directories as such:
+`CLAUDE.md` discusses individual modules (`saleha/orchestrator.py`, `saleha/agents/base_agent.py`,
+`saleha/core/verification/quality_guard.py`, etc.) but never names these package directories as such:
 
 - `saleha/agents/` (30 files) — persona/agent implementations.
 - `saleha/cli/` (46 files) — the 100+ subcommand CLI; only a handful of
@@ -263,7 +263,7 @@ Unlike most of section 8, these were traced end to end, not just listed.
   has touched a few dozen of these by name across 43 passes; the rest are
   unaudited by default, not confirmed clean.
 - `saleha/server/` (6 files) — REST/SSE web server, fixed pass 43.
-- `saleha/tests/` (250 files) — test suite; `conftest.py` is named in
+- `saleha/tests/` (250 files) — test suite; `saleha/tests/conftest.py` is named in
   `CLAUDE.md`, the other 249 files are not enumerated.
 - `saleha/tools/` — generated/generatable tools (`forge-tool` output lands
   here, e.g. `word_counter` from pass 37).
@@ -271,7 +271,7 @@ Unlike most of section 8, these were traced end to end, not just listed.
   uses the shared `safety_patterns` screen; `sandbox_jail` is resource
   ceilings only (no filesystem/network isolation), stated in its docstring.
 - `saleha/harness/` — **fixed (pass 158).** The fabricated
-  `swe_bench_harness.py` was deleted; the real one is
+  `saleha/core/harness/swe_bench_harness.py` was deleted; the real one is
   `saleha/core/harness/swe_bench_harness.py`.
 - Fixed in pass 159: swarm/octopus placeholder code, never-called QA tests,
   True-by-default verdicts, `resume_swarm` success=True, the hardcoded
@@ -280,7 +280,7 @@ Unlike most of section 8, these were traced end to end, not just listed.
   run: `assertFalse(is_palindrome("A"))` for a case-insensitive task);
   needs cross-checking (CodeT-style). `CodeExecutor` runs
   `subprocess.run(text=True)` without `encoding="utf-8"`.
-- `saleha/ci/` (`bot.py`) — CI bot, not mentioned anywhere in `CLAUDE.md`.
+- `saleha/ci/` (`saleha/ci/bot.py`) — CI bot, not mentioned anywhere in `CLAUDE.md`.
   Unclear what triggers it or what it posts — read before trusting output.
 - `saleha/desktop/` — Python-side desktop integration (distinct from
   `apps/desktop/`, the Tauri/React app fixed in pass 42).
@@ -299,14 +299,14 @@ Unlike most of section 8, these were traced end to end, not just listed.
   makes genuine `anthropic.Anthropic().messages.create()` calls with real
   retry/backoff and real token/cost accounting, plus a real GitHub API fetch
   and legitimate AST-based static checks in `formal_verify_python`. Left
-  in place: orphaned/unwired, but not fabricated. `jarvis_common_sense.py`,
-  `jarvis_novel_reasoning.py` and `jarvis_transfer_learning.py` were **read
+  in place: orphaned/unwired, but not fabricated. `saleha/experimental/jarvis/jarvis_common_sense.py`,
+  `saleha/experimental/jarvis/jarvis_novel_reasoning.py` and `saleha/experimental/jarvis/jarvis_transfer_learning.py` were **read
   in full and annotated in pass 62** — not the same pattern as the four
   deleted files, so kept rather than removed: none of the three reports a
   result it did not compute. `structural_match()` is genuinely real
   (Jaccard over relation-name sets; 1.0 for equivalent schemas, 0.0 for
   unrelated), as is the physics/belief bookkeeping in
-  `jarvis_common_sense.py`. One outright false claim was fixed:
+  `saleha/experimental/jarvis/jarvis_common_sense.py`. One outright false claim was fixed:
   `MetaLearner.adapt_to_new_domain()` returned `{"status": "adapted"}`
   while adapting nothing. The remaining stubs (`generate_hypotheses` ->
   `[]`, `counterfactual_test` -> `0`, `is_physically_possible` -> `True`,
@@ -332,12 +332,12 @@ Traced both to their loaders — **neither is dead, and they do not compete**:
   `saleha/core/cognitive/soul_engine.py` (scans `souls/<name>/`, loads and validates
   `SOUL.md`/`IDENTITY.md`/`soul.json`), exposed via `saleha/cli/soul_cli.py`
   (`saleha soul use`) and `POST /api/souls/use`, and covered by
-  `test_soul_engine.py`/`test_web_server.py`. This governs system-prompt
+  `saleha/tests/cli/test_soul_engine.py`/`saleha/tests/server/test_web_server.py`. This governs system-prompt
   *flavor* and sampling parameters — matches what root `SOUL.md` (section IV)
   claims of it.
 - **`saleha/skills/agent_*.md`** is loaded separately by
   `saleha/core/platform/agent_profile_loader.py` (parses YAML frontmatter + body),
-  consumed by `dag_engine.py`, `deliberation_engine.py`, and `repl.py`
+  consumed by `saleha/core/workflow/dag_engine.py`, `saleha/core/loop/deliberation_engine.py`, and `saleha/cli/repl.py`
   (default `initial_profile="agent_sde"`). This governs *task/role* selection
   — which domain specialist handles a DAG node — not prompt styling.
 
@@ -354,17 +354,17 @@ one to its actual loader/caller shows five distinct, non-competing jobs:
 
 | Directory | What it is | Loaded by |
 | --- | --- | --- |
-| `saleha/agents/` | Executable `BaseAgent` Python subclasses (`architect.py`, `coder.py`, ...) | Direct import, instantiated by the orchestrator/loop |
-| `saleha/skills/agent_*.md` | Markdown persona specs (YAML frontmatter + prompt body) | `agent_profile_loader.py`, parsed into `AgentProfile` at runtime for role/task selection (see 8.4) |
-| `souls/` | Personas' identity/style/sampling-parameter files | `soul_engine.py`, governs prompt *flavor*, not role (see 8.4) |
-| `saleha/tools/` | The real ToolForge tool registry (`ast_inspector.py`, `release_manager.py`, `base.py`'s `tool_registry`) | `tool_forge.py`, `agentic_loop.py`, `octopus_coordinator.py` -- genuinely live production code |
-| Root `tools/` | One standalone repo-maintenance script (`code_quality_auditor.py`), unrelated to the LLM tool registry above -- name collision only | Invoked directly as `python -m tools.code_quality_auditor` (pass 44, see the `audit-history` skill) |
+| `saleha/agents/` | Executable `BaseAgent` Python subclasses (`saleha/agents/architect.py`, `saleha/agents/coder.py`, ...) | Direct import, instantiated by the orchestrator/loop |
+| `saleha/skills/agent_*.md` | Markdown persona specs (YAML frontmatter + prompt body) | `saleha/core/platform/agent_profile_loader.py`, parsed into `AgentProfile` at runtime for role/task selection (see 8.4) |
+| `souls/` | Personas' identity/style/sampling-parameter files | `saleha/core/cognitive/soul_engine.py`, governs prompt *flavor*, not role (see 8.4) |
+| `saleha/tools/` | The real ToolForge tool registry (`saleha/tools/ast_inspector.py`, `saleha/tools/release_manager.py`, `saleha/tools/base.py`'s `tool_registry`) | `saleha/core/skills/tool_forge.py`, `saleha/core/loop/agentic_loop.py`, `saleha/core/swarm/octopus_coordinator.py` -- genuinely live production code |
+| Root `tools/` | One standalone repo-maintenance script (`tools/code_quality_auditor.py`), unrelated to the LLM tool registry above -- name collision only | Invoked directly as `python -m tools.code_quality_auditor` (pass 44, see the `audit-history` skill) |
 | `.agents/skills/self-improve-engine/` | External automation tooling (a CLI wrapper around `saleha/core/loop/self_improve.py`), plus `.agents/scripts/preflight_lint.py` (the pre-commit quality gate) | Not an LLM persona system at all -- coincidental "skills" name overlap with `saleha/skills/` |
 | `AGENTS.md` (root) | The shared contract every coding agent in this repo follows | Loaded by Claude Code (via `CLAUDE.md`), Gemini, Cursor; not a code path |
 | `AGENTSKILLS.md` | Capability Module Index (reframed pass 137) describing the six real implementation modules behind Saleha's tool-calling system | Documentation only, not a code path |
 | `docs/AGENT_PROFILES.md` | Static markdown mirror of the same personas `saleha/skills/agent_*.md` define | Documentation only, not a code path |
 
-None of these is dead, and none should be moved or merged: `agent_profile_loader.py` and `soul_engine.py` both hardcode their directory paths, so relocating `saleha/skills/` or `souls/` would break real runtime lookups for no functional gain. The actual problem was purely that this relationship had never been written down in one place -- fixed here, not by moving files.
+None of these is dead, and none should be moved or merged: `saleha/core/platform/agent_profile_loader.py` and `saleha/core/cognitive/soul_engine.py` both hardcode their directory paths, so relocating `saleha/skills/` or `souls/` would break real runtime lookups for no functional gain. The actual problem was purely that this relationship had never been written down in one place -- fixed here, not by moving files.
 
 ### 8.5 Non-Saleha trees under the same repo — `deploy/` confirmed foreign
 
@@ -411,7 +411,7 @@ None of these is dead, and none should be moved or merged: `agent_profile_loader
   `saleha_dpo_pairs.jsonl` and `saleha_sft_10k*.json(l)`, wired into
   `saleha/core/training/frontier_trainer.py`, `saleha/core/training/lora_tuner.py`,
   `saleha/core/training/dpo_dataset_engine.py`, with real tests
-  (`test_dpo_dataset_engine.py`, `test_frontier_trainer.py`) — these files
+  (`saleha/tests/core_training/test_dpo_dataset_engine.py`, `saleha/tests/core_training/test_frontier_trainer.py`) — these files
   were not flagged as still-fabricated this pass, only the sovereign/omni
   lineage. **Orphaned, not consumed by `saleha/core` or `saleha/cli`:**
   `saleha_sovereign_train.json`, `saleha_omni_*`, `saleha_asi_math_reasoning_*`,
@@ -421,7 +421,7 @@ None of these is dead, and none should be moved or merged: `agent_profile_loader
 ### 8.6 Smaller top-level items, unaudited
 
 - `.agents/skills/self-improve-engine/` — **audited (pass 65). It did
-  fabricate, exactly as this entry suspected.** `run_self_improve.py` is a
+  fabricate, exactly as this entry suspected.** `.agents/skills/self-improve-engine/scripts/run_self_improve.py` is a
   thin CLI wrapper; the logic is `saleha/core/loop/self_improve.py`. Reading it
   in full was *not* enough — it looks genuinely real (real model calls, a
   real `pytest` subprocess, real git, an honest audit log full of
@@ -449,7 +449,7 @@ None of these is dead, and none should be moved or merged: `agent_profile_loader
 - `editors/vscode/` — a VS Code extension (`build_extension.py`,
   `extension.ts`) not mentioned anywhere in `CLAUDE.md`.
 - `examples/` — `01_rate_limiter`, `02_fastapi_crud`, `03_mcp_custom_tool`,
-  `live_dogfood_demo`, `plugins`, `run_dogfood_demo.py`. `demo_cli.py`'s
+  `live_dogfood_demo`, `plugins`, `run_dogfood_demo.py`. `saleha/cli/demo_cli.py`'s
   `dogfood_cmd` is named in `CLAUDE.md` (pass 30) as having fabricated a
   9-pillar pass; confirm whether `run_dogfood_demo.py` here is the same
   code path or a separate one before assuming pass 30's fix covers it.
@@ -471,48 +471,48 @@ None of these is dead, and none should be moved or merged: `agent_profile_loader
   `NOTEBOOK_IMPORT.md`, "Forty-fourth pass."
 - `scripts/` (44 files) — read in full this pass, not enumerated in
   `CLAUDE.md` before now:
-  - **Real, working build/release/CI tooling:** `build_distribution.py`,
-    `build_release.py`, `build_standalone.py`, `build_desktop_sidecar.py`,
-    `package_desktop_app.py`, `package_vscode_extension.py`,
-    `ci_test_runner.py`, `gen_cli_docs.py`, `run_pr_review.py`,
-    `convert_hf_to_gguf_standalone.py`, `merge_lora.py`,
-    `resume_training.py`, `benchmark_ollama_speed.py`.
+  - **Real, working build/release/CI tooling:** `scripts/build_distribution.py`,
+    `scripts/build_release.py`, `scripts/build_standalone.py`, `scripts/build_desktop_sidecar.py`,
+    `scripts/package_desktop_app.py`, `scripts/package_vscode_extension.py`,
+    `scripts/ci_test_runner.py`, `scripts/gen_cli_docs.py`, `scripts/run_pr_review.py`,
+    `scripts/convert_hf_to_gguf_standalone.py`, `scripts/merge_lora.py`,
+    `scripts/resume_training.py`, `scripts/benchmark_ollama_speed.py`.
   - **Real training pipelines** (genuine PyTorch/PEFT/QLoRA calls against
-    Qwen2.5-Coder at various sizes): `train_1.5b_pro_gpu.py`,
-    `train_3b_gpu.py`, `train_7b_qlora_gpu.py`, `train_full_real_gpu_model.py`,
-    `train_real_qwen_lora.py`, `train_saleha_targeted.py`,
-    `chat_with_real_lora.py`, `generate_with_real_lora.py`, and several
+    Qwen2.5-Coder at various sizes): `scripts/train_1.5b_pro_gpu.py`,
+    `scripts/train_3b_gpu.py`, `scripts/train_7b_qlora_gpu.py`, `scripts/train_full_real_gpu_model.py`,
+    `scripts/train_real_qwen_lora.py`, `scripts/train_saleha_targeted.py`,
+    `scripts/chat_with_real_lora.py`, `scripts/generate_with_real_lora.py`, and several
     more `train_*_gpu.py` variants. Docstrings are marketing-heavy
     ("Frontier," "Sovereign Ultra") but the code genuinely calls
     `transformers`/`peft` — not fabricated, just oversold in naming.
   - **Post-mortem scripts that document their own past fabrication and its
-    fix:** `evaluate_artificial_analysis_omni_arena.py`,
-    `train_apex_97_frontier.py`, `verify_all_live_proofs.py`,
-    `measure_real_pass_rate.py` — each currently carries a docstring
+    fix:** `scripts/evaluate_artificial_analysis_omni_arena.py`,
+    `scripts/train_apex_97_frontier.py`, `scripts/verify_all_live_proofs.py`,
+    `scripts/measure_real_pass_rate.py` — each currently carries a docstring
     explaining a prior version printed hardcoded fake leaderboard rankings
     or "100% success" banners with zero real execution, matching the
-    `omni_arena_engine.py` / `verify_all_live_proofs.py` fixes already in
+    `saleha/core/research/omni_arena_engine.py` / `scripts/verify_all_live_proofs.py` fixes already in
     `NOTEBOOK_IMPORT.md` pass 20. These look already fixed, but were not
     independently re-verified this pass.
-  - **Dataset generation:** `consolidate_master_dataset.py`,
-    `generate_10k_frontier_dataset.py`, `generate_massive_dataset.py` (its
+  - **Dataset generation:** `scripts/consolidate_master_dataset.py`,
+    `scripts/generate_10k_frontier_dataset.py`, `scripts/generate_massive_dataset.py` (its
     own docstring documents `synthesize_variation` being disabled after
     producing 493 fake stub samples that regressed the model — a fourth
     instance of the same fabricated-data pattern found in `datasets/`, 8.5).
   - **These five, all read in full — genuine, not fabricated (pass 83):**
-    `evaluate_artificial_analysis_suite.py`, `evaluate_real_trained_model.py`,
-    `train_grpo_advanced_reasoning.py`, `train_saleha_frontier_model.py`,
-    `train_swarm_self_play_arena.py`. All five load a real model (or call
+    `scripts/evaluate_artificial_analysis_suite.py`, `scripts/evaluate_real_trained_model.py`,
+    `scripts/train_grpo_advanced_reasoning.py`, `scripts/train_saleha_frontier_model.py`,
+    `scripts/train_swarm_self_play_arena.py`. All five load a real model (or call
     the real `FrontierTrainer`/`GRPOReasoningTrainer`/`SwarmSelfPlayArena`
     engines fixed in earlier passes), generate real output, and score it
     with real validators — none report an invented result. Three
-    (`train_grpo_advanced_reasoning.py`, `train_saleha_frontier_model.py`,
-    `train_swarm_self_play_arena.py`) are thin CLI wrappers over engines
+    (`scripts/train_grpo_advanced_reasoning.py`, `scripts/train_saleha_frontier_model.py`,
+    `scripts/train_swarm_self_play_arena.py`) are thin CLI wrappers over engines
     already fixed and confirmed in pass 45, and their docstrings correctly
     disclose what is not implemented (no weight training/deployment).
-    `evaluate_real_trained_model.py` already carries the pass-45 fix (four
+    `scripts/evaluate_real_trained_model.py` already carries the pass-45 fix (four
     explicit outcomes: IMPROVED/REGRESSED/MAINTAINED-pass/MAINTAINED-fail).
-    `evaluate_artificial_analysis_suite.py` carries its own inline comments
+    `scripts/evaluate_artificial_analysis_suite.py` carries its own inline comments
     documenting prior fixes ("was hardcoded ~2.1 GB VRAM", "was the
     unconditional string... Mastery Achieved") — now reads real
     `torch.cuda.max_memory_allocated()` and a real pass/fail table. Naming
@@ -531,7 +531,7 @@ None of these is dead, and none should be moved or merged: `agent_profile_loader
 - `configs/lora_training_config.yaml` — read in full: a real hyperparameter
   config (Qwen2.5-Coder-1.5B, LoRA r=16/alpha=32, 4-bit NF4). It is a
   **generated, write-only artifact** — `saleha tune --export`
-  (`chat_session.py` -> `ModelDistillationPipeline.generate_lora_training_yaml()`)
+  (`saleha/cli/chat_session.py` -> `ModelDistillationPipeline.generate_lora_training_yaml()`)
   writes this exact file; nothing reads it back in. Not hand-authored
   config, not a fabrication, just worth knowing it's output not input.
 

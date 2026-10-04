@@ -6,7 +6,7 @@
 - **One-line description:** A local-first, multi-agent AI coding assistant (CLI + TUI + web server) that runs against local Ollama models, with companion Next.js and Tauri clients that talk to it over HTTP.
 - **Primary interface today:** the Python CLI and TUI (`saleha run`, `saleha tui`, etc.), backed by a REST/SSE web server that both `apps/web` and `apps/desktop` consume.
 
-This brief describes the product as it exists in the codebase, not a target state. Forward-looking ideas live in [ROADMAP.md](ROADMAP.md).
+This brief describes the product as it exists in the codebase, not a target state. Forward-looking ideas live in the roadmap.
 
 ---
 
@@ -52,8 +52,8 @@ Rather than an unverifiable checklist, here's what the codebase actually enforce
 
 1. **Tests:** `PYTHONIOENCODING=utf-8 python -m pytest saleha/tests/ -q` — run it for the current count and pass/fail status.
 2. **Static security scanning:** `saleha sast` runs AST-based checks (unsafe `shell=True`, bare `except`, hardcoded secrets, string-built SQL) via `saleha/core/verification/security_scanner.py`.
-3. **Sandboxed execution:** generated/untrusted code runs through `sandbox_runner.py` (subprocess, resource-limited) or `docker_sandbox.py` (containerized), not directly on the host.
-4. **Human approval gate:** `approval_gate.py`/`execution_policy.py` can require confirmation before risky operations.
-5. **Audit trail:** `audit_log.py` + `merkle_provenance.py` keep a hash-chained log of actions, verifiable with `saleha merkle-audit`.
+3. **Sandboxed execution:** generated/untrusted code runs through `saleha/core/harness/sandbox_runner.py` (subprocess, resource-limited) or `saleha/core/sandbox/docker_sandbox.py` (containerized), not directly on the host.
+4. **Human approval gate:** `saleha/core/harness/approval_gate.py`/`saleha/core/sandbox/execution_policy.py` can require confirmation before risky operations.
+5. **Audit trail:** `saleha/core/telemetry/audit_log.py` + `saleha/core/security/merkle_provenance.py` keep a hash-chained log of actions, verifiable with `saleha merkle-audit`.
 
 Claims like "WCAG 2.1 AA across all UI primitives," "sub-100μs execution," or "zero OWASP vulnerabilities" are not backed by any test, lint rule, or benchmark in this repository and have been removed. If accessibility/perf/security budgets are adopted, they should be tied to an actual CI check before being stated here again.

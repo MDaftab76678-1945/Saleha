@@ -15,7 +15,7 @@ The modules below implement the capabilities the personas in section 2
 depend on. **These are Python modules, not tool identifiers** — the short
 names in the first column are descriptive labels for this table only, and
 a persona cannot invoke them. The real, enforceable identifiers are the
-`allowed_tools` values in section 2, which `agent_profile_loader.py`
+`allowed_tools` values in section 2, which `saleha/core/platform/agent_profile_loader.py`
 parses from each profile's frontmatter.
 
 > **Corrected 2026-09-21 (pass 137):** this table was headed "System
@@ -24,7 +24,7 @@ parses from each profile's frontmatter.
 > by an agent. None of the six strings appears anywhere in the codebase
 > as an identifier (verified by grep across `saleha/`); `math_engine` and
 > `ast_cache` exist only as ordinary local variable and parameter names
-> inside `planner.py` and `change_impact.py`. Section 2's note already
+> inside `saleha/agents/planner.py` and `saleha/core/graph/change_impact.py`. Section 2's note already
 > warned that these were "not the real tool identifiers"; this heading
 > now says so too rather than contradicting it.
 
@@ -44,7 +44,7 @@ parses from each profile's frontmatter.
 Saleha adopts specialized personas defined in `docs/AGENT_PROFILES.md`. Each role operates under strict boundary gates:
 
 `allowed_tools` below is read verbatim from each profile's YAML frontmatter
-in `saleha/skills/agent_*.md`. `agent_profile_loader.py` parses it and
+in `saleha/skills/agent_*.md`. `saleha/core/platform/agent_profile_loader.py` parses it and
 injects it into the system prompt as an `[AUTHORIZED TOOLS]` line — these
 are the real tool identifiers the loader uses, not the module names in
 section 1. A persona with no `write_file` is read-only by virtue of the
@@ -66,7 +66,7 @@ enforces.
 > "Token Budget" column (2048 / 4096 per persona) and a "Boundary
 > Restrictions" column with prose rules like "Cannot commit changes
 > directly to main". Neither was real: no profile declares a token budget
-> in its frontmatter, nothing in `agent_profile_loader.py` or anywhere
+> in its frontmatter, nothing in `saleha/core/platform/agent_profile_loader.py` or anywhere
 > else reads or enforces one, and the prose boundaries were not
 > represented in code either. The `allowed_tools` list is the boundary
 > mechanism that genuinely exists. See section 4 for the context limits
@@ -99,7 +99,7 @@ Context windows below are the registered values in
 prompts. Do not quote numbers that are not in that registry.
 
 - **Fast Tier (`qwen2.5-coder:3b`):** 32768-token context. Used for surgical unit test generation, regex extraction, and single-function patches.
-- **Reasoning Tier (`qwen3:8b`: 40960, `qwen3.5:9b`: 40960, `deepseek-r1:7b`: 32768):** Used for multi-step planning, security reviews, and SMT verification tasks. Note these are *reasoning* models — Ollama bills their chain of thought against the same `num_predict` budget as the answer, so a small output budget can return an empty reply (pass 63); `budget_for_model()` in `model_provider.py` accounts for this.
+- **Reasoning Tier (`qwen3:8b`: 40960, `qwen3.5:9b`: 40960, `deepseek-r1:7b`: 32768):** Used for multi-step planning, security reviews, and SMT verification tasks. Note these are *reasoning* models — Ollama bills their chain of thought against the same `num_predict` budget as the answer, so a small output budget can return an empty reply (pass 63); `budget_for_model()` in `saleha/core/platform/model_provider.py` accounts for this.
 - **BM25 Pruning:** Any prompt referencing multiple files must prune irrelevant functions using `saleha/core/rag/bm25.py` before model submission.
 
 ---
@@ -107,7 +107,7 @@ prompts. Do not quote numbers that are not in that registry.
 ## 5. Autonomous Evolution & Self-Building Architecture (design intent)
 
 This section is the target design, not a description of what runs today.
-Some steps exist (`tool_forge.py`, the `self-improve-engine` skill); others
+Some steps exist (`saleha/core/skills/tool_forge.py`, the `self-improve-engine` skill); others
 do not. Check the code before relying on any step below:
 
 ### 5.1 Dynamic Tool Synthesis Lifecycle
@@ -115,8 +115,8 @@ do not. Check the code before relying on any step below:
 When an agent identifies a missing capability (e.g., a custom dependency checker or log parser):
 
 1. **Specification:** Agent specifies typed input and output contracts.
-2. **AST Static Verification:** The synthesized tool code is inspected by `ast_security_verifier.py` to ensure zero unsafe syscalls or network leaks.
-3. **Sandbox Unit Testing:** The agent writes positive and negative test cases. The tool must execute in `sandbox_jail.py` and pass with exit code 0.
+2. **AST Static Verification:** The synthesized tool code is inspected by `saleha/sandbox/ast_security_verifier.py` to ensure zero unsafe syscalls or network leaks.
+3. **Sandbox Unit Testing:** The agent writes positive and negative test cases. The tool must execute in `saleha/sandbox/sandbox_jail.py` and pass with exit code 0.
 4. **Dynamic Registration:** The verified tool is registered in the orchestrator's dispatcher and becomes available for runtime execution.
 5. **Runtime Fallback:** If the tool fails at runtime, the orchestrator gracefully degrades to standard execution without crashing the active session.
 

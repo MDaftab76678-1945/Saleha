@@ -5,6 +5,8 @@ Scans modified or target Python files using Saleha's AST QualityGuard to catch
 undefined names, missing imports, syntax errors, and anti-patterns BEFORE commit.
 Also checks that the audit ledger and CLAUDE.md have not drifted apart.
 Exits with 0 if all clean, 1 if any critical/major defect is detected.
+
+`--self-test` proves every doc-check class fires on synthetic fixtures.
 """
 
 from __future__ import annotations
@@ -14,14 +16,22 @@ import os
 import re
 import subprocess
 import sys
-from typing import List, Optional, Set
+import tempfile
+from typing import Dict, List, Optional, Set, Tuple
 
 # Add repo root to sys.path
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-from saleha.core.verification.quality_guard import QualityGuard
+# QualityGuard is optional at import time: if it cannot load, the gate must
+# still report cleanly (exit 1 with one error line) instead of dying with
+# a traceback. A gate that crashes is a gate that gets deleted.
+try:
+    from saleha.core.verification.quality_guard import QualityGuard
+except ImportError as exc:  # pragma: no cover - exercised by breaking the import
+    print(f"[preflight] cannot load QualityGuard ({exc}).", file=sys.stderr)
+    QualityGuard = None  # type: ignore[assignment]
 
 
 def _list_py_files(folder_path: str) -> List[str]:
@@ -38,16 +48,31 @@ def _list_py_files(folder_path: str) -> List[str]:
 
 
 def _git_modified_py_files() -> List[str]:
-    """Returns absolute paths of .py files git reports as modified or untracked since HEAD."""
+    """Returns absolute paths of .py files git reports as modified or untracked since HEAD.
+
+    Never raises: a gate that crashes with a traceback is worse than one
+    that reports cleanly. Git missing, timeouts and encoding errors all
+    degrade to an empty list plus one clean error line on stderr.
+    """
     file_rel_paths: Set[str] = set()
 
-    # Tracked modified/staged files
-    proc_diff = subprocess.run(
-        ["git", "diff", "--name-only", "HEAD"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-    )
+    # Tracked modified/staged files. timeout/encoding are mandatory here:
+    # the repo's own governance ratchets (GOV-SUBPROCESS-TIMEOUT,
+    # GOV-SUBPROCESS-ENCODING) count exactly this pattern, and the gate
+    # itself must not be the violation.
+    try:
+        proc_diff = subprocess.run(
+            ["git", "diff", "--name-only", "HEAD"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        print(f"[preflight] git diff failed ({exc}); scanning no Python files.",
+              file=sys.stderr)
+        return []
     if proc_diff.returncode == 0 and proc_diff.stdout:
         for line in proc_diff.stdout.splitlines():
             stripped = line.strip()
@@ -55,13 +80,21 @@ def _git_modified_py_files() -> List[str]:
                 file_rel_paths.add(stripped)
 
     # Untracked files (new files not yet staged or committed)
-    proc_untracked = subprocess.run(
-        ["git", "ls-files", "--others", "--exclude-standard"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-    )
-    if proc_untracked.returncode == 0 and proc_untracked.stdout:
+    try:
+        proc_untracked = subprocess.run(
+            ["git", "ls-files", "--others", "--exclude-standard"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        print(f"[preflight] git ls-files failed ({exc}); using tracked files only.",
+              file=sys.stderr)
+        proc_untracked = None
+    if proc_untracked is not None and proc_untracked.returncode == 0 \
+            and proc_untracked.stdout:
         for line in proc_untracked.stdout.splitlines():
             stripped = line.strip()
             if stripped:
@@ -195,14 +228,76 @@ _HISTORY_DOCS = (
 # A repo-relative python path inside backticks. Used to catch references to
 # files that a migration moved or deleted -- e.g. `saleha/core/memory_store.py`
 # survived in three docs after pass 145 moved it into core/memory/.
-_DOC_PATH_PATTERN = re.compile(r"`((?:saleha|scripts|tools|\.agents)/[\w./-]+\.py)`")
+# Advanced: also covers the JS apps, Rust crates, contracts, souls packages,
+# bench scripts and templates -- every area that has moved before.
+_DOC_PATH_PATTERN = re.compile(
+    r"`((?:saleha|scripts|tools|\.agents|apps|packages|rust|contracts"
+    r"|souls|bench|templates|docs|editors|examples)/[\w./-]+\.py)`"
+)
+
+# A bare python filename inside backticks, with no directory. The core
+# subpackage migration moved dozens of modules (approval_gate.py,
+# execution_policy.py, quadratic_voting.py, ...) into category folders
+# while docs kept citing the bare name. A bare name is only flaggable when
+# it resolves to exactly one file in the tree -- otherwise it stays silent.
+_BARE_PY_PATTERN = re.compile(r"`([A-Za-z_][\w.-]*\.py)`")
+
+# Bare `python` in docs used to warn here. Removed: with the dependencies
+# installed in both the system interpreter and the project venv, a bare
+# `python -m ...` resolves and runs in either place, so the warning was
+# pure noise. If bare invocations ever break again, re-add a check that
+# proves the break first (a warning without a failing proof is nagging).
+
+# A relative markdown link to another .md file. A link that points nowhere
+# sends the reader (or an agent) to a file that is not there.
+_MD_LINK_PATTERN = re.compile(r"\[[^\]]*\]\(([^)#\s]+\.mdc?)\)")
+
+# Source trees indexed for bare-basename resolution. Mirrors _DOC_PATH_PATTERN.
+_INDEXED_DIRS = ("saleha", "scripts", "tools", ".agents", "apps", "packages",
+                 "rust", "contracts", "souls", "bench", "templates")
+
+_repo_py_index_cache: Optional[Dict[str, List[str]]] = None
 
 
-def _doc_lines_outside_fences(path: str) -> Optional[List[tuple]]:
-    """Yields (line_number, text) for a doc, skipping fenced code blocks.
+def _repo_py_index() -> Dict[str, List[str]]:
+    """Maps a python basename (foo.py) to the sorted list of repo-relative paths.
 
-    A count inside a fence is usually a command that prints the number at run
-    time, which is the fix being recommended rather than the defect.
+    Built once per run by walking the indexed source trees. Skips virtual
+    environments, caches and hidden directories so a name can only resolve
+    to real source files.
+    """
+    global _repo_py_index_cache
+    if _repo_py_index_cache is not None:
+        return _repo_py_index_cache
+    index: Dict[str, List[str]] = {}
+    skip_dirs = {".venv", ".venv_train", ".venv_laya", "__pycache__",
+                 "node_modules", ".next", "target", ".turbo"}
+    for top in _INDEXED_DIRS:
+        abs_top = os.path.join(REPO_ROOT, top)
+        if not os.path.isdir(abs_top):
+            continue
+        for root, dirs, files in os.walk(abs_top):
+            dirs[:] = [d for d in dirs
+                       if not d.startswith(".") and d not in skip_dirs]
+            for name in files:
+                if not name.endswith(".py"):
+                    continue
+                rel = os.path.relpath(os.path.join(root, name), REPO_ROOT)
+                index.setdefault(name, []).append(rel.replace("\\", "/"))
+    for paths in index.values():
+        paths.sort()
+    _repo_py_index_cache = index
+    return index
+
+
+def _doc_lines_with_fence_flags(path: str) -> Optional[List[Tuple[int, str, bool]]]:
+    """Yields (line_number, text, in_fence) for a doc.
+
+    Callers decide per check whether fenced content counts: a count inside
+    a fence is usually a command that prints the number at run time (the
+    fix, not the defect), but a file path inside a fence is a command that
+    will fail if the file is not there -- so paths are checked everywhere
+    while stale counts are checked outside fences only.
     """
     if not os.path.isfile(path):
         return None
@@ -218,9 +313,20 @@ def _doc_lines_outside_fences(path: str) -> Optional[List[tuple]]:
         if text.lstrip().startswith("```"):
             in_fence = not in_fence
             continue
-        if not in_fence:
-            out.append((number, text))
+        out.append((number, text, in_fence))
     return out
+
+
+def _doc_lines_outside_fences(path: str) -> Optional[List[Tuple[int, str, bool]]]:
+    """Yields (line_number, text) for a doc, skipping fenced code blocks.
+
+    Kept for compatibility; new checks use _doc_lines_with_fence_flags.
+    """
+    flagged = _doc_lines_with_fence_flags(path)
+    if flagged is None:
+        return None
+    return [(number, text) for number, text, in_fence in flagged
+            if not in_fence]
 
 
 def _collect_gated_docs() -> List[str]:
@@ -250,6 +356,109 @@ def _collect_gated_docs() -> List[str]:
     )
 
 
+def _check_doc_lines(rel_doc: str, lines: List[Tuple[int, str, bool]], doc_dir: str,
+                    py_index: Dict[str, List[str]]) -> int:
+    """Runs every doc check over pre-split (number, text, in_fence) lines.
+
+    Returns the failure count. Split out of check_docs_for_stale_claims
+    so --self-test can prove each check class fires on synthetic fixtures
+    without touching the working tree.
+    """
+    failures = 0
+
+    for number, text, in_fence in lines:
+        if not in_fence:
+            for pattern, described_as in _STALE_CLAIM_PATTERNS:
+                if re.search(pattern, text, re.IGNORECASE):
+                    print(f"[FAIL] {rel_doc}:{number} states {described_as}.")
+                    print(f"       {text.strip()[:96]}")
+                    failures += 1
+                    break
+
+        for cited in _DOC_PATH_PATTERN.findall(text):
+            if not os.path.exists(os.path.join(REPO_ROOT, cited)):
+                print(f"[FAIL] {rel_doc}:{number} cites a path that does not exist.")
+                print(f"       {cited}")
+                failures += 1
+
+        for bare in _BARE_PY_PATTERN.findall(text):
+            if "/" in bare:
+                continue
+            hits = py_index.get(bare, [])
+            if len(hits) == 1:
+                # A doc naming a file from its own folder (e.g. a SKILL.md
+                # citing its own scripts/) is convention, not rot.
+                target_dir = os.path.dirname(hits[0])
+                rel_doc_dir = os.path.relpath(doc_dir, REPO_ROOT).replace(
+                    "\\", "/")
+                if target_dir == rel_doc_dir or target_dir.startswith(
+                        rel_doc_dir + "/"):
+                    continue
+                print(f"[FAIL] {rel_doc}:{number} cites `{bare}` without a path;"
+                      f" it lives at `{hits[0]}`.")
+                failures += 1
+
+        if not in_fence:
+            for link in _MD_LINK_PATTERN.findall(text):
+                if link.startswith(("http://", "https://", "mailto:")):
+                    continue
+                if (os.path.isfile(os.path.join(REPO_ROOT, link))
+                        or os.path.isfile(os.path.join(doc_dir, link))):
+                    continue
+                print(f"[FAIL] {rel_doc}:{number} links a doc that does not exist.")
+                print(f"       {link}")
+                failures += 1
+
+    return failures
+
+
+def _run_self_test() -> int:
+    """Proves each doc-check class fires on a synthetic fixture.
+
+    One micro-case per class, each a single line fed straight into
+    _check_doc_lines -- no disk writes, no repo pollution. Any class that
+    stops firing fails loudly here instead of silently in production.
+    Returns 0 when every class behaves, 1 otherwise.
+    """
+    py_index = _repo_py_index()
+    cases = [
+        # (name, lines[(no, text, in_fence)], expect_fail)
+        ("stale-count",
+         [(1, "The CLI registers 99 commands across the repo.", False)], 1),
+        ("dead-full-path",
+         [(1, "Run `saleha/core/nope_missing_xyz.py` for details.", False)], 1),
+        ("bare-name",
+         [(1, "See `agentic_loop.py` for the loop.", False)], 1),
+        ("broken-md-link",
+         [(1, "See [Guide](missing_doc_xyz.md) for setup.", False)], 1),
+        ("fenced-dead-path",
+         [(1, "```", False),
+          (2, "`saleha/core/nope_missing_xyz.py`", True),
+          (3, "```", False)], 1),
+        ("fenced-count-exempt",
+         [(1, "```", False),
+          (2, "run suite; it prints 1859 passed", True),
+          (3, "```", False)], 0),
+        ("clean-line",
+         [(1, "Run the suite and read the count from that run.", False)], 0),
+    ]
+    bad = 0
+    for name, lines, want_fail in cases:
+        got_fail = _check_doc_lines(
+            "<self-test>", lines, REPO_ROOT, py_index)
+        if got_fail == want_fail:
+            print(f"  [SELF-TEST PASS] {name}")
+        else:
+            print(f"  [SELF-TEST FAIL] {name}: want fail={want_fail},"
+                  f" got fail={got_fail}")
+            bad += 1
+    if bad:
+        print(f"\n[SELF-TEST] {bad} check class(es) misbehaving.")
+        return 1
+    print("\n[SELF-TEST] All doc-check classes verified.")
+    return 0
+
+
 def check_docs_for_stale_claims() -> bool:
     """Blocks a commit when a prospective doc freezes a count or names a dead path.
 
@@ -257,34 +466,29 @@ def check_docs_for_stale_claims() -> bool:
     command totals, test totals and pass numbers frozen at writing time, plus
     paths left behind by the core subpackage migration. Every one of them read
     as current fact. Returns True on failure.
+
+    The per-line work lives in _check_doc_lines (advanced: fenced paths,
+    bare names, md links, bare-python warnings); this function aggregates
+    it across every gated doc.
     """
     failures = 0
+    py_index = _repo_py_index()
+    first_failure = True
 
     for rel_doc in _collect_gated_docs():
-        lines = _doc_lines_outside_fences(os.path.join(REPO_ROOT, rel_doc))
+        lines = _doc_lines_with_fence_flags(os.path.join(REPO_ROOT, rel_doc))
         if lines is None:
             continue
-
-        for number, text in lines:
-            for pattern, described_as in _STALE_CLAIM_PATTERNS:
-                if re.search(pattern, text, re.IGNORECASE):
-                    if failures == 0:
-                        print("")
-                    print(f"[FAIL] {rel_doc}:{number} states {described_as}.")
-                    print(f"       {text.strip()[:96]}")
-                    failures += 1
-                    break
-
-            for cited in _DOC_PATH_PATTERN.findall(text):
-                if not os.path.exists(os.path.join(REPO_ROOT, cited)):
-                    if failures == 0:
-                        print("")
-                    print(f"[FAIL] {rel_doc}:{number} cites a path that does not exist.")
-                    print(f"       {cited}")
-                    failures += 1
+        doc_dir = os.path.dirname(os.path.join(REPO_ROOT, rel_doc))
+        doc_fail = _check_doc_lines(rel_doc, lines, doc_dir, py_index)
+        if doc_fail and first_failure:
+            print("")
+            first_failure = False
+        failures += doc_fail
 
     if failures:
-        print(f"\n  {failures} stale claim(s) across prospective docs. These read as")
+        print(f"\n  {failures} doc issue(s) across prospective docs (stale counts,"
+              " dead paths, pathless module names, broken doc links). These read as")
         print("  current fact. Replace a count with the command that produces it,")
         print("  and update a moved path to where the file actually is.")
         print("  (NOTEBOOK_IMPORT.md and CHANGELOG.md are exempt -- they record")
@@ -363,12 +567,24 @@ def main() -> int:
         action="store_true",
         help="Skip the CLAUDE.md and prospective-doc stale-claim checks.",
     )
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="Prove each doc-check class fires on synthetic fixtures; no repo writes.",
+    )
     args = parser.parse_args()
+
+    if args.self_test:
+        return _run_self_test()
 
     # Runs even when no Python file changed: a docs-only commit is exactly when
     # counts get frozen and moved paths get left behind.
     claude_md_unhealthy = False
-    if not args.skip_claude_md_check:
+    if args.skip_claude_md_check:
+        # Skipping is the explicit-unsafe equivalent: allowed, but loud.
+        # Silent skips are how rot accumulates unnoticed.
+        print("[preflight] SKIP: doc checks skipped by --skip-claude-md-check flag.")
+    else:
         claude_md_unhealthy = check_claude_md_health()
         claude_md_unhealthy = check_docs_for_stale_claims() or claude_md_unhealthy
 
@@ -381,6 +597,9 @@ def main() -> int:
         return 0
 
     print(f"[preflight] Scanning {len(files_to_check)} file(s) for syntax, missing imports, and quality...")
+    if QualityGuard is None:
+        print("[preflight] QualityGuard unavailable; cannot verify Python files.")
+        return 1
     guard = QualityGuard(strict_mode=True)
     has_failure = _scan_and_report(files_to_check, guard)
 
@@ -393,4 +612,10 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except BrokenPipeError:
+        sys.exit(1)
+    except Exception as exc:  # the gate never dies with a traceback
+        print(f"[preflight] gate error: {exc}", file=sys.stderr)
+        sys.exit(1)

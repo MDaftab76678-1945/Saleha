@@ -3,7 +3,7 @@
 Applies whenever you are asked to check, audit, or review a file.
 
 1. **Read the whole file with `Read`. Not `grep`.** A grep for one pattern finds
-   one bug and hides the rest. `orchestrator.py` was "checked" three times with
+   one bug and hides the rest. `saleha/orchestrator.py` was "checked" three times with
    grep; read in full the fourth time, it had six more bugs — one on a line that
    had already been scrolled past twice.
 2. **Report the full list of findings, then stop.** Do not fix and commit unless

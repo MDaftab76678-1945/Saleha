@@ -41,7 +41,7 @@ races to delete.
 
 ## Gate
 
-`preflight_lint.py` runs on commit and requires full type annotations on test
+`.agents/scripts/preflight_lint.py` runs on commit and requires full type annotations on test
 methods (`def test_x(self) -> None:`). Fix a low score rather than bypassing
 with `--no-verify` — but confirm first with `git stash` whether it is
 pre-existing, and say so if it is.

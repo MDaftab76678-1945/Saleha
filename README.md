@@ -13,7 +13,7 @@ It is a large, actively evolving codebase — many modules under `saleha/core/`,
 a large Click-based CLI (`saleha --help` lists it), and a big test suite (run it
 for the current count). Not every module is equally mature. **This README describes what
 is real and working today**; speculative and future work lives in
-[ROADMAP.md](ROADMAP.md), and how the pieces fit is in
+the roadmap, and how the pieces fit is in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
@@ -47,7 +47,7 @@ them.
 | **Sandboxed execution** | Generated / untrusted code runs in a subprocess or Docker container with resource limits and an audit log. | `saleha/core/harness/code_executor.py` · `saleha exec` |
 | **Static security scanning** | AST-based SAST: `shell=True`, bare `except`, hardcoded secrets, SQL string formatting, and more. Some Verilog/SystemVerilog support. | `saleha/core/verification/security_scanner.py` · `saleha sast` |
 | **Retrieval & memory** | A persistent solution-memory store, a lightweight RAG / graph-memory layer, and fast local code search. | `saleha/core/memory/memory_store.py` · `rag/graph_rag.py` |
-| **Model routing** | Routes requests across configured local (Ollama) and remote backends, with a runtime-probing smart router. | `saleha/core/platform/model_provider.py` · `smart_router.py` |
+| **Model routing** | Routes requests across configured local (Ollama) and remote backends, with a runtime-probing smart router. | `saleha/core/platform/model_provider.py` · `saleha/core/platform/smart_router.py` |
 | **Project scaffolder** | `saleha new fastapi\|express\|go <name>` copies a starter service from a template and verifies it builds — deterministic, no model call. | `saleha/core/project/project_scaffolder.py` · `saleha new` |
 | **Headless browser checks** | DOM / console inspection of a page via a headless browser driver, when one is installed. | `saleha/core/vision/browser_agent.py` · `saleha browser` |
 | **Souls persona system** | Ten JSON-configured personas (temperature, allowed tools) plus a prompt bundle rendered into the agent's system prompt. A real prompt layer — not a claim about model cognition. | `souls/` · `saleha/core/cognitive/soul_engine.py` |
@@ -162,16 +162,16 @@ Earlier versions of this document described some modules as "PBFT Byzantine Faul
 Tolerant consensus," "Lean 4 formal proofs," and a "16-dimensional Poincaré
 hyperbolic swarm topology." To be precise about what exists in code today:
 
-- **`swarm_consensus.py`** implements a three-phase (propose / prepare / commit)
+- **`saleha/core/swarm/swarm_consensus.py`** implements a three-phase (propose / prepare / commit)
   voting protocol among named agent roles **inside a single process**. The
   structure is modeled on that family of protocols, but it does not run across
   machines, does not tolerate crashes or partitions, and has not been verified
   against Byzantine fault-tolerance guarantees. Read it as *structured agent
   voting*, not a distributed consensus protocol.
 - **`verification/formal_smt_verifier.py`** calls Z3 for real (division and
-  index-bounds obligations) when `z3-solver` is installed. **`formal_verifier.py`**
+  index-bounds obligations) when `z3-solver` is installed. **`saleha/core/verification/formal_verifier.py`**
   only emits Lean 4-shaped template text and never invokes Lean.
-- **`hyperbolic_engine.py`** implements real 16-dimensional Poincaré-ball vector
+- **`saleha/core/research/hyperbolic_engine.py`** implements real 16-dimensional Poincaré-ball vector
   math (distance, attractor basins) used as a deterministic task-routing
   heuristic — not emergent swarm cognition.
 

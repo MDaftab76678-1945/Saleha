@@ -71,10 +71,6 @@ one of them was not.
 `chat-Nexus Branding Strategy.txt:850` contains the user's own explicit
 "real gold vs trash" split. Item 2 of the keep-list:
 
-> **Active Inference (Free Energy Principle):** अगर यूजर का प्रॉम्प्ट अस्पष्ट
-> (vague) है, तो Saleha अंदाजे से गलत कोड नहीं लिखेगी। वह अपनी "अनिश्चितता"
-> को मापेगी और **आपसे एक स्मार्ट सवाल पूछेगी**।
-
 That was never built. Verified before building it:
 
 ```text
@@ -11340,6 +11336,7 @@ untested_scanner_rules 2 -> 0, stale_doc_claims 1 -> 0; new tests fail on
 the pre-fix code (3) and pass after; governance tests 28 passed.
 Not done: 12 HIGH SAST findings in saleha/ held by the ratchet, not triaged;
 version bump computed (2.6.0 -> 2.7.0, 400 commits) but not applied.
+
 ## Pass 158 (2026-09-25) -- `saleha/harness/`: the leaderboard held no real run
 
 Read in full: all of `saleha/harness/` and `saleha/sandbox/`. Both fixed.
@@ -11448,7 +11445,6 @@ fault: the code is correct, the model-written test is not
 tests are the only check in these pipelines; next step is cross-checking.
 New tests fail on the pre-fix code (14 + runner cases); suite 2688 passed,
 17 skipped.
-
 
 ## Pass 160 (2026-09-25) -- cross-check measured on real_task_bench
 
@@ -11702,7 +11698,6 @@ sequential loop did); no measurement says it matters.
 Tests: SwarmRepairTierTests (order, escalation only after failure, thinking flag, env
 override, mock guard, the failure report), NoCandidate and summary tests, CoderThinkingSwitchTests.
 Five of the new swarm tests fail against the previous engine. Suite 2846 passed / 17 skipped.
-
 
 ## Pass 173 (2026-09-30) -- graph memory made durable; Rust `nexus-*` renamed to `saleha-*`
 

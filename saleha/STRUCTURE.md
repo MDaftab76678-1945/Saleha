@@ -120,7 +120,7 @@ callers already used them.
 - `saleha/tools/` (the real ToolForge registry) vs. `saleha/core/skills/tool_calling.py`
   (the LLM tool-calling dispatcher that uses it) -- different things, not
   competing.
-- Root `tools/` (one standalone script, `code_quality_auditor.py`, invoked as
+- Root `tools/` (one standalone script, `tools/code_quality_auditor.py`, invoked as
   `python -m tools.code_quality_auditor`) vs. `saleha/tools/` -- unrelated,
   name collision only.
 - `saleha/skills/` (persona markdown) vs. `souls/` at the repo root (the real
