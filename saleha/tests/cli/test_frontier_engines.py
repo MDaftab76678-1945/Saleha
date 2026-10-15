@@ -323,7 +323,9 @@ def test_gated_docs_cover_agent_instructions_but_not_history() -> None:
     mod = _load_preflight()
     gated = mod._collect_gated_docs()
 
-    assert "CLAUDE.md" in gated
+    # CLAUDE.md was dropped in 402cc73; AGENTS.md is now the shared contract that
+    # every agent file imports, so it is the agent-facing root that must be gated.
+    assert "AGENTS.md" in gated
     assert "ORCHESTRATOR.md" in gated
     assert any(d.startswith(".agents/rules/") for d in gated)
     assert any(d.startswith(".agents/skills/") for d in gated)

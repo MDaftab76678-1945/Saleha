@@ -378,12 +378,24 @@ class ApprovalGateCoverageTests(unittest.TestCase):
             self.assertNotIn(action, DANGEROUS_ACTIONS)
 
     def test_every_approve_call_site_uses_a_known_action_name(self) -> None:
-        """The bug was a name in the code with no matching entry in the set."""
+        """The bug was a name in the code with no matching entry in the set.
+
+        Checked in three layers, because the original single check
+        (`name in DANGEROUS_ACTIONS`) was satisfied by an alias while the call
+        site stayed ungated in practice:
+          1. every name used in source resolves to a registered action;
+          2. every one of them is in DANGEROUS_ACTIONS once canonicalised;
+          3. every one of them is actually gated in `dangerous` mode.
+        """
         import io
         import os
         import re
 
-        from saleha.core.harness.approval_gate import DANGEROUS_ACTIONS
+        from saleha.core.harness.approval_gate import (
+            DANGEROUS_ACTIONS,
+            ApprovalGate,
+            canonical_action,
+        )
 
         used = set()
         for root, _, files in os.walk("saleha"):
@@ -401,8 +413,22 @@ class ApprovalGateCoverageTests(unittest.TestCase):
                 used |= set(re.findall(r'\bapprove\(\s*["\'](\w+)["\']', body))
 
         self.assertTrue(used, "no approve() call sites found -- test is stale")
-        unknown = sorted(used - set(DANGEROUS_ACTIONS))
+
+        unregistered = sorted(a for a in used if not canonical_action(a))
         self.assertEqual(
-            unknown, [],
+            unregistered, [],
+            f"approve() called with names no action registry knows: {unregistered}")
+
+        not_dangerous = sorted(
+            a for a in used if canonical_action(a) not in DANGEROUS_ACTIONS)
+        self.assertEqual(
+            not_dangerous, [],
             f"approve() called with names absent from DANGEROUS_ACTIONS, so "
-            f"`dangerous` mode does not gate them: {unknown}")
+            f"`dangerous` mode does not gate them: {not_dangerous}")
+
+        gate = ApprovalGate(mode="dangerous")
+        ungated = sorted(a for a in used if not gate.requires_approval(a))
+        self.assertEqual(
+            ungated, [],
+            f"approve() is called with these names but `dangerous` mode lets "
+            f"them through without asking: {ungated}")

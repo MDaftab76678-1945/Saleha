@@ -28,6 +28,30 @@ class AgentSkillMetadata:
     is_executable: bool = True
     prompt_template: str = ""
 
+    def specialist_title(self) -> str:
+        return " ".join(word.capitalize() for word in self.name.replace("-", " ").split())
+
+    def build_prompt(self, task: str, context: Optional[Dict[str, Any]] = None) -> str:
+        """Render the work order this skill actually hands to a model.
+
+        The catalog stores no code for a skill, so this prompt is the skill's
+        substance -- it is what gets executed. `task` is the user's request;
+        `context` is optional structured input passed through verbatim.
+        """
+        specialty = ", ".join(self.trigger_keywords) if self.trigger_keywords else self.domain
+        parts = [
+            f"You are the {self.specialist_title()} specialist in Saleha's {self.domain} domain.",
+            f"Specialty keywords: {specialty}",
+            "",
+            "TASK:",
+        ]
+        parts.append((task or "").strip() or "(no task text was supplied -- ask what is needed and stop)")
+        parts.append("")
+        if context:
+            parts += ["CONTEXT:", json.dumps(context, indent=2, default=str), ""]
+        parts.append(self.prompt_template.strip())
+        return "\n".join(parts)
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "name": self.name,
@@ -78,6 +102,36 @@ class AgentSkillMetadata:
 AgentSkill = AgentSkillMetadata
 
 
+def _estimate_tokens(text: str) -> int:
+    """Rough prompt-token count, used only for the pre-call budget check.
+
+    Deliberately duplicated rather than imported: `cost_governor` is the
+    canonical home, but the catalog should not depend on it at import time, and
+    a module-level `try: import` is worse than four honest lines.
+    """
+    if not text:
+        return 0
+    return max(1, len(text) // 4)
+
+
+
+
+_SCORE_STOPWORDS = frozenset(
+{
+    "a", "an", "the", "and", "or", "but", "if", "then", "than", "so",
+    "of", "to", "in", "on", "at", "by", "for", "with", "from", "into",
+    "is", "are", "was", "were", "be", "been", "being", "am", "do", "does",
+    "did", "doing", "have", "has", "had", "having",
+    "it", "its", "this", "that", "these", "those", "there", "here",
+    "i", "we", "you", "he", "she", "they", "them", "my", "our", "your",
+    "all", "any", "some", "each", "every", "no", "not", "can", "will",
+    "would", "should", "could", "shall", "may", "might", "must",
+    "as", "up", "out", "off", "over", "under", "about", "just", "also",
+    "make", "made", "use", "using", "used", "get", "got", "let",
+}
+)
+
+
 class SkillCatalog:
     """Universal Registry and Inverted-Index for 1,000+ AgentSkills."""
 
@@ -107,14 +161,138 @@ class SkillCatalog:
         "embedded_iot",
         "fintech_blockchain",
         "developer_ergonomics",
+        "persona",
+        # Domain skills for the verticals Saleha is meant to work in. These carry
+        # either a tested Python handler or a specialist work order -- see
+        # `saleha/core/skills/domains/`.
+        "healthcare",
+        "financial_services",
+        "commerce",
+        "sales",
+        "small_business",
+        "nonprofit",
+        "legal",
+        "higher_education",
+        "k12_teachers",
+        "life_sciences",
+        # cybersecurity is served by the existing `security_devsecops` domain,
+        # which also carries `hardcoded-secret-scanner` and its tested handler.
     ]
+
+    # The standing work order appended to every catalogued skill's prompt. The
+    # catalog holds no code, so a model reading only this text is the only thing
+    # standing between a real artifact and a fluent restatement of the prompt --
+    # which is what this class used to return as "output".
+    WORK_ORDER = (
+        "DELIVERABLE:\n"
+        "Produce the finished artifact itself, not a description of it.\n"
+        "- Prefer the Python standard library; take a dependency only if the task needs it.\n"
+        "- State every input the artifact expects and every assumption you made.\n"
+        "- For code, give the complete runnable file plus the command that runs it.\n"
+        "- If the task cannot be completed as written, say exactly what is missing and\n"
+        "  what you would need instead. Never hand back a placeholder, a stub, or this\n"
+        "  prompt restated as though it were the answer."
+    )
 
     def __init__(self):
         self._skills: Dict[str, AgentSkillMetadata] = {}
         self._domain_index: Dict[str, List[str]] = {d: [] for d in self.DOMAINS}
         self._keyword_index: Dict[str, Set[str]] = {}
         self._handlers: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = {}
+        self._personas_loaded = False
+        self._deterministic_loaded = False
+        self._domain_skills_loaded = False
         self._initialize_catalog()
+        self._load_domain_skills()
+
+    def load_personas(self) -> int:
+        """Register the bundled `agent_*.md` personas, at most once.
+
+        Returns the number of skills added, so a second call is a cheap no-op
+        rather than a re-read of every persona file.
+        """
+        if self._personas_loaded:
+            return 0
+        self._personas_loaded = True
+        from saleha.core.skills.persona_skills import load_persona_skills
+
+        return len(load_persona_skills(self))
+
+    def _load_deterministic_handlers(self) -> None:
+        """Attach tested code handlers to the skills whose work is a calculation.
+
+        Only handlers that passed their own tests are attached, so a skill with
+        broken arithmetic stays on the model path rather than answering wrongly
+        with total confidence.
+        """
+        if self._deterministic_loaded:
+            return
+        self._deterministic_loaded = True
+        from saleha.core.skills.deterministic_handlers import verified_handlers
+
+        for skill_name, handler in verified_handlers(self).items():
+            if skill_name in self._skills and skill_name not in self._handlers:
+                self._handlers[skill_name] = handler
+
+    def _load_domain_skills(self) -> None:
+        """Register the domain skills for the verticals, skipping names already here.
+
+        Most already exist in the catalog under a technical domain; only the ones
+        it does not carry are added, so this cannot duplicate an entry or
+        overwrite a description that is already in use.
+        """
+        if self._domain_skills_loaded:
+            return
+        self._domain_skills_loaded = True
+        from saleha.core.skills.domains import DOMAIN_SKILLS
+
+        specs = []
+        for name, (domain, description, keywords) in DOMAIN_SKILLS.items():
+            if name in self._skills:
+                continue
+            specs.append((name, description, keywords))
+            self._domain_index.setdefault(domain, [])
+        for name, description, keywords in specs:
+            domain = DOMAIN_SKILLS[name][0]
+            self.register_skill(AgentSkillMetadata(
+                name=name,
+                domain=domain,
+                description=description,
+                trigger_keywords=keywords,
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "task": {"type": "string", "description": f"Task for {name}"},
+                        "context": {"type": "object", "description": "Structured input"},
+                    },
+                    "required": ["task"],
+                },
+                output_schema={
+                    "type": "object",
+                    "properties": {
+                        "success": {"type": "boolean"},
+                        "result": {"type": "string"},
+                        "artifacts": {"type": "array"},
+                    },
+                },
+                tags=[domain] + list(keywords[:3]),
+                prompt_template=self.WORK_ORDER,
+            ))
+            if name not in self._domain_index[domain]:
+                self._domain_index[domain].append(name)
+
+    def _handler_for(self, name: str) -> Optional[Callable[[Dict[str, Any]], Dict[str, Any]]]:
+        """The code handler for a skill, attaching a tested one on first use.
+
+        The handler self-test spawns pytest subprocesses, so it is deliberately
+        not done at import time: `saleha skill list` should not pay for it. The
+        first skill that actually needs a calculation pays once.
+        """
+        handler = self._handlers.get(name)
+        if handler is not None or name not in self._skills:
+            return handler
+        self._load_deterministic_handlers()
+        return self._handlers.get(name)
 
     def register_skill(
         self,
@@ -143,19 +321,36 @@ class SkillCatalog:
     def get_skill(self, name: str) -> Optional[AgentSkillMetadata]:
         return self._skills.get(name)
 
+    def list_skill_names(self) -> List[str]:
+        """Every registered skill name, including those added at runtime."""
+        return list(self._skills)
+
     def list_skills(self, domain: Optional[str] = None, limit: int = 1000) -> List[AgentSkillMetadata]:
         if domain:
             skill_names = self._domain_index.get(domain, [])
             return [self._skills[n] for n in skill_names[:limit] if n in self._skills]
         return list(self._skills.values())[:limit]
 
-    def search_skills(self, query: str, domain: Optional[str] = None, limit: int = 20) -> List[AgentSkillMetadata]:
-        """High-speed keyword and substring search across all registered skills."""
-        query_terms = re.findall(r"\w+", query.lower())
-        if not query_terms:
-            return self.list_skills(domain=domain, limit=limit)
 
+
+    def _score_all(self, query: str, domain: Optional[str] = None) -> Dict[str, int]:
+        """Score every skill against the query terms.
+
+        A direct keyword hit is worth 10, a hit inside the skill name 8, and a hit
+        in the description 3. Split out from `search_skills` so `best_skill` can
+        apply a floor to the same numbers search already ranks on.
+
+        Stopwords are dropped first. Without that, "delete the production
+        database" scored `drag-and-drop-kanban` at 36 -- "and" and "drop" are in
+        its name -- and a routing decision confidently picked a kanban board for a
+        database deletion.
+        """
+        query_terms = [term for term in re.findall(r"\w+", query.lower())
+                       if term not in _SCORE_STOPWORDS and len(term) > 1]
         scores: Dict[str, int] = {}
+        if not query_terms:
+            return scores
+
         for term in query_terms:
             # Direct keyword match
             matches = self._keyword_index.get(term, set())
@@ -174,41 +369,250 @@ class SkillCatalog:
                     scores[name] = scores.get(name, 0) + 8
                 elif term in skill.description.lower():
                     scores[name] = scores.get(name, 0) + 3
+        return scores
+
+    def best_skill(self, query: str, min_score: int = 10,
+                    domain: Optional[str] = None) -> Optional[AgentSkillMetadata]:
+        """The single strongest match, or None when nothing reaches `min_score`.
+
+        `search_skills` always returns its top hits, however weak; a caller
+        deciding whether to act on a match needs the floor, so a weak match is
+        reported as no match rather than as a confident-looking one.
+        """
+        found = self.best_skill_with_score(query, min_score=min_score, domain=domain)
+        return found[0] if found else None
+
+    def best_skill_with_score(self, query: str, min_score: int = 10,
+                              domain: Optional[str] = None
+                              ) -> Tuple[Optional[AgentSkillMetadata], int]:
+        """The strongest match *and the score that produced it*.
+
+        A caller that acts on a match needs the number, not just the name: a
+        single keyword hit scores 10 and a corroborating description hit adds
+        more, so "which skill?" has a very different answer from "which skill is
+        genuinely indicated here?".
+        """
+        scores = self._score_all(query, domain)
+        if not scores:
+            return None, 0
+        best_name = max(scores, key=lambda n: scores[n])
+        best_score = int(scores[best_name])
+        if best_score < min_score:
+            return None, best_score
+        return self._skills.get(best_name), best_score
+
+    def search_skills(self, query: str, domain: Optional[str] = None, limit: int = 20) -> List[AgentSkillMetadata]:
+        """High-speed keyword and substring search across all registered skills."""
+        scores = self._score_all(query, domain)
+        if not scores:
+            return self.list_skills(domain=domain, limit=limit)
 
         sorted_names = sorted(scores.keys(), key=lambda n: scores[n], reverse=True)
         return [self._skills[n] for n in sorted_names[:limit] if n in self._skills]
 
-    def execute_skill(self, name: str, params: Dict[str, Any]) -> Dict[str, Any]:
-        """Executes a registered skill handler or returns synthetic execution output."""
+    def execute_skill(
+        self,
+        name: str,
+        params: Dict[str, Any],
+        dispatcher: Optional[Callable[[str, str, Dict[str, Any]], Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        """Run a skill and report only what actually happened.
+
+        Two honest paths, and no third:
+          * a registered handler does the work and its own return value is passed
+            through with the skill's identity filled in;
+          * otherwise the skill's work order is handed to a model, and whatever
+            that model really returned is what comes back -- or an honest failure.
+
+        An earlier version had a third path: with no handler registered it still
+        returned `success: True` and `status: "executed"`, with the skill's own
+        description echoed into `output`. Every catalogued skill took that path,
+        so the whole catalog reported success without any work having run.
+
+        `dispatcher` exists so callers and tests can supply the model step
+        without a running Ollama. It receives (skill_name, rendered_prompt,
+        params) and must return a dict carrying its own `success` and `output`.
+        """
         skill = self.get_skill(name)
         if not skill:
             return {"success": False, "error": f"Skill '{name}' not found in catalog."}
 
-        if name in self._handlers:
+        handler = self._handler_for(name)
+        if handler is not None:
             try:
-                return self._handlers[name](params)
-            except Exception as e:
-                return {"success": False, "error": f"Error executing skill {name}: {e}"}
+                result = handler(params)
+            except Exception as exc:
+                return {
+                    "success": False,
+                    "skill": skill.name,
+                    "domain": skill.domain,
+                    "status": "handler_error",
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            if not isinstance(result, dict):
+                return {
+                    "success": False,
+                    "skill": skill.name,
+                    "domain": skill.domain,
+                    "status": "handler_error",
+                    "error": f"handler returned {type(result).__name__}, expected a dict",
+                }
+            result.setdefault("skill", skill.name)
+            result.setdefault("domain", skill.domain)
+            result.setdefault("status", "handled")
+            result.setdefault("execution_mode", "handler")
+            if "success" not in result:
+                # A handler that returned without raising ran its code, so it
+                # counts as successful -- but only if its own status word agrees.
+                handler_status = result.get("status")
+                result["success"] = (
+                    True if handler_status is None
+                    else str(handler_status).lower() in {"ok", "success", "handled"}
+                )
+            return result
 
-        # Default standard execution response
-        return {
+        run = dispatcher or self._dispatch_to_model
+        task = str(params.get("task", "") or "")
+        raw_context = params.get("context")
+        context = raw_context if isinstance(raw_context, dict) else {}
+        prompt = skill.build_prompt(task, context)
+
+        # The budget is checked here, before any dispatcher runs, so it applies to
+        # an injected dispatcher too. A dispatcher stands in for a model call, so
+        # enforcing only on the default path would leave the cheapest-to-reach
+        # route to the model ungated.
+        governor = params.get("_governor")
+        if governor is not None and hasattr(governor, "check"):
+            try:
+                governor.check(skill.name, estimated_tokens=_estimate_tokens(prompt))
+            except Exception as exc:
+                return {
+                    "success": False,
+                    "skill": skill.name,
+                    "domain": skill.domain,
+                    "status": "budget_refused",
+                    "error": f"Refused before making the call: {exc}",
+                }
+
+        try:
+            result = run(skill.name, prompt, dict(params))
+        except Exception as exc:
+            return {
+                "success": False,
+                "skill": skill.name,
+                "domain": skill.domain,
+                "status": "dispatch_error",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+        if not isinstance(result, dict):
+            return {
+                "success": False,
+                "skill": skill.name,
+                "domain": skill.domain,
+                "status": "dispatch_error",
+                "error": f"dispatcher returned {type(result).__name__}, expected a dict",
+            }
+
+        result.setdefault("skill", skill.name)
+        result.setdefault("domain", skill.domain)
+        result.setdefault("execution_mode", "model")
+        result.setdefault("status", "generated" if result.get("success") else "not_generated")
+        if result.get("success"):
+            # A model answered. That is not the same as an artifact having been
+            # built and checked, so it is not reported as verified.
+            result["verified"] = False
+            result["unverified_reason"] = (
+                "A model answered this skill's work order. No artifact was executed or "
+                "independently checked."
+            )
+        return result
+
+    def _dispatch_to_model(self, name: str, prompt: str, params: Dict[str, Any]) -> Dict[str, Any]:
+        """Hand a skill's work order to Saleha's model and report what came back.
+
+        The budget is checked by `execute_skill` before it gets here, so this
+        method only has to account for the call after it happens -- with the
+        token count the provider actually reported rather than an estimate.
+        """
+        model = str(params.get("model") or "auto")
+        governor = params.get("_governor")
+
+        try:
+            from saleha.agents.base_agent import BaseAgent
+        except Exception as exc:
+            return {
+                "success": False,
+                "error": (
+                    "Saleha's model runtime could not be imported: "
+                    f"{type(exc).__name__}: {exc}"
+                ),
+            }
+        try:
+            agent = BaseAgent(role=f"AgentSkill: {name}", model=model)
+        except Exception as exc:
+            return {
+                "success": False,
+                "error": f"Could not start model '{model}': {type(exc).__name__}: {exc}",
+            }
+        try:
+            response = agent.think(prompt)
+        except Exception as exc:
+            return {
+                "success": False,
+                "model_used": model,
+                "error": f"Model call failed: {type(exc).__name__}: {exc}",
+            }
+
+        model_used = getattr(response, "model_used", None) or model
+        content = str(getattr(response, "content", "") or "").strip()
+        spend: Optional[Dict[str, Any]] = None
+        if isinstance(governor, object) and hasattr(governor, "record"):
+            tokens_used = getattr(response, "tokens_used", None)
+            completion = int(tokens_used) if isinstance(tokens_used, int) else 0
+            entry = governor.record(
+                name, model_used,
+                prompt_tokens=_estimate_tokens(prompt),
+                completion_tokens=completion,
+                prompt_tokens_estimated=True,
+            )
+            spend = entry.to_dict()
+
+        if not getattr(response, "success", False) or not content:
+            reason = getattr(response, "error", "") or getattr(response, "error_message", "") \
+                or "the model returned an empty response"
+            return {
+                "success": False,
+                "model_used": model_used,
+                "error": f"Model '{model_used}' produced no usable answer: {reason}",
+                "spend": spend,
+            }
+        result: Dict[str, Any] = {
             "success": True,
-            "skill": skill.name,
-            "domain": skill.domain,
-            "status": "executed",
-            "message": f"Successfully executed AgentSkill '{skill.name}' in domain '{skill.domain}'.",
-            "params_received": params,
-            "output": f"Applied {skill.description} logic successfully."
+            "output": content,
+            "model_used": model_used,
         }
+        if spend is not None:
+            result["spend"] = spend
+        return result
 
     def get_stats(self) -> Dict[str, Any]:
-        """Returns catalog statistical distribution."""
+        """Catalog distribution, separating skills that hold code from skills that do not.
+
+        Tested code handlers are materialized first so the split is a property of
+        the catalog rather than of which skills this process happened to run: the
+        numbers would otherwise understate what the catalog can do, and change
+        from run to run.
+        """
+        self._load_deterministic_handlers()
         domain_counts = {d: len(skills) for d, skills in self._domain_index.items()}
+        with_code = len(self._handlers)
         return {
             "total_skills": len(self._skills),
             "total_domains": len(self.DOMAINS),
             "domain_breakdown": domain_counts,
-            "total_indexed_keywords": len(self._keyword_index)
+            "total_indexed_keywords": len(self._keyword_index),
+            "skills_with_code_handler": with_code,
+            "skills_run_by_model": len(self._skills) - with_code,
         }
 
     def _initialize_catalog(self):
@@ -776,12 +1180,18 @@ class SkillCatalog:
             ])
         ]
 
-        for domain, _, skill_names in remaining_domains:
+        for domain, domain_title, skill_names in remaining_domains:
             specs = []
             for skill_name in skill_names:
                 words = skill_name.replace("-", " ").split()
                 human_title = " ".join(w.capitalize() for w in words)
-                desc = f"Executes specialized {human_title} operations adhering to AgentSkills standard specifications."
+                # Was "Executes specialized <X> operations adhering to AgentSkills
+                # standard specifications" -- boilerplate that described an
+                # execution this catalog never performed.
+                desc = (
+                    f"{human_title} specialist for {domain_title}. Produces the artifact "
+                    f"for the task via Saleha's model; no code handler is registered."
+                )
                 keywords = [w.lower() for w in words]
                 specs.append((skill_name, desc, keywords))
             self._batch_register(domain, specs)
@@ -812,7 +1222,8 @@ class SkillCatalog:
                 },
                 tags=[domain] + keywords[:3],
                 version="2.6.0",
-                is_executable=True
+                is_executable=True,
+                prompt_template=self.WORK_ORDER,
             )
             self.register_skill(skill)
 

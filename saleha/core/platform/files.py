@@ -53,7 +53,7 @@ def read_file(path: str, head: int = 0, tail: int = 0) -> str:
 def write_file(path: str, content: str) -> str:
     """Create or overwrite a text file (parent folders are made)."""
     from saleha.core.harness.approval_gate import approve
-    if not approve("write_file", f"Write file: {(path or '')[:120]}"):
+    if not approve("file_write", f"Write file: {(path or '')[:120]}"):
         raise FileToolError("Execution Blocked: human approval denied/required.")
     full = _resolve(path)
     try:

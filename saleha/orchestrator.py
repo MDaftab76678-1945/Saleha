@@ -506,6 +506,27 @@ class SalehaOrchestrator:
             if active_profile:
                 profile_context = f"\n\n{active_profile.format_persona_prompt()}\n"
 
+            # Catalogued AgentSkill guidance. The 1,000+ skill catalog and the
+            # bundled personas used to be unreachable from a run: nothing here
+            # consulted them, so they only existed to be listed by the CLI. A
+            # strong match now contributes its work order to the same
+            # `profile_context` the persona prompt uses, so it reaches the
+            # planner and the coder.
+            matched_catalog = None
+            try:
+                from saleha.core.skills.skill_catalog import skill_catalog
+                skill_catalog.load_personas()
+                matched_catalog = skill_catalog.best_skill(user_goal, min_score=10)
+            except Exception as catalog_err:
+                log += f"AgentSkill lookup failed (non-fatal): {catalog_err}\n"
+            if matched_catalog:
+                profile_context += (
+                    f"\n\n[AgentSkill: {matched_catalog.name} | domain: {matched_catalog.domain}]\n"
+                    f"{matched_catalog.prompt_template}\n"
+                )
+                log += (f"AgentSkill guidance applied: '{matched_catalog.name}' "
+                        f"({matched_catalog.domain}).\n")
+
             # Repo context packing (Aider-style): a task-relevant repo map is
             # given to the Coder within budget, for real-project awareness.
             repo_note = ""

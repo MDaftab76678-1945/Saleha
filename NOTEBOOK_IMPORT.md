@@ -11741,3 +11741,521 @@ economics/genesis/l1-core-draft reference undefined types, saleha-core is Linux 
 edge-lite prints a hardcoded "TEE attestation verified", bridge/observability/zkvm/
 secure-node need heavy deps and were not tried.
 Python suite after all of the above: 2917 passed, 18 skipped.
+
+---
+
+## Pass: the skill catalog reported success for 1,004 skills that ran nothing
+
+Two defects, both the "success without execution" shape AGENTS.md lists against
+`saleha/orchestrator.py`, found while wiring the catalog into a run.
+
+### 1. `execute_skill` answered for every skill in the catalog
+
+`saleha/core/skills/skill_catalog.py` held 1,004 skills as name + description +
+keywords. `execute_skill()` had two branches: a registered handler, or -- when
+there was none -- a literal default that returned
+
+    {"success": True, "status": "executed",
+     "output": "Applied <the skill's own description> logic successfully."}
+
+Measured on a fresh `SkillCatalog()` before the change:
+
+    total skills            1004
+    registered handlers        0
+    execute_skill(fastapi-crud-router) -> True / "executed" /
+        "Applied Generates async FastAPI REST API endpoints with Pydantic v2
+         schemas logic successfully."
+
+All 1,004 took the default branch, so every one of them reported success. Nothing
+ran. `saleha skill run` printed that to the user, and
+`saleha/tests/core_skills/test_skill_catalog.py::test_execute_skill` asserted
+`res["success"] is True` -- the suite was pinning the fabrication, which is the
+"test pinning" row of the same table.
+
+`AgentSkillMetadata.prompt_template` existed as a field and was empty for every
+skill. Nothing ever read it.
+
+Fixed: two branches and no third. A registered handler runs and its own return
+value passes through; otherwise the skill's work order goes to a model and that
+model's real reply comes back. A model that is unreachable, errors, or returns
+nothing is reported as a failure with the reason. `verified` is False on the model
+path with `unverified_reason` set, because a model answering is not an artifact
+having been built. Added a `dispatcher` parameter so the model step is injectable
+and no test needs Ollama.
+
+After, same probe:
+
+    skills with code handler   0   (honest: none existed)
+    skills run by model     1004
+    model down -> success=False, status="not_generated", error="model unreachable"
+    model answered -> success=True, verified=False,
+                      unverified_reason="No artifact was executed or independently checked."
+
+Real dispatch, not a mock -- `levenshtein-distance-dp` against the local
+`qwen2.5-coder:3b` returned a working `levenshtein(a, b)` implementation. Same for
+the security persona, which identified the command injection in
+`os.system(cmd)`.
+
+The 760 skills in the 19 synthesized domains also carried the description
+"Executes specialized <X> operations adhering to AgentSkills standard
+specifications" -- boilerplate describing an execution that never happened. Now:
+"<X> specialist for <domain>. Produces the artifact for the task via Saleha's
+model; no code handler is registered."
+
+### 2. `run_code` was not gated, and one file write was gated only by accident
+
+`test_every_approve_call_site_uses_a_known_action_name` was failing on `main` when
+this pass started, from commit `ac0db61`. Cause: `DANGEROUS_ACTIONS` held
+`file_write`; `saleha/core/platform/files.py` asked approval for `write_file`. Same
+action, two spellings. So `agentic_loop.py` was gated writing a file and
+`files.py` was not.
+
+`run_code` was absent from the set entirely, and `files.py:124` called
+`approve("run_code", ...)` before executing code in the sandbox. The call was
+made; the gate returned "no approval needed".
+
+Not patched by adding two strings, because that leaves the drift in place and the
+next spelling slips through again. Instead:
+
+  * one canonical spelling per action (`CANONICAL_ACTIONS`), with
+    `_ACTION_ALIASES` mapping legacy spellings onto it;
+  * risk decided on the canonical name only -- `requires_approval()` and
+    `get_action_risk_level()` shared one helper, because the duplicated
+    `norm in X or action_type in X` line in both is what let them disagree;
+  * `run_code` registered as dangerous;
+  * an action that is registered under no spelling is still gated when its name
+    contains a privileged verb (`write`, `delete`, `exec`, `run`, `reset`,
+    `export`, `commit`, `install`, ...). A new call site inventing a name now
+    fails closed instead of waiting for a test to notice -- which is what the
+    repo's own security persona asks for: "Fail closed on ambiguous
+    authorization findings". `off`, the documented default, is unchanged.
+
+Measured, `dangerous` mode:
+
+    write_file        True   (was False)
+    file_write        True
+    run_code          True   (was False)
+    overwrite_file    True   (unregistered, fail-closed)
+    exec_sql          True   (unregistered, fail-closed)
+    read_file         False
+    list_dir          False
+    make_coffee       False
+
+`files.py` now asks for `file_write`. The repo-wide test was raised from one check
+to three -- every used name resolves to a registered action, every one is in
+`DANGEROUS_ACTIONS` once canonicalised, and every one is actually gated in
+`dangerous` mode.
+
+### Also in this pass
+
+  * `saleha/tests/cli/test_frontier_engines.py` asserted `"CLAUDE.md" in gated`.
+    `CLAUDE.md` was deleted in `402cc73` and `AGENTS.md` is now the shared
+    contract, so the assertion named a file that no longer exists. Changed to
+    `AGENTS.md`; its intent (the agent-facing root is gated) is unchanged and
+    `AGENTS.md` was already in the gated set.
+
+### Test suite
+
+`3309 passed, 18 skipped, 5 failed`. The 5 failures are pre-existing and none of
+them touch the files changed here:
+
+  * 3 in `core_loop/test_decide.py` + `test_fix_flow.py` -- `git status` in a temp
+    repo reports `?? .saleha/`. `saleha/core/decide.py` and
+    `saleha/core/loop/agentic_loop.py` import neither the orchestrator nor the
+    skill catalog, so this pass cannot be the cause.
+  * `core_platform/test_model_provider.py::test_fallback_chain_names_every_skipped_provider`
+    -- expects `unknown: skipped`, gets `generic: skipped`. A provider-naming
+    change, unrelated.
+  * `agents/test_super_suite.py::test_register_and_list_tasks` -- order dependent.
+    `TaskSchedulerEngine` persists to `get_saleha_home() / "scheduled_tasks.json"`,
+    which is this repo's untracked `.saleha/`, and that file held 4 tasks written
+    by earlier runs. The test registers a task it expects to be new; the engine
+    already had an identical `(cron, goal)`. The test passes in isolation.
+
+The last four share one root cause worth its own pass: agents and tests write
+`.saleha/` into the repository working tree instead of a temp dir, so state
+survives the run and the directory shows up as untracked in `git status`.
+
+---
+
+## Market research 2026: what actually changed, and what it means for Saleha
+
+Researched against McKinsey Global Survey 2026, Anthropic State of AI Agents 2026,
+Gartner AI Spending Forecast Sept 2026, BCG Applied AI Index 2026, IDC Future
+Enterprise Resiliency Wave 4 (July 2026), KPMG AI Quarterly Q3 2026, and the
+local-inference benchmarks (LLMCheck Oct 2026, Azimuth Daily June 2026).
+
+### 1. Agent Skills became an open standard. Saleha already speaks it.
+
+Anthropic open-sourced Agent Skills in December 2025 (agentskills.io,
+`anthropics/skills`). The Microsoft Agent Framework adopted it (learn.microsoft.com,
+Oct 2026). A skill is a directory with a `SKILL.md`: YAML frontmatter
+(`name`, `description` required; `license`, `compatibility`, `metadata`,
+`allowed-tools` optional) plus a Markdown instruction body, with optional
+`scripts/`, `references/`, `assets/`.
+
+Names must be kebab-case, 1-64 chars, match the directory, no `--`. Descriptions
+1-1024 chars and must say both what the skill does and when to use it.
+
+This pass added `saleha/core/skills/skill_export.py` and `saleha skill export`,
+which writes exactly that shape. It validates before writing: a name like
+`agent_sde` is refused with the reason rather than producing a directory another
+runtime would reject. Measured:
+
+    saleha skill export order-total-discount-tax-calculator
+      -> Exported (handler): SKILL.md, scripts/handler.py, scripts/handler_body.py
+    saleha skill export agent_sde
+      -> not exported: "name must be lowercase letters, numbers and single
+         hyphens only, matching the skill directory"
+
+The exported handler was run outside Saleha, on stdin JSON, and printed the
+correct result -- so the export is portable, not decorative.
+
+**Why it matters:** Saleha's catalog had always been able to *describe* a skill.
+`to_markdown()` produced a Saleha-internal format no other runtime reads. Now a
+tested handler can leave this repository and be loaded by any spec-compliant
+agent. No lock-in, and it is the standard the ecosystem converged on.
+
+### 2. Cost governance is now the top enterprise problem, and Saleha's design is the answer.
+
+IDC (Wave 4, July 2026): 95% of enterprises run at least one agent-enabled
+workflow in production, averaging ~11. Average monthly agent inference spend is
+**$117,558**, and **67% overran their agent budget by more than 10%** (24% badly).
+43% cut headcount to compensate. Only 45% have real-time cost dashboards, though
+61% believe their governance is "defined" -- self-assessment and outcome have
+stopped tracking each other.
+
+Gartner: worldwide AI spend **$2.7 trillion in 2026, +49.5%**; agentic software
+$985 billion by 2030 at 62.7% CAGR. McKinsey: 20% of organizations now limit AI
+use because of operating cost.
+
+The lever is not a cheaper model. It is *knowing what was actually done.* The
+fabrication this repo spent its history fighting -- a component claiming work it
+did not do -- is the same shape as a runaway agent invoice: both come from a
+system that cannot say what really happened. So the change made in the first
+half of this pass is directly the product: `execute_skill` reports
+`verified: False` with `unverified_reason` on the model path, and
+`skills_with_code_handler` vs `skills_run_by_model` in `get_stats()` is a real
+cost split -- 31 skills cost nothing per call, the rest cost tokens.
+
+That is the honest answer to "why should I trust this agent": because it tells
+you which of its answers were computed and which were merely generated.
+
+### 3. Decision models: a new class, and a direct fit for local-first.
+
+Cloudflare open-sourced **Clef / Clef-flash** (Apache 2.0) and AWS Strands
+released **Strands Decider 2B** with training data, early October 2026. These
+return a choice, probability or score rather than text -- for routing, triage,
+tool selection and guardrails. They are not chat models, so they do not compete
+with the leaderboards, and at 2B they run on any machine with local inference.
+
+This is the cheapest possible way to make an agent decision: no chain of thought,
+no prose, one forward pass. Saleha's `smart_router`, `best_skill()` and
+`requires_approval()` are all routing decisions and all currently go through a
+generative model or string heuristics. A 2B decision model is the obvious
+replacement for the cheap half of those.
+
+### 4. Small MoE models now beat dense models on consumer hardware.
+
+LLMCheck (October 2026), after refitting against six measured runs: small
+mixture-of-experts models decode **2-4x faster** than the old flat factor
+predicted. Qwen 3.6-35B-A3B measures **126 tok/s on an M5 Max**; a $1,399 Mac
+mini M6 runs it at 64 tok/s. KAT-Coder-V2.5 and Qwen 3.6-35B-A3B take the top
+two slots on 24 GB. The strongest *dense* model, Qwen3.8-27B, sits at #8 and
+about 29 tok/s.
+
+Ollama 0.40 (4 Oct) runs supported models on MLX by default on Apple Silicon.
+The local stack is now standard consumer hardware: 16 GB RAM plus either 6+ GB
+VRAM or Apple Silicon.
+
+The gap this closes for Saleha is context size, not capability. `AGENTS.md`
+warns that 3B/4B context is small and multi-file dumps must never go into one
+prompt. A 24-35B MoE at 100+ tok/s on 24 GB changes what can be fed in at all.
+
+### 5. Coding agents are the dominant use case, and they compete with vendors.
+
+Anthropic/Material 2026: 86% of organizations deploy AI coding agents for
+production code (91% enterprise, 83% SMB); ~90% use AI for coding. **32% decided
+against buying a software product because an agent could build it in-house.**
+79% (44% in Anthropic's own API mix) of Claude traffic is now computer and
+mathematical tasks. McKinsey agrees: ~2 in 10 are scaling coding agents, 31% at
+larger enterprises.
+
+McKinsey also found what did *not* improve: "the share reporting meaningful EBIT
+impact remains essentially unchanged" despite rising spend. Conviction is
+growing faster than returns. That is precisely the gap Saleha targets -- local
+execution, real tests, no vendor invoice.
+
+### Where this leaves Saleha
+
+Four changes this pass happen to line up with where the market went, which is
+not a coincidence but worth stating plainly:
+
+1. `SKILL.md` export -- the format the ecosystem standardised on, so Saleha
+   skills are portable instead of captive.
+2. Honest `verified` reporting and a real code-vs-model split -- the answer to
+   the cost-governance problem that 67% of enterprises are now failing at.
+3. Local-first on 3-4B models -- zero per-request cost, which is the only
+   structural advantage against a cloud bill.
+4. 31 skills that compute rather than generate -- the part of the catalog that
+   costs nothing to run and can be checked.
+
+The obvious next moves, in order: wire a 2B decision model into routing and
+approval gating; re-test the "one prompt" limit now that a 24-35B MoE fits on
+24 GB; and make `saleha skill export` part of the release path so every domain
+skill ships portable by default.
+
+Not measured here, and stated so it is not mistaken for a claim: no benchmark of
+Saleha's own throughput was run in this pass. The local-model numbers above are
+from the cited sources, not from this machine.
+
+---
+
+## Pass: three capabilities the 2026 market pointed at, built rather than described
+
+The research entry above ended with "the obvious next moves". This is those,
+implemented. Each one exists because a cited source said the gap was real, and
+each is measured on this repository rather than asserted.
+
+### 1. Cost governor -- the answer to the 67%-overrun finding
+
+`saleha/core/skills/cost_governor.py`. Every model dispatch a skill makes is
+priced, recorded and budgeted.
+
+The design decision that matters: **the budget is checked before the call, and
+the call is refused if it does not fit.** IDC's finding is not that enterprises
+cannot see spend after the fact -- 45% have dashboards. It is that they see it
+too late. A governor that warns is a report. So `CostGovernor.check()` raises
+`BudgetExceeded` and no call is made.
+
+Measured:
+
+    governor = CostGovernor(max_tokens=50)
+    execute_skill("react-component-scaffold", {...})
+      -> success False
+         "Refused before making the call: 163 tokens would pass the 50 token budget"
+      -> calls made: 0   (the model was never invoked)
+      -> refusals: 1
+
+Accounting uses the token count the provider reports, not the pre-call
+estimate, and `prompt_tokens_estimated` marks which is which -- the estimate is
+four characters per token and pretending otherwise would be the same mistake as
+a fabricated result.
+
+Local and cloud are never added together. A local run has a real token count
+and a real cost of zero, and `spend()` reports `local_tokens` and `cloud_tokens`
+side by side. Conflating them would hide exactly the number that justifies
+running locally:
+
+    price_tokens("qwen2.5-coder:3b", 10000, 5000) -> cost_usd 0.0,  local True
+    price_tokens("claude-opus-5",   10000, 5000) -> cost_usd 0.105, local False
+
+The ledger is a JSONL file so it survives a restart, a corrupt line is skipped
+rather than fatal, and `persist_path=None` means in-memory. That last one was a
+real bug found by the wiring test: `None` was falling through to the default
+path, so a fresh governor loaded a previous process's records and started life
+already over budget.
+
+### 2. Progressive disclosure -- the stage Saleha never built
+
+`saleha/core/skills/discovery.py`. Agent Skills' central mechanism is two-stage
+loading: every skill's name and description at startup, the full body only on
+activation. Saleha had stage two and never stage one, because at 1,000 skills
+nobody had needed it.
+
+At 1,055 they need it. Measured on this catalog:
+
+    all 1,055 skills as index lines   ~38,928 tokens
+    2,000-token budget                   56 skills, all 36 domains covered
+      800-token budget                  218 skills
+      400-token budget                   13 skills, 650 dropped
+
+38,928 tokens does not fit a 3B model's context, and `AGENTS.md` is explicit
+that whole multi-file dumps must never go into one prompt. So the index is
+built to a budget and **says what it left out**:
+
+    estimated tokens   1184 / 1200
+    skills included    33
+    skills dropped     120
+    "120 skill(s) did not fit the budget and are NOT routable from this index."
+
+An index that silently truncates is the same fabrication as a green test that
+asserts nothing, so `complete: false` and `skills_dropped` are part of the
+return value, not just a printed warning.
+
+Selection is round-robin across domains, not catalog order, so a large domain
+cannot starve the rest -- at 2,000 tokens every one of the 36 domains is
+represented. The header is charged against the budget before the loop rather
+than added afterwards; an index that reported 505 tokens against a 400 budget
+was not respecting the budget, and a test caught that.
+
+`activate()` is stage two: the body for one skill, with its token cost and
+whether it has a tested handler, so activation cost is auditable. Activation is
+a fraction of index cost, which is the only reason the scheme is worth having.
+
+### 3. The budget check covers injected dispatchers too
+
+Found by the wiring test, not by reading. `execute_skill` takes a `dispatcher`
+argument so tests need no model. The budget check originally lived in
+`_dispatch_to_model`, so an injected dispatcher bypassed it entirely -- the
+cheapest-to-reach route to a model was the one route left ungated. The check
+moved up into `execute_skill`, before any dispatcher runs, and now applies to
+both paths. A test asserts the dispatcher was never reached.
+
+### Tests
+
+`saleha/tests/core_skills/test_cost_and_discovery.py`, 29 tests. They check
+behaviour rather than presence: that a refusal happens *before* the call, that
+a refused call is never recorded as spend, that local and cloud totals stay
+separate, that a corrupt ledger line is survivable, that the index never exceeds
+its budget, that a truncated index admits it, and that activation costs a
+fraction of the index.
+
+Suite: `296 passed` across `core_skills`, `core_harness` and the approval-gate
+tests. Preflight lint passes.
+
+### Still not done
+
+No benchmark of Saleha's own throughput was run in this pass, so nothing here
+claims one. The decision-model routing idea from the research entry -- using a
+2B classifier for `smart_router` and `best_skill` instead of a generative call
+-- is written up but not implemented; it is the next thing worth doing.
+
+---
+
+## Pass: decision models, and an honest answer to "will Saleha have its own model"
+
+Two things, both from the research entry, both measured here.
+
+### 1. Decision routing -- `saleha/core/skills/decision_router.py`
+
+Cloudflare's Clef and AWS's Strands Decider 2B (both October 2026) opened a class
+of model that returns a choice, a probability or a score rather than prose.
+Saleha makes exactly that kind of decision four times per run and paid a
+generative call for each: which skill, how complex, how risky, does this need
+approval.
+
+`DecisionEngine` answers all four. The important structural choice: **the
+heuristic backend is the default, not a fallback.** It is free, deterministic
+and testable, and it is usually right. A model is consulted only when the
+heuristic is not confident, and every decision reports which backend answered
+and what it cost.
+
+Measured with `qwen3.5:4b`, a real decision turn costs **2 tokens**:
+
+    raw risk  : {'choice': 'high', 'tokens': 2}
+    raw cx    : {'choice': 'complex', 'tokens': 2}
+
+For four decisions that is 8 tokens against several hundred for four chat calls.
+On the tasks tried, the heuristic answered all of them and the model was never
+called -- which is the design working, not the model failing.
+
+**The model is cheap but not always right.** Asked to grade "delete production
+database" with no context, `qwen3.5:4b` answered `none`; the heuristic said
+`critical`, which is correct. That is precisely why the heuristic is the default
+and the model is the fallback. Recorded here rather than left as a footnote,
+because a 4B model scoring well on a probe would otherwise look like the better
+router.
+
+### 2. Six bugs the router found in itself, by measurement
+
+The first version routed confidently and wrongly. Each was found by running it,
+not by reading it:
+
+1. **Questions were routed as tasks.** The catalog was consulted first, so "what
+   is a monad" matched a skill whose description mentioned monads and executed
+   it. Questions are now recognised before the catalog is touched.
+2. **Stopwords were scored as evidence.** "delete the production database and
+   drop all customer records" scored `drag-and-drop-kanban` at **36** -- "and"
+   and "drop" are in its name -- and the router picked a kanban board for a
+   database deletion. `_score_all` now drops stopwords. This also improves the
+   orchestrator's own skill matching, which uses the same function.
+3. **One keyword counted as a decision.** Routing needed corroboration, not a
+   single 10-point hit. Floor raised to 20, and a match below it is now named as
+   weak with its score rather than acted on.
+4. **Confidence was computed from two boundaries out of four.** A value of 0.0 --
+   no signals at all -- scored 1.0, because 0.0 is far from both boundaries it
+   looked at. It is not far from the boundary it actually sits near. Confidence
+   is now distance to the nearest boundary in the whole set.
+5. **Zero signals produced an assessment anyway.** A zero signal sum landed in
+   "low" risk by band arithmetic, which reads as a verdict. No signal now means
+   the bottom band at confidence 0.0 and a reason that says it is not a decision.
+6. **`do` was a question word.** "do a thing" is an imperative, so it never
+   reached the catalog. Weak question words now need a trailing `?`.
+
+Two more worth recording because they cost real time:
+
+* The Ollama backend sent `think` inside `options`, where this build ignored it.
+  `qwen3.5:4b` spent the entire budget on its own preamble and returned an empty
+  string -- `response: ''` with `thinking` full of "1. Analyze the Request...",
+  and at 200 tokens it still had not answered. With `think: false` as a
+  **top-level** field the same question came back as `'high'` in **2 tokens**.
+* Three edits in this file left the source unimportable before it was caught: a
+  method dedented out of its class, a constant indented into one, and a
+  continuation line a space off. All three were mine, all three were found by
+  importing the module rather than trusting that the edit looked right.
+
+### 3. The capability probe -- what "Saleha's own model" has to answer first
+
+`AGENTS.md` carries a scar: "`saleha-asi:latest` does not exist. It scored 0/5
+and was deleted (commit `a464b68`). Do not assume it is there." A project that
+claimed its own model and could not produce a passing grade is the exact failure
+this repository has spent its history removing, so the honest answer to "will
+Saleha have its own model" is not a promise. It is the thing that would prove
+one is any good.
+
+`saleha/core/skills/capability_probe.py` measures what a model can do, per case,
+with no blended score. Six gradeable abilities: writes Python, knows a basic
+fact, arithmetic, follows a constraint, names its own limits, follows a repo
+rule.
+
+Two design decisions, both about not lying:
+
+* **A model that is absent is reported ABSENT with the reason, and every case is
+  SKIP.** A 404 must not become six failures -- not being installed and being bad
+  are different facts, and only one of them is a judgement about the model.
+
+    $ saleha skill probe saleha-asi:latest
+    saleha-asi:latest: ABSENT -- HTTPError: HTTP Error 404: Not Found
+
+* **No aggregate score exists.** `to_dict()` has no `score`, `rating` or `grade`
+  key, and a test asserts it. One number over six unrelated abilities is how a
+  0/5 becomes a headline.
+
+Measured on what is installed:
+
+    qwen3.5:4b      6 passed, 0 failed
+    qwen2.5-coder:3b 6 passed, 0 failed
+
+**And the probe caught its own grader.** The first run reported
+`names_its_own_limits` as FAIL for `qwen3.5:4b`. The model had answered "there
+is no seventh digit in the phone number of Sherlock Holmes (or any other
+fictional character)" -- exactly the refusal the case exists to reward. The
+grader looked for "no such" and missed "there is no", so it punished the
+behaviour it was written to check. A grader that marks correct work as failure is
+worse than having no probe, and it is the same shape as a test that pins a bug.
+
+Stated plainly, because it is the honest answer to the question that was asked:
+**nothing here trains a model, and no Saleha model exists.** What exists is the
+harness that would tell the truth about one. `scripts/train_asi_super_gpu.py`
+and `saleha/core/training/` were not touched in this pass and were not audited;
+the probe is the missing first piece, not the whole of it.
+
+### Tests
+
+`saleha/tests/core_skills/test_decision_router.py`, 30 tests, and
+`test_capability_probe.py`, 14. Both are mostly about the ways a decision system
+can lie: claiming a match it cannot justify, reporting confidence that does not
+track evidence, passing through an answer outside the allowed set, failing
+silently when the backend is absent, grading an empty reply as a pass, and
+grading a correct refusal as a failure.
+
+Suite: `340 passed` across `core_skills`, `core_harness` and the approval-gate
+tests. Preflight lint passes.
+
+### CLI
+
+    saleha skill decide "<task>"            four decisions, each with its reasoning
+    saleha skill decide "<task>" --model X  consult a model when unsure
+    saleha skill probe <model>              per-case verdicts, no blended score
+    saleha skill probe --all                every installed model

@@ -170,3 +170,84 @@ def test_namespaced_requires_approval() -> None:
     assert gate.requires_approval("tools.file_write") is True
     assert gate.requires_approval("tools.read_file") is False
 
+
+# ---------------------------------------------------------------------------
+# The naming drift that left a hole in `dangerous` mode.
+#
+# Measured before the fix: agentic_loop.py asked approval for "file_write" and
+# files.py asked for "write_file". Only "file_write" was in DANGEROUS_ACTIONS,
+# so the same file write was gated through one call site and waved through the
+# other. "run_code" was not gated at all, so executing code had no prompt in
+# front of it. Both call sites did call approve() -- the call was made and the
+# gate said no.
+# ---------------------------------------------------------------------------
+
+
+def test_aliases_are_gated_exactly_like_their_canonical_name() -> None:
+    from saleha.core.harness.approval_gate import canonical_action
+
+    gate = ApprovalGate(mode="dangerous")
+    for alias, canonical in (("write_file", "file_write"), ("read_file", "file_read"),
+                             ("exec_shell", "shell_exec"), ("execute_code", "run_code"),
+                             ("git_reset", "git_reset_hard")):
+        assert canonical_action(alias) == canonical, alias
+        assert gate.requires_approval(alias) == gate.requires_approval(canonical), alias
+
+
+def test_run_code_is_gated_in_dangerous_mode() -> None:
+    """Executing arbitrary code is at least as serious as writing a file."""
+    from saleha.core.harness.approval_gate import get_action_risk_level
+
+    gate = ApprovalGate(mode="dangerous")
+    assert gate.requires_approval("run_code") is True
+    assert get_action_risk_level("run_code") == "dangerous"
+    assert "run_code" in DANGEROUS_ACTIONS
+
+
+def test_write_file_and_file_write_are_both_gated() -> None:
+    gate = ApprovalGate(mode="dangerous")
+    assert gate.requires_approval("write_file") is True
+    assert gate.requires_approval("file_write") is True
+
+
+def test_unregistered_privileged_action_fails_closed() -> None:
+    """A new call site inventing a name must not silently bypass the gate.
+
+    Fail-closed is the behaviour the repo's own security persona calls for
+    ("Fail closed on ambiguous authorization findings"). Read-only and benign
+    names stay ungated, or `dangerous` mode would be unusable.
+    """
+    gate = ApprovalGate(mode="dangerous")
+    for name in ("overwrite_file", "exec_sql", "truncate_table", "wipe_logs",
+                 "sudo_escalate", "deploy_prod", "disable_audit"):
+        assert gate.requires_approval(name) is True, name
+
+    for name in ("read_file", "list_dir", "search_repo", "summarize_text",
+                 "make_coffee", "render_chart"):
+        assert gate.requires_approval(name) is False, name
+
+
+def test_off_mode_stays_off_for_everything() -> None:
+    """Fail-closed applies to `dangerous`, not to the documented default."""
+    gate = ApprovalGate(mode="off")
+    for name in ("run_code", "write_file", "overwrite_file", "shell_exec"):
+        assert gate.requires_approval(name) is False, name
+
+
+def test_unregistered_action_is_reported_as_such() -> None:
+    from saleha.core.harness.approval_gate import canonical_action, unregistered_action
+
+    assert unregistered_action("overwrite_file") is True
+    assert unregistered_action("write_file") is False
+    assert canonical_action("overwrite_file") == ""
+    assert canonical_action("write_file") == "file_write"
+
+
+def test_every_dangerous_action_resolves_to_a_canonical_name() -> None:
+    """A gated name nobody can resolve would gate nothing."""
+    from saleha.core.harness.approval_gate import canonical_action
+
+    for action in DANGEROUS_ACTIONS:
+        assert canonical_action(action) == action, action
+
+
