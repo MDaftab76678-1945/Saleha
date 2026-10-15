@@ -52,6 +52,18 @@ for _var, _dirname in (("RUSTUP_HOME", ".rustup"), ("CARGO_HOME", ".cargo")):
 _test_home = tempfile.mkdtemp(prefix="saleha-test-home-")
 os.environ["HOME"] = os.environ["USERPROFILE"] = _test_home
 
+# SALEHA_HOME as well, set explicitly rather than left to whatever HOME happens
+# to resolve to. `get_saleha_home()` used to return REPO_ROOT/'.saleha' whenever
+# a pyproject.toml was present, ignoring HOME entirely -- so the suite wrote
+# into the git working tree. Measured here: `.saleha/scheduled_tasks.json`
+# carried four tasks from earlier runs, so a test registering a task it expected
+# to be new failed on an identical (cron, goal) the engine already had, and
+# three core_loop tests failed on an unexpected `?? .saleha/` in a temp git
+# repo. `get_saleha_home` now needs an explicit opt-in for the repo-local
+# layout; naming it here keeps the suite independent of that default.
+os.environ.setdefault("SALEHA_HOME", os.path.join(_test_home, ".saleha"))
+os.environ["SALEHA_HOME_REPO_LOCAL"] = "0"
+
 
 # Environment variables that change how code is executed, and therefore what
 # an unrelated test observes if one leaks. `SALEHA_SANDBOX=require-docker`

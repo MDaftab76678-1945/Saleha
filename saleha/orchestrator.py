@@ -16,7 +16,7 @@ Notes on the pieces that are easy to misread:
 """
 
 import time
-from typing import Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from saleha.agents.coder import CoderAgent, CodeResult
 from saleha.agents.debugger import DebuggerAgent
@@ -30,6 +30,7 @@ from saleha.core.memory.memory_store import memory_store
 from saleha.core.memory.task_history import TaskHistory
 from saleha.core.platform.agent_profile_loader import profile_registry
 from saleha.core.platform.git_native import git_engine
+from saleha.core.skills.cost_governor import CostGovernor
 from saleha.core.skills.skill_registry import load_builtin_skills
 from saleha.core.skills.skill_registry import registry as skill_registry
 from saleha.core.telemetry.stats_tracker import StatsTracker
@@ -85,10 +86,18 @@ class OrchestrationResult:
 
 class SalehaOrchestrator:
     def __init__(self, model: str = "qwen2.5-coder:3b", max_healing_attempts: int = 3,
-                 profile: Optional[str] = None, parallel_candidates: int = 0):
+                 profile: Optional[str] = None, parallel_candidates: int = 0,
+                 budget_tokens: int = 0, budget_usd: float = 0.0):
         """
         Initializes the multi-agent orchestrator with Planner, Coder,
         Debugger, Tester, and Reviewer.
+
+        `budget_tokens` and `budget_usd` cap the run's own model spend. Zero on
+        either means uncapped, which is the default so existing callers are
+        unaffected. The cap is enforced before each skill dispatch, not reported
+        afterwards: IDC measured 67% of enterprises overrunning their agent
+        budget by more than 10% at $117,558 a month, and a figure produced after
+        the money is spent is a report rather than a control.
 
         `parallel_candidates` (0 = off) generates N candidate solutions
         concurrently and keeps the one that actually passes the tests,
@@ -114,7 +123,36 @@ class SalehaOrchestrator:
         self.history = TaskHistory()                 # full record of every task
         self.verifier = CodeExecutor(timeout=15)     # runs the code to verify it
         self.last_goal: str = ""                     # previous task, session-scoped
+
+        # Cost accounting for skill dispatches made during this run. Constructed
+        # unconditionally so `spend_report()` always has real numbers to show;
+        # the caps only bite when the caller sets them.
+        self._cost_governor = CostGovernor(max_tokens=budget_tokens,
+                                           max_cost_usd=budget_usd)
         self.last_code: str = ""
+
+    def spend_report(self) -> Dict[str, Any]:
+        """What this run's skill dispatches cost, split so local is never hidden.
+
+        Local tokens are a real measurement of work done and a cost of exactly
+        zero; cloud tokens are a real cost. Adding them together would hide the
+        only number that justifies running locally, so they are reported apart.
+        """
+        return self._cost_governor.spend()
+
+    def run_skill(self, skill_name: str, task: str, **params: Any) -> Dict[str, Any]:
+        """Run a catalogued skill under this run's budget.
+
+        The budget travels with the call, so a skill that would push the run past
+        its cap is refused before the model is invoked rather than after.
+        """
+        from saleha.core.skills.skill_catalog import skill_catalog
+
+        skill_catalog.load_personas()
+        payload: Dict[str, Any] = {"task": task, "model": self.model,
+                                   "_governor": self._cost_governor}
+        payload.update(params)
+        return skill_catalog.execute_skill(skill_name, payload)
 
     def _try_parallel_candidates(
         self,

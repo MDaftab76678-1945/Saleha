@@ -223,6 +223,21 @@
         "saleha.core.platform.mcp_engine",
         "serve"
       ]
+    },
+    "notebooklm": {
+      "command": "C:\\Users\\alama\\.local\\bin\\notebooklm-mcp.exe",
+      "args": []
+    },
+    "rea": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "rea-agents@6.5.0",
+        "mcp"
+      ],
+      "env": {
+        "REA_MCP_INPUT_SCHEMA_PROFILE": "compact"
+      }
     }
   }
 }

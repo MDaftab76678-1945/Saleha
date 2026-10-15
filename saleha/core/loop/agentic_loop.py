@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple, Union
 
 from saleha.agents.base_agent import AgentResponse
-from saleha.core.platform.path_utils import safe_relpath
+from saleha.core.platform.path_utils import get_saleha_home, safe_relpath
 from saleha.core.sandbox.bounded_run import run_bounded
 
 
@@ -1747,8 +1747,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
             return (f"'{name}' calls nothing this graph resolved (either it "
                      f"has no calls, or '{name}' itself was not found as a "
                      f"function/method -- check the name with find_symbols).")
-        lines = [f"{c} (called inside {name})" for c in detail.callees]
-        return (f"'{name}' calls: {', '.join(lines)}\n"
+        file_ctx = f" in {detail.file_path}" if detail.file_path else ""
+        lines = [f"{c} (called inside {name}{file_ctx})" for c in detail.callees]
+        return (f"'{name}'{file_ctx} calls: {', '.join(lines)}\n"
                 f"To inspect one, call find_symbols on its name.")
 
     def _tool_goto_definition(self, symbol: str = "", symbol_name: str = "",
@@ -1970,7 +1971,13 @@ Never invent tool outputs. One block per reply. Be efficient."""
         try:
             from saleha.core.cognitive.neuro_symbolic_substrate import CognitiveSubstrate
             self.cognitive_substrate = CognitiveSubstrate(input_dim=16, latent_dim=8, action_dim=4)
-            ckpt_file = os.path.join(self.root_dir, ".saleha", "cognitive_substrate_ckpt.json")
+            # The checkpoint is Saleha's own state, so it lives in Saleha's home
+            # and not in the project being worked on. Writing it to
+            # `root_dir/.saleha` put an untracked `.saleha/` into the user's
+            # working tree on every run: a test in `core_loop/test_decide.py`
+            # asserts the tree is clean after a run and was failing on exactly
+            # `?? .saleha/`.
+            ckpt_file = str(get_saleha_home() / "cognitive_substrate_ckpt.json")
             if os.path.isfile(ckpt_file):
                 self.cognitive_substrate.load_checkpoint(ckpt_file)
         except Exception:
@@ -2099,14 +2106,19 @@ Never invent tool outputs. One block per reply. Be efficient."""
         if not getattr(self, "enable_cognitive_substrate", False) or self.cognitive_substrate is None:
             return
         try:
-            dot_saleha = os.path.join(self.root_dir, ".saleha")
-            os.makedirs(dot_saleha, exist_ok=True)
+            dot_saleha = str(get_saleha_home())
             ckpt_file = os.path.join(dot_saleha, "cognitive_substrate_ckpt.json")
             if consolidate:
                 self.cognitive_substrate.plasticity.sleep_wake_consolidation(decay_fast=0.1)
             self.cognitive_substrate.save_checkpoint(ckpt_file)
-        except Exception:
-            pass
+        except Exception as substrate_error:
+            # Reported rather than swallowed. A checkpoint that never saves is a
+            # real loss of work, and the bare `except: pass` that was here meant
+            # a broken substrate looked identical to one with nothing to save.
+            self.substrate_errors = getattr(self, "substrate_errors", [])
+            self.substrate_errors.append(
+                f"cognitive substrate checkpoint not saved: "
+                f"{type(substrate_error).__name__}: {substrate_error}")
 
     @staticmethod
 

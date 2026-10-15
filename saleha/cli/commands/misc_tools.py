@@ -24,6 +24,53 @@ from saleha.cli import commands as _cmds
 from saleha.cli.commands import cli, console
 
 
+@cli.command(name='selfaudit')
+def selfaudit_cmd() -> None:
+    """Measure what Saleha can actually do, and report what it cannot.
+
+    Every other command here is for doing work. This one is for knowing what the
+    system underneath is worth. It runs each registered probe for real and prints
+    what was established, what failed, and what the environment would not allow.
+    A probe that cannot run is reported UNRUNNABLE and never counted toward a
+    pass -- on this machine the bounded sandbox is one, and a box without it has
+    not shown the sandbox is broken.
+    """
+    from rich.table import Table
+
+    from saleha.core.harness.self_audit import compare_claims, run_audit
+
+    console.print("[bold]Running capability probes...[/bold]")
+    report = run_audit()
+    counts = report.counts()
+
+    table = Table(title='What Saleha actually does', border_style='cyan')
+    table.add_column('Verdict', style='bold')
+    table.add_column('Capability', style='white')
+    table.add_column('Measured', style='green')
+    for result in report.results:
+        colour = {'PASSED': 'green', 'FAILED': 'red', 'UNRUNNABLE': 'yellow'}[result.verdict]
+        table.add_row(f"[{colour}]{result.verdict}[/{colour}]", result.capability,
+                      result.detail[:56])
+    console.print(table)
+    console.print(f"[bold]{counts['PASSED']} established, {counts['FAILED']} failed, "
+                  f"{counts['UNRUNNABLE']} unrunnable[/bold]")
+    if counts['UNRUNNABLE']:
+        console.print('[yellow]An UNRUNNABLE probe established nothing either way. '
+                      'It is not a pass.[/yellow]')
+
+    rows = compare_claims()
+    readable = [r for r in rows if r['readable']]
+    no_doc = [r for r in readable
+              if not r['has_docstring'] and not r['module'].startswith('saleha.tests')]
+    hedged = [r for r in readable if r['hedges']]
+    console.print(f"\n[bold]Self-description[/bold]: {len(readable)} importable modules, "
+                  f"{len(no_doc)} of them (excluding tests) with no docstring, "
+                  f"{len(hedged)} that narrow their own scope in writing.")
+    if hedged:
+        console.print('[dim]Those modules claim less than their names suggest, which '
+                      'is worth knowing before trusting a name.[/dim]')
+
+
 @cli.command()
 @click.argument('code_file', type=click.Path(exists=True, dir_okay=False))
 @click.argument('error_log', required=False)

@@ -262,5 +262,124 @@ class DiscoveryTests(unittest.TestCase):
         self.assertLess(activation["estimated_tokens"], index["estimated_tokens"])
 
 
+class NestedContextTests(unittest.TestCase):
+    """Input must arrive whether it is passed flat or nested under `context`.
+
+    `saleha skill run --param key=value` sends structured input nested, while a
+    direct caller passes it flat. Handlers that read only one shape saw empty
+    input, and the numeric ones answered confidently instead of erroring --
+    `order_total` returned 0.0 for an order it was never given. Every domain
+    skill is exercised through both shapes here.
+    """
+
+    CASES = [
+        ("order-total-discount-tax-calculator",
+         {"items": [{"quantity": 2, "unit_price": 10}], "tax_rate": 10},
+         lambda r: r["total"] == 22.0),
+        ("loan-amortisation-schedule", {"principal": 200000, "annual_rate": 5, "years": 30},
+         lambda r: r["reconciles"] is True),
+        ("gpa-credit-weighted-calculator", {"courses": [{"name": "a", "credits": 3, "grade": "A"}]},
+         lambda r: r["gpa"] == 4.0),
+        ("double-entry-accounting-ledger",
+         {"entries": [{"id": "e1", "debit": 100, "credit": 100}]},
+         lambda r: r["balanced"] is True),
+        ("hipaa-safe-harbor-deidentify", {"text": "SSN 123-45-6789"},
+         lambda r: r["total_removed"] == 1),
+        ("hardcoded-secret-scanner", {"text": "key = AKIAIOSFODNN7EXAMPLE"},
+         lambda r: r["likely_real_secrets"] == 1),
+        ("unused-import-pruner-ast", {"source": "import os\n\nprint(1)\n"},
+         lambda r: r["unused_count"] == 1),
+        ("gc-content-codon-composition", {"sequence": "GCGC"},
+         lambda r: r["gc_percent"] == 100.0),
+        ("codon-translation-protein-synthesizer", {"sequence": "ATGGCC"},
+         lambda r: r["protein"] == "MA"),
+        ("cyclomatic-complexity-reducer",
+         {"source": "def f(x):\n    if x:\n        return 1\n    return 2\n"},
+         lambda r: r["highest_complexity"] == 2),
+        ("kruskal-minimum-spanning-tree",
+         {"nodes": ["A", "B"], "edges": [{"u": "A", "v": "B", "weight": 5}]},
+         lambda r: r["total_weight"] == 5.0),
+        ("sme-break-even-unit-calculator",
+         {"fixed_costs": 10000, "variable_cost_per_unit": 30, "price_per_unit": 50},
+         lambda r: r["break_even_units"] == 500.0),
+    ]
+
+    def setUp(self) -> None:
+        self.catalog = SkillCatalog()
+
+    def test_flat_input_reaches_the_handler(self) -> None:
+        for name, params, check in self.CASES:
+            with self.subTest(skill=name):
+                result = self.catalog.execute_skill(name, dict(params))
+                self.assertTrue(result["success"], f"{name}: {result.get('error')}")
+                self.assertTrue(check(result), f"{name}: {result}")
+
+    def test_nested_input_reaches_the_handler_identically(self) -> None:
+        for name, params, check in self.CASES:
+            with self.subTest(skill=name):
+                result = self.catalog.execute_skill(name, {"context": dict(params)})
+                self.assertTrue(result["success"], f"{name}: {result.get('error')}")
+                self.assertTrue(check(result), f"{name}: {result}")
+
+    def test_missing_input_is_refused_not_defaulted(self) -> None:
+        """The failure this guards: reading an absent key as 0.0 and answering."""
+        result = self.catalog.execute_skill(
+            "order-total-discount-tax-calculator", {"context": {"tax_rate": 10}})
+        self.assertFalse(result["success"])
+        self.assertIn("items", str(result.get("error")))
+
+    def test_an_explicit_top_level_key_wins_over_a_nested_duplicate(self) -> None:
+        result = self.catalog.execute_skill(
+            "order-total-discount-tax-calculator",
+            {"items": [{"quantity": 2, "unit_price": 10}], "tax_rate": 10,
+             "context": {"tax_rate": 99}})
+        self.assertEqual(result["total"], 22.0)
+
+
+class ModelVerificationWiringTests(unittest.TestCase):
+    """`verify=True` runs what the model produced; without it nothing executes."""
+
+    def setUp(self) -> None:
+        self.catalog = SkillCatalog()
+
+    def _reply(self, text: str) -> Any:
+        return lambda name, prompt, params: {"success": True, "output": text}
+
+    def test_verification_is_off_unless_asked(self) -> None:
+        """Executing a model's output is the caller's decision, not the library's."""
+        result = self.catalog.execute_skill(
+            "react-component-scaffold", {"task": "x"},
+            dispatcher=self._reply("```python\nprint('hi')\n```"))
+        self.assertTrue(result["success"])
+        self.assertFalse(result["verified"])
+        self.assertNotIn("verification", result)
+
+    def test_verify_true_runs_the_code_and_reports_it(self) -> None:
+        result = self.catalog.execute_skill(
+            "vector-clustering-kmeans",
+            {"task": "x", "verify": True, "verify_timeout": 30},
+            dispatcher=self._reply('```python\nprint(6 * 7)\n```'))
+        self.assertTrue(result["success"])
+        self.assertTrue(result["verified"], result.get("verification"))
+        self.assertEqual(result["status"], "verified")
+        self.assertIn("42", result["verification"]["stdout"])
+        self.assertIn("not proof", result["verified_meaning"].lower())
+
+    def test_verify_true_on_prose_is_not_a_pass(self) -> None:
+        result = self.catalog.execute_skill(
+            "vector-clustering-kmeans", {"task": "x", "verify": True},
+            dispatcher=self._reply("The answer is roughly 42."))
+        self.assertFalse(result["verified"])
+        self.assertEqual(result["verification"]["verdict"], "no_code")
+        self.assertIn("no_code", result["unverified_reason"])
+
+    def test_verify_true_on_broken_code_reports_the_real_failure(self) -> None:
+        result = self.catalog.execute_skill(
+            "vector-clustering-kmeans", {"task": "x", "verify": True, "verify_timeout": 30},
+            dispatcher=self._reply('```python\nraise ValueError("boom")\n```'))
+        self.assertFalse(result["verified"])
+        self.assertIn("ran_with_error_output", result["unverified_reason"])
+
+
 if __name__ == "__main__":
     unittest.main()

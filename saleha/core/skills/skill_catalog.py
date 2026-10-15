@@ -132,6 +132,84 @@ _SCORE_STOPWORDS = frozenset(
 )
 
 
+def _flatten_params(params: Dict[str, Any]) -> Dict[str, Any]:
+    """The request params with a nested `context` dict merged over them.
+
+    `saleha skill run --param key=value` sends structured input as `context`,
+    while a direct caller passes keys at the top level. A handler that read only
+    one shape saw empty input, and for the numeric skills that produced a
+    confident wrong answer rather than an error -- `order_total` returned a
+    total of 0.0 for an order it was never given.
+
+    Merged here rather than in each handler so every skill behaves the same way
+    through `execute_skill`, and the keys a caller passed explicitly still win
+    over a nested duplicate.
+    """
+    merged = {key: value for key, value in params.items() if key != "context"}
+    nested = params.get("context")
+    if isinstance(nested, dict):
+        for key, value in nested.items():
+            merged.setdefault(key, value)
+    return merged
+
+
+def _attach_evidence(result: Dict[str, Any], mode: str) -> None:
+    """Attach the found / not-determined record to any result, success or failure.
+
+    Structural rather than opt-in, because the REA lesson is what happens when it
+    is optional: an independent test found its engine reporting all 30 correct
+    code locations while recording none of 8 reply paths and missing 4 files that
+    grant full system access, flagging neither gap. A result that only says what
+    it found reads as a result that says nothing else exists.
+
+    A failure is the case that needs this most and is least likely to carry it,
+    so it is built here rather than left to each caller.
+    """
+    from saleha.core.skills.evidence import evidence_from_result
+
+    verification = result.get("verification")
+    evidence = evidence_from_result(result, mode=mode,
+                                    verification=verification if isinstance(verification, dict) else None)
+    result["evidence"] = evidence.to_dict()
+
+
+def _wants_verification(params: Dict[str, Any]) -> bool:
+    """Whether this caller asked for the answer to be run, not just generated.
+
+    Off unless asked: executing a model's code runs arbitrary code, and that has
+    to be a decision the caller makes rather than one a library makes for them.
+    """
+    flag = params.get("verify")
+    if isinstance(flag, bool):
+        return flag
+    return False
+
+
+def _apply_verification(result: Dict[str, Any], params: Dict[str, Any]) -> None:
+    """Run the code out of a model's answer and report what happened.
+
+    `verified` only becomes True when something actually executed. A reply that
+    is prose, or that is code which does not run, leaves it False and replaces
+    the vague reason with the specific one -- which is the whole point: "no
+    artifact was executed" is an absence, and an absence is not a finding.
+    """
+    from saleha.core.skills import verification as verifier
+
+    timeout = float(params.get("verify_timeout", 30.0) or 30.0)
+    report = verifier.verify_reply(str(result.get("output", "")), timeout=timeout)
+    result["verification"] = report.to_dict()
+    if report.verified:
+        result["verified"] = True
+        result["status"] = "verified"
+        result.pop("unverified_reason", None)
+        result["verified_meaning"] = (
+            "the code the model produced parsed and ran to completion. "
+            "That is not proof it does the right thing, only that it does not crash."
+        )
+    else:
+        result["unverified_reason"] = f"{report.verdict}: {report.detail}"
+
+
 class SkillCatalog:
     """Universal Registry and Inverted-Index for 1,000+ AgentSkills."""
 
@@ -440,7 +518,7 @@ class SkillCatalog:
         handler = self._handler_for(name)
         if handler is not None:
             try:
-                result = handler(params)
+                result = handler(_flatten_params(params))
             except Exception as exc:
                 return {
                     "success": False,
@@ -448,6 +526,17 @@ class SkillCatalog:
                     "domain": skill.domain,
                     "status": "handler_error",
                     "error": f"{type(exc).__name__}: {exc}",
+                    "evidence": {
+                        "found": [],
+                        "not_determined": [f"the handler raised {type(exc).__name__}: {exc}"],
+                        "coverage": {"examined": [], "not_examined": ["the requested work"],
+                                     "examined_count": 0, "not_examined_count": 1,
+                                     "complete": False},
+                        "reasons": {},
+                        "complete": False,
+                        "found_count": 0,
+                        "not_determined_count": 1,
+                    },
                 }
             if not isinstance(result, dict):
                 return {
@@ -469,6 +558,7 @@ class SkillCatalog:
                     True if handler_status is None
                     else str(handler_status).lower() in {"ok", "success", "handled"}
                 )
+            _attach_evidence(result, "handler")
             return result
 
         run = dispatcher or self._dispatch_to_model
@@ -525,6 +615,11 @@ class SkillCatalog:
                 "A model answered this skill's work order. No artifact was executed or "
                 "independently checked."
             )
+            if _wants_verification(params):
+                _apply_verification(result, params)
+            _attach_evidence(result, "model")
+        else:
+            _attach_evidence(result, "model")
         return result
 
     def _dispatch_to_model(self, name: str, prompt: str, params: Dict[str, Any]) -> Dict[str, Any]:

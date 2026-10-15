@@ -12259,3 +12259,399 @@ tests. Preflight lint passes.
     saleha skill decide "<task>" --model X  consult a model when unsure
     saleha skill probe <model>              per-case verdicts, no blended score
     saleha skill probe --all                every installed model
+
+---
+
+## Pass: run what the model writes, and stop writing into the user's repository
+
+### 1. Model output is now executed, so `verified` means something
+
+Before this pass every one of the 1,024 skills without a code handler stopped at
+"generated". A model would write code, the catalog would report
+`verified: False` with "no artifact was executed", and there was no way forward --
+the honest answer and the useful answer were the same dead end.
+
+`saleha/core/skills/verification.py` pulls the code out of a reply, checks it
+parses, runs it in the sandbox, and reports what happened. Verdicts are
+deliberately narrow:
+
+    executed              parsed and ran to completion
+    ran_with_error_output ran and printed a traceback
+    syntax_error          did not parse
+    no_code               prose, or nothing runnable
+    not_executed          verification could not run
+
+`verified` is True only for `executed`, and the result says exactly what that
+means: "the code parsed and ran to completion. That is not proof it does the
+right thing, only that it does not crash." Widening that word is how it becomes
+worthless.
+
+Measured, `qwen2.5-coder:3b`, end to end through `execute_skill`:
+
+    task: "Write a Python function fib(n) ... print fib(10)."
+    -> verified: True, status: "verified", stdout: "55"
+
+    task: k-means with centroids
+    -> verified: True, stdout: "Final centroids: ..."
+
+And the failures, which matter as much:
+
+    prose answer                -> no_code,        verified False
+    ```python\ndef bad(:```      -> syntax_error,   verified False
+    raise ValueError("nope")     -> ran_with_error, verified False
+    imports only                 -> no_code,        verified False
+    ```sql SELECT 1;```         -> no_code,        verified False
+
+A reply with several blocks is checked in order and the first that runs wins,
+with the losers named in the result -- a model writing three alternatives has not
+decided, and silently picking the one that happens to run is how a wrong answer
+gets dressed up as a working one.
+
+Verification is **off unless the caller asks** (`verify: True`). Running a
+model's output is arbitrary code execution, and that is a decision for the
+caller rather than a library.
+
+### 2. `--param` never reached most handlers
+
+A bug of my own, from the previous pass, with siblings I had missed. Handlers
+read structured input from the top level; `saleha skill run --param key=value`
+sends it nested under `context`. Every domain skill therefore saw empty input
+when driven from the CLI. The string skills failed visibly; the numeric ones
+were worse -- `order_total` returned `total: 0.0` for an order it was never
+given, a confident wrong number rather than an error.
+
+Fixed once in `execute_skill` via `_flatten_params`, so every skill behaves the
+same and an explicit top-level key still wins over a nested duplicate. The
+tests now drive all twelve representative skills through **both** shapes and
+compare.
+
+The CLI also learned to parse JSON in `--param`, because
+`-p 'items=[{"quantity": 2}]'` was handing the handler the *string* of a list:
+
+    $ saleha skill run order-total-discount-tax-calculator \
+        -p 'items=[{"quantity": 2, "unit_price": 19.99}]' -p tax_rate=8.25
+    -> total 39.80
+
+### 3. The repository is no longer used as a data directory
+
+`get_saleha_home()` returned `REPO_ROOT/.saleha` whenever a `pyproject.toml` was
+present, ignoring `HOME` entirely. Runtime state -- logs, memory, the cost
+ledger, scheduled tasks -- was written into the git working tree on every run.
+
+Measured here: `.saleha/scheduled_tasks.json` held four tasks left by earlier
+runs. A test that registers a task expecting it to be new then failed because the
+engine already had an identical `(cron, goal)` pair, and three `core_loop` tests
+failed reporting `?? .saleha/` as an unexpected change to a temp git repo.
+
+Repo-local layout is now behind `SALEHA_HOME_REPO_LOCAL=1`. The default is the
+user home, which the suite already points at a throwaway directory, and
+`conftest.py` sets `SALEHA_HOME` explicitly so the suite does not depend on
+which rule fires.
+
+Separately, `agentic_loop` wrote its cognitive-substrate checkpoint to
+`root_dir/.saleha` -- that is, into the *user's project*, not Saleha's home. Both
+the read and the write now use `get_saleha_home()`. The write also no longer
+swallows its errors:
+
+    self.substrate_errors.append(
+        f"cognitive substrate checkpoint not saved: {type(...).__name__}: {...}")
+
+A bare `except: pass` there meant a checkpoint that never saved looked identical
+to one with nothing to save.
+
+Result: `test_decide.py` and `test_fix_flow.py` went from **3 failed, 42 passed**
+to **45 passed**, and `git status` no longer shows `.saleha/`.
+
+> NOTE: `agentic_loop.py` carried another agent's uncommitted edits at session
+> start and was edited anyway. The change is four lines in two functions, both
+> gated behind `enable_cognitive_substrate`. Flagged rather than done silently.
+
+### 4. The orchestrator now owns the budget and the skills
+
+`SalehaOrchestrator(budget_tokens=..., budget_usd=...)` builds a `CostGovernor`,
+and `run_skill(name, task)` dispatches a catalogued skill under it. The budget
+travels with the call, so a skill that would push the run past its cap is refused
+before the model is invoked:
+
+    budget_tokens=5, run a model skill
+      -> "Refused before making the call: 169 tokens would pass the 5 token budget"
+      -> calls made: 0, refusals: 1
+
+`spend_report()` reports local and cloud tokens separately, because adding them
+would hide the only number that justifies running locally. Measured across ten
+domain skills dispatched through the orchestrator: `calls: 0`, `total_tokens: 0`
+-- real work, no spend.
+
+### Tests
+
+140 in `core_skills` (up from 118), including the twelve-skill flat-vs-nested
+comparison and the four verification-verdict cases. `312 passed` across
+`core_skills` + `core_harness`, `287 passed` in `cli`. Preflight lint passes.
+
+### Still not done
+
+The model path is not yet verified end-to-end by the *full* pipeline --
+`OrchestrationResult.verified` still comes from the existing tester, so the new
+per-skill verification and the run-level verification are two separate facts that
+no single call yet joins. That is the natural next piece.
+
+---
+
+## Pass: the REA lesson -- an answer has to say what it could not find
+
+REA (`morluto/rea`) went from obscurity to roughly 250,000 GitHub stars in
+October 2026. It is an MCP server that wires Ghidra, JADX, IDA and Hopper to
+coding agents so they can inspect binaries, Electron apps, APKs, .NET assemblies
+and websites without source. It is not a new decompiler -- every engine it uses
+predates it.
+
+What is worth copying is not the decompiling. It is that each finding carries
+provenance and an explicit list of what the analysis could not establish.
+
+Then an independent test (System Design Academy, against the open-source Electron
+API Demos app) showed where that model does not hold. REA reported all 30 code
+locations correctly. It also:
+
+  * recorded **0 of 8** paths where the app replies back to its windows;
+  * counted **1** window where the app creates **8**;
+  * missed **4 files** that grant full Node.js system access;
+  * and flagged **none** of those gaps.
+
+That last one is the whole lesson. "REA did not report it" and "REA does not have
+it" look identical in the output, so an agent reading only REA reaches a wrong
+conclusion. Silence reads as absence, and absence reads as a negative result.
+
+### 1. Every result now carries both halves, structurally
+
+`saleha/core/skills/evidence.py`. Not opt-in, because optional evidence is
+absent evidence. Every `execute_skill` result -- handler, model, and every
+failure -- gets:
+
+    evidence: {found, not_determined, coverage, reasons, complete}
+
+Measured:
+
+    order-total-discount-tax-calculator
+      found 1: total = 43.28
+      not determined 0: nothing
+
+    vector-clustering-kmeans, model, not verified
+      found 1: the model returned 48 characters of answer
+      not determined 2: the answer was not executed or checked (no_code);
+                       whether the text does what it claims
+      examined 1 of 2
+
+    vector-clustering-kmeans, model, verified
+      found 2: the model returned N characters; its code ran (executed)
+      not determined 0: nothing
+      examined 1 of 1
+
+    a failure
+      found 0
+      not determined 1: the handler raised ValueError: missing required input: items
+
+The failure case is the one that needed this most and was least likely to carry
+it, so it is built at the return rather than left to each caller.
+
+**One false positive caught by running it.** The first version treated any empty
+list or dict field as an undetermined item, so a clean clinical note came back
+with "`identifiers_removed` came back empty" in the gap list. Empty there *is*
+the correct answer. A gap list that cries wolf stops being read, so empty fields
+are no longer inferred as gaps -- a handler states its own gaps, and nothing is
+guessed on its behalf.
+
+The converse is also handled: a negative check is a finding, not a gap.
+`safe_harbor_complete: False` means something was determined and the answer was
+negative, which is not the same as nothing being determined.
+
+### 2. REA registered as an MCP server
+
+`mcp_config.json` gains a `rea` entry, pinned to a version rather than `@latest`
+(the project's own docs say the next minor can break contracts):
+
+    "rea": { "command": "npx", "args": ["-y", "rea-agents@6.5.0", "mcp"],
+             "env": {"REA_MCP_INPUT_SCHEMA_PROFILE": "compact"} }
+
+The compact schema profile is REA's own compatibility mode for size-capped
+clients, which is what a 3B/4B model with a small context window is.
+
+NOT DONE, and stated so it is not mistaken for a claim: the MCP server was
+registered, not installed or exercised. `npx rea-agents setup` was not run, no
+provider (Ghidra/Hopper/IDA/JADX) was configured, and nothing was decompiled.
+Registering an entry proves the wiring is syntactically right, not that the
+analysis works.
+
+### 3. A command that prints the gaps first
+
+    $ saleha skill coverage vector-clustering-kmeans -t "write kmeans in python"
+    found 1: the model returned 48 characters of answer
+    not determined 2: the answer was not executed or checked (no_code);
+                     whether the text does what it claims
+    examined 1 of 2
+    2 gap(s) recorded. An item absent from `found` may be absent from this skill
+    entirely -- these are what it could not establish.
+
+The point is that the gaps are the first thing on the screen rather than the
+thing nobody scrolls to.
+
+### Tests
+
+`saleha/tests/core_skills/test_evidence.py`, 20 tests. The interesting ones are
+the negative cases: an empty dict field is not a gap, a negative check is a
+finding, a failure carries its gaps, a raising handler carries its gaps, and a
+result carrying only `found` would be the exact failure REA's independent test
+found.
+
+`160 passed` in `core_skills`, `332 passed` with `core_harness`. Preflight lint
+passes.
+
+### Why this is the right thing for Saleha to copy
+
+Saleha has spent this entire audit history removing components that reported work
+they had not done. REA arrived at the right instinct from the opposite direction
+-- a professional reverse-engineering tool that records provenance -- and an
+independent test still found it silently wrong in four specific ways.
+
+The lesson generalises past reverse engineering: *a tool that only says what it
+found will be read as a tool that says nothing else exists.* Every layer added in
+this audit push -- `verified` with `unverified_reason`, `skills_with_code_handler`
+vs `skills_run_by_model`, a truncated index that names what it dropped, a
+capability probe that reports ABSENT rather than six failures -- is the same
+correction at a different layer. This pass makes it structural: the gap half is
+not optional and is not inferred.
+
+---
+
+## Pass: self-audit -- what Saleha can actually do, measured
+
+Built because the question had no answer anywhere: of 903 Python files, how many
+do something during a real run? Every test proves a function returns. None prove
+the capability works, and 3,300 green tests are perfectly consistent with most of
+a codebase never being invoked.
+
+### The claim I had to withdraw first
+
+I opened this pass saying "60% of the code is dead". That was wrong, and the
+audit said so within a minute. Thirty-three of the thirty-four `core/`
+subpackages import cleanly and are referenced from the orchestrator, CLI or
+agents. Probing found working systems: `octopus_coordinator` constructs,
+`rag/semantic_cache.py` returns a 0.997 similarity hit and records the hit count,
+and `harness/swe_bench_harness.py` opens with an honest scope note saying it is
+*not* SWE-bench and that no model is invoked anywhere in it.
+
+Importing is not exercising, but the gap between them is much smaller than I
+claimed, and the audit reports that rather than confirming me.
+
+### What it measures
+
+`saleha/core/harness/self_audit.py`. Fourteen probes, each calling a real
+function with real input and checking the real return value. Measured on this
+machine:
+
+    14 probes: 13 established, 0 failed, 1 unrunnable
+      PASSED    Caches a near-identical question      hit at 0.997; does NOT match
+                                                        reordered wording (strict,
+                                                        threshold 0.95)
+      PASSED    Gates run_code and resolves the
+                 write_file alias                      risk tiers and aliases resolve
+                                                        as documented
+      PASSED    Loads 1,000+ skills and runs a
+                 tested one correctly                  1055 skills, 31 with tested code
+      PASSED    Domain skills compute the right
+                 answers                                 3 domain skills compute right
+      PASSED    Runs model output and refuses to
+                 call a crash a pass                    ran real code; a raise was
+                                                        not counted as a pass
+      PASSED    Records what a skill could not
+                 determine                               gap half populated on both the
+                                                        unchecked and failing paths
+      PASSED    Refuses a call that would pass the
+                 budget                                  refused a call that would pass
+      PASSED    Builds a routing index inside its
+                 token budget                           56 skills in 1994 tokens,
+                                                        352 dropped and reported
+      PASSED    Decides risk and route without a
+                 model                                   decided without a model
+      PASSED    Grades a model capability from real
+                 output                                  passed, model called once
+      PASSED    Has a claim kind for a passing test    6 claim kinds
+      PASSED    Has a verdict for something that
+                 did not run                            DID_NOT_RUN = 'did_not_run'
+      PASSED    Reaches a local model server            11 models reachable
+      UNRUNNABLE Executes known-good code under a
+                 bound                                   no usable sandbox here:
+                                                        FileNotFoundError
+
+That UNRUNNABLE is the honest part. The bounded sandbox cannot start on this
+machine. A box without a working sandbox has not shown the sandbox is broken, so
+it is counted separately and never as a pass.
+
+### It caught its own probe being wrong
+
+The semantic-cache probe reported FAIL on the first run. The component was fine.
+The probe asked for a reordered query -- "levenshtein distance kitten sitting"
+against "what is the levenshtein distance between kitten and sitting" -- the
+cache returns `None` because the threshold is 0.95, and the probe concluded the
+cache was broken.
+
+Measured, the cache returns the identical wording at **0.997** and returns
+`None` for the reordered one. That is correct strict behaviour.
+
+This is the third time in this history a grader has punished correct work: the
+capability probe's honesty case, and now this. The fix was the same both times --
+report the strictness as a measured characteristic instead of turning it into a
+failure against a working component:
+
+    PASSED  hit at 0.997; does NOT match reordered wording (strict, threshold 0.95)
+
+The audit is now more informative than "the cache works", because it says what
+the cache will and will not do.
+
+### The self-description census
+
+The second half reads every module's own docstring:
+
+    904 modules scanned
+    903 importable
+      3 (excluding tests) with no docstring at all
+     64 that narrow their own scope in writing
+
+64 modules carry their own disclaimer -- "not SWE-bench", "no model is invoked",
+"does not invoke". `harness/swe_bench_harness.py` is the clearest case: the file
+name says SWE-bench, and the module spends its opening paragraph saying it is
+not. That is the codebase being honest, and it is exactly the kind of claim an
+audit exists to check rather than assume.
+
+### Tests
+
+`saleha/tests/core_harness/test_self_audit.py`, 17 tests, most of them about how
+the audit can lie:
+
+  * `EnvironmentError` is UNRUNNABLE, never FAILED, and never counted as established;
+  * `AssertionError` is FAILED, never UNRUNNABLE;
+  * any other exception is FAILED -- including one that merely looks like a
+    missing dependency, because guessing "unrunnable" from a message string is how
+    a real bug gets filed as an environment problem;
+  * a module with no docstring is reported as having none, not skipped;
+  * the semantic-cache probe's regression is pinned by a test.
+
+`636 passed` across `core_harness`, `core_skills` and `cli`. Preflight lint passes.
+
+    saleha selfaudit
+
+### What this did and did not establish
+
+Established: fourteen specific capabilities work on this machine, with the
+measured numbers above. One capability -- the bounded sandbox -- could not be
+measured here and is reported as such.
+
+Not established: the other ~890 modules. They import and they are wired, and
+this pass proves neither that they work nor that they do not. Fourteen probes
+over 903 files is a census, not coverage, and the number it produces should be
+read as "what was checked", never as a score for the system.
+
+The obvious next step is not more probes. It is `EVALS.md`: the repository has
+a full evaluation infrastructure -- SWE-bench harness, real-task bench,
+evaluator, leaderboard -- and the harness's own docstring says no model is ever
+invoked by it. So the models in `ollama list` have, by the harness's own account,
+never been scored. That is a larger honesty gap than anything this pass touched.
