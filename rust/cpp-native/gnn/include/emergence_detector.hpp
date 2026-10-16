@@ -32,6 +32,9 @@ struct Graph {
     void add_edge(uint32_t source, uint32_t target, float weight = 1.0f);
     
     std::vector<uint32_t> get_neighbors(uint32_t node_id) const;
+    /// Node ids in ascending order. `nodes` is an unordered_map, so iterating
+    /// it directly gives run-dependent results; every detector uses this.
+    std::vector<uint32_t> sorted_node_ids() const;
     size_t num_nodes() const { return nodes.size(); }
     size_t num_edges() const { return edges.size(); }
 };

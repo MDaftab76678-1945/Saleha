@@ -29,7 +29,24 @@ std::vector<uint32_t> Graph::get_neighbors(uint32_t node_id) const {
             neighbors.push_back(edge.source);
         }
     }
+    // Sorted so neighbour order, and therefore float accumulation order, is
+    // identical on every run.
+    std::sort(neighbors.begin(), neighbors.end());
     return neighbors;
+}
+
+std::vector<uint32_t> Graph::sorted_node_ids() const {
+    // nodes is a std::unordered_map; iterating it directly makes every
+    // detector below produce run-dependent output. See gnn/src/ for the full
+    // explanation -- the same healthy swarm was classified as CASCADE_FAILURE
+    // on some runs and clean on others.
+    std::vector<uint32_t> ids;
+    ids.reserve(nodes.size());
+    for (const auto& entry : nodes) {
+        ids.push_back(entry.first);
+    }
+    std::sort(ids.begin(), ids.end());
+    return ids;
 }
 
 // ═══════════════════════════════════════════════
@@ -92,7 +109,8 @@ std::vector<float> GraphSAGELayer::relu(const std::vector<float>& x) const {
 
 void GraphSAGELayer::forward(Graph& graph) {
     // For each node, compute new embedding
-    for (auto& [node_id, node] : graph.nodes) {
+    for (uint32_t node_id : graph.sorted_node_ids()) {
+        Node& node = graph.nodes.at(node_id);
         // Aggregate neighbor features
         auto neighbor_agg = aggregate_neighbors(graph, node_id);
         
@@ -201,14 +219,16 @@ std::vector<std::vector<uint32_t>> EmergenceDetector::detect_consensus_clusters(
     std::unordered_set<uint32_t> visited;
     
     // Simple clustering based on embedding similarity
-    for (const auto& [node_id, node] : graph.nodes) {
+    for (uint32_t node_id : graph.sorted_node_ids()) {
+        const Node& node = graph.nodes.at(node_id);
         if (visited.count(node_id)) continue;
         
         std::vector<uint32_t> cluster = {node_id};
         visited.insert(node_id);
         
         // Find similar nodes
-        for (const auto& [other_id, other_node] : graph.nodes) {
+        for (uint32_t other_id : graph.sorted_node_ids()) {
+            const Node& other_node = graph.nodes.at(other_id);
             if (visited.count(other_id)) continue;
             
             float similarity = compute_embedding_similarity(node.embedding, other_node.embedding);
@@ -231,7 +251,8 @@ std::vector<EmergencePattern> EmergenceDetector::detect_divergence(const Graph& 
     
     // Compute mean embedding
     std::vector<float> mean_embedding(pimpl_->config.embedding_dim, 0.0f);
-    for (const auto& [_, node] : graph.nodes) {
+    for (uint32_t node_id : graph.sorted_node_ids()) {
+        const Node& node = graph.nodes.at(node_id);
         for (std::size_t i = 0; i < pimpl_->config.embedding_dim; ++i) {
             mean_embedding[i] += node.embedding[i];
         }
@@ -242,7 +263,8 @@ std::vector<EmergencePattern> EmergenceDetector::detect_divergence(const Graph& 
     
     // Compute std dev
     std::vector<float> std_dev(pimpl_->config.embedding_dim, 0.0f);
-    for (const auto& [_, node] : graph.nodes) {
+    for (uint32_t node_id : graph.sorted_node_ids()) {
+        const Node& node = graph.nodes.at(node_id);
         for (std::size_t i = 0; i < pimpl_->config.embedding_dim; ++i) {
             float diff = node.embedding[i] - mean_embedding[i];
             std_dev[i] += diff * diff;
@@ -254,7 +276,8 @@ std::vector<EmergencePattern> EmergenceDetector::detect_divergence(const Graph& 
     
     // Detect outliers
     std::vector<uint32_t> outliers;
-    for (const auto& [node_id, node] : graph.nodes) {
+    for (uint32_t node_id : graph.sorted_node_ids()) {
+        const Node& node = graph.nodes.at(node_id);
         float z_score_sum = 0.0f;
         for (std::size_t i = 0; i < pimpl_->config.embedding_dim; ++i) {
             float z = std::abs(node.embedding[i] - mean_embedding[i]) / (std_dev[i] + 1e-8f);
@@ -286,7 +309,8 @@ std::vector<EmergencePattern> EmergenceDetector::detect_cascade_failures(const G
     std::vector<EmergencePattern> patterns;
     
     // Simple cascade detection: find nodes with many failing neighbors
-    for (const auto& [node_id, node] : graph.nodes) {
+    for (uint32_t node_id : graph.sorted_node_ids()) {
+        const Node& node = graph.nodes.at(node_id);
         auto neighbors = graph.get_neighbors(node_id);
         
         std::size_t failing_neighbors = 0;
@@ -348,7 +372,7 @@ std::vector<EmergencePattern> EmergenceDetector::detect_collective_intelligence(
         EmergencePattern pattern;
         pattern.type = EmergencePattern::Type::COLLECTIVE_INTELLIGENCE;
         pattern.involved_agents.clear();
-        for (const auto& [node_id, _] : graph.nodes) {
+        for (uint32_t node_id : graph.sorted_node_ids()) {
             pattern.involved_agents.push_back(node_id);
         }
         pattern.confidence = collective_ratio;

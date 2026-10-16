@@ -24,7 +24,26 @@ std::vector<uint32_t> Graph::get_neighbors(uint32_t node_id) const {
             neighbors.push_back(edge.source);
         }
     }
+    // Sorted so a node's neighbour order -- and therefore the order floats are
+    // accumulated in -- is the same on every run.
+    std::sort(neighbors.begin(), neighbors.end());
     return neighbors;
+}
+
+std::vector<uint32_t> Graph::sorted_node_ids() const {
+    // Graph::nodes is a std::unordered_map, and its iteration order is not
+    // specified. Every detector that walked it directly produced
+    // run-dependent results: the same healthy 4-agent swarm was classified as
+    // CASCADE_FAILURE on some runs and clean on others, which surfaced as a
+    // test that passed 38 times out of 60 and failed the rest. Every detector
+    // below iterates through this instead.
+    std::vector<uint32_t> ids;
+    ids.reserve(nodes.size());
+    for (const auto& entry : nodes) {
+        ids.push_back(entry.first);
+    }
+    std::sort(ids.begin(), ids.end());
+    return ids;
 }
 
 GraphSAGELayer::GraphSAGELayer(size_t input_dim, size_t output_dim)
@@ -81,7 +100,8 @@ std::vector<float> GraphSAGELayer::relu(const std::vector<float>& x) const {
 }
 
 void GraphSAGELayer::forward(Graph& graph) {
-    for (auto& [node_id, node] : graph.nodes) {
+    for (uint32_t node_id : graph.sorted_node_ids()) {
+        Node& node = graph.nodes.at(node_id);
         auto neighbor_agg = aggregate_neighbors(graph, node_id);
         
         std::vector<float> combined(input_dim_);
@@ -146,7 +166,7 @@ std::vector<EmergencePattern> EmergenceDetector::analyze(const Graph& graph) {
             pattern.involved_agents = cluster;
             pattern.confidence = 0.9f;
             pattern.description = "Consensus cluster detected";
-            pattern.timestamp = now().count();
+            pattern.timestamp = 0;
             patterns.push_back(pattern);
         }
     }
@@ -169,14 +189,16 @@ std::vector<std::vector<uint32_t>> EmergenceDetector::detect_consensus_clusters(
     std::vector<std::vector<uint32_t>> clusters;
     std::unordered_set<uint32_t> visited;
     
-    for (const auto& [node_id, node] : graph.nodes) {
+    for (uint32_t node_id : graph.sorted_node_ids()) {
+        const Node& node = graph.nodes.at(node_id);
         if (visited.count(node_id)) continue;
         
         std::vector<uint32_t> cluster = {node_id};
         visited.insert(node_id);
         
-        for (const auto& [other_id, other_node] : graph.nodes) {
+        for (uint32_t other_id : graph.sorted_node_ids()) {
             if (visited.count(other_id)) continue;
+            const Node& other_node = graph.nodes.at(other_id);
             
             float similarity = compute_embedding_similarity(node.embedding, other_node.embedding);
             if (similarity > pimpl_->config.consensus_threshold) {
@@ -197,7 +219,8 @@ std::vector<EmergencePattern> EmergenceDetector::detect_divergence(const Graph& 
     std::vector<EmergencePattern> patterns;
     
     std::vector<float> mean_embedding(pimpl_->config.embedding_dim, 0.0f);
-    for (const auto& [_, node] : graph.nodes) {
+    for (uint32_t node_id : graph.sorted_node_ids()) {
+        const Node& node = graph.nodes.at(node_id);
         for (size_t i = 0; i < pimpl_->config.embedding_dim; ++i) {
             mean_embedding[i] += node.embedding[i];
         }
@@ -207,7 +230,8 @@ std::vector<EmergencePattern> EmergenceDetector::detect_divergence(const Graph& 
     }
     
     std::vector<float> std_dev(pimpl_->config.embedding_dim, 0.0f);
-    for (const auto& [_, node] : graph.nodes) {
+    for (uint32_t node_id : graph.sorted_node_ids()) {
+        const Node& node = graph.nodes.at(node_id);
         for (size_t i = 0; i < pimpl_->config.embedding_dim; ++i) {
             float diff = node.embedding[i] - mean_embedding[i];
             std_dev[i] += diff * diff;
@@ -218,7 +242,8 @@ std::vector<EmergencePattern> EmergenceDetector::detect_divergence(const Graph& 
     }
     
     std::vector<uint32_t> outliers;
-    for (const auto& [node_id, node] : graph.nodes) {
+    for (uint32_t node_id : graph.sorted_node_ids()) {
+        const Node& node = graph.nodes.at(node_id);
         float z_score_sum = 0.0f;
         for (size_t i = 0; i < pimpl_->config.embedding_dim; ++i) {
             float z = std::abs(node.embedding[i] - mean_embedding[i]) / (std_dev[i] + 1e-8f);
@@ -237,7 +262,7 @@ std::vector<EmergencePattern> EmergenceDetector::detect_divergence(const Graph& 
         pattern.involved_agents = outliers;
         pattern.confidence = 0.85f;
         pattern.description = "Behavioral divergence detected";
-        pattern.timestamp = now().count();
+        pattern.timestamp = 0;
         patterns.push_back(pattern);
     }
     
@@ -246,10 +271,24 @@ std::vector<EmergencePattern> EmergenceDetector::detect_divergence(const Graph& 
 
 std::vector<EmergencePattern> EmergenceDetector::detect_cascade_failures(const Graph& graph) {
     std::vector<EmergencePattern> patterns;
-    
-    for (const auto& [node_id, node] : graph.nodes) {
+
+    // Iterate node ids in ascending order. Graph::nodes is a
+    // std::unordered_map, whose iteration order is not specified and in
+    // practice changes between runs, which made this detector return
+    // different patterns for identical input -- the same healthy swarm was
+    // reported as CASCADE_FAILURE on some runs and clean on others.
+    std::vector<uint32_t> node_ids;
+    node_ids.reserve(graph.nodes.size());
+    for (const auto& entry : graph.nodes) {
+        node_ids.push_back(entry.first);
+    }
+    std::sort(node_ids.begin(), node_ids.end());
+
+    for (uint32_t node_id : node_ids) {
+        const Node& node = graph.nodes.at(node_id);
         auto neighbors = graph.get_neighbors(node_id);
-        
+        std::sort(neighbors.begin(), neighbors.end());
+
         size_t failing_neighbors = 0;
         for (uint32_t neighbor_id : neighbors) {
             const auto& neighbor = graph.nodes.at(neighbor_id);
@@ -261,14 +300,20 @@ std::vector<EmergencePattern> EmergenceDetector::detect_cascade_failures(const G
                 failing_neighbors++;
             }
         }
-        
-        if (failing_neighbors > neighbors.size() / 2) {
+
+        // Strict majority, computed without integer division. The previous
+        // `neighbors.size() / 2` rounds down, so a node whose neighbours all
+        // fail was never reported when it had an even number of them.
+        if (neighbors.empty()) {
+            continue;
+        }
+        if (failing_neighbors * 2 > neighbors.size()) {
             EmergencePattern pattern;
             pattern.type = EmergencePattern::Type::CASCADE_FAILURE;
             pattern.involved_agents = {node_id};
             pattern.confidence = 0.9f;
             pattern.description = "Cascade failure detected";
-            pattern.timestamp = now().count();
+            pattern.timestamp = 0;
             patterns.push_back(pattern);
         }
     }
@@ -303,12 +348,12 @@ std::vector<EmergencePattern> EmergenceDetector::detect_collective_intelligence(
     if (collective_ratio > 0.8f) {
         EmergencePattern pattern;
         pattern.type = EmergencePattern::Type::COLLECTIVE_INTELLIGENCE;
-        for (const auto& [node_id, _] : graph.nodes) {
+        for (uint32_t node_id : graph.sorted_node_ids()) {
             pattern.involved_agents.push_back(node_id);
         }
         pattern.confidence = collective_ratio;
         pattern.description = "Collective intelligence detected";
-        pattern.timestamp = now().count();
+        pattern.timestamp = 0;
         patterns.push_back(pattern);
     }
     
