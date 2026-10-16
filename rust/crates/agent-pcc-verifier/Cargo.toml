@@ -1,0 +1,8 @@
+[package]
+name = "agent-pcc-verifier"
+version = "0.1.0"
+edition = "2021"
+description = "Proof-Carrying Code (PCC) WASM Safety and Capability Verifier"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }

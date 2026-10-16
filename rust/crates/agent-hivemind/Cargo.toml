@@ -1,0 +1,8 @@
+[package]
+name = "agent-hivemind"
+version = "0.1.0"
+edition = "2021"
+description = "Vector Quantization Concept Distillation for the Saleha Hive Mind"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }

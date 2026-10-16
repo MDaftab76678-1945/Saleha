@@ -25,8 +25,10 @@ the ball with a fixed formula and learns nothing.
 
 from __future__ import annotations
 
+import ctypes
 from dataclasses import dataclass
-from typing import Iterable, List, Tuple
+from pathlib import Path
+from typing import Iterable, List, Optional, Tuple
 
 import numpy as np
 
@@ -34,6 +36,85 @@ GEOMETRIES = ("poincare", "euclidean")
 
 _BOUNDARY_EPS = 1e-5
 _TINY = 1e-12
+
+_NATIVE_DLL: Optional[ctypes.CDLL] = None
+_DLL_TRIED: bool = False
+
+
+def get_native_poincare_dll() -> Optional[ctypes.CDLL]:
+    """Dynamically loads native Rust agent_substrate DLL if built."""
+    global _NATIVE_DLL, _DLL_TRIED
+    if not _DLL_TRIED:
+        _DLL_TRIED = True
+        try:
+            repo_root = Path(__file__).resolve().parents[3]
+            dll_candidates = [
+                repo_root / "rust" / "target" / "release" / "agent_substrate.dll",
+                repo_root / "rust" / "target" / "debug" / "agent_substrate.dll",
+                repo_root / "rust" / "target" / "release" / "libagent_substrate.so",
+                repo_root / "rust" / "target" / "release" / "libagent_substrate.dylib",
+            ]
+            for p in dll_candidates:
+                if p.exists():
+                    loaded = ctypes.CDLL(str(p))
+                    if hasattr(loaded, "substrate_poincare_distance"):
+                        loaded.substrate_poincare_distance.argtypes = [
+                            ctypes.POINTER(ctypes.c_float),
+                            ctypes.POINTER(ctypes.c_float),
+                        ]
+                        loaded.substrate_poincare_distance.restype = ctypes.c_float
+                    if hasattr(loaded, "substrate_poincare_mobius_add"):
+                        loaded.substrate_poincare_mobius_add.argtypes = [
+                            ctypes.POINTER(ctypes.c_float),
+                            ctypes.POINTER(ctypes.c_float),
+                            ctypes.POINTER(ctypes.c_float),
+                        ]
+                        loaded.substrate_poincare_mobius_add.restype = ctypes.c_int32
+                    _NATIVE_DLL = loaded
+                    break
+        except Exception:
+            _NATIVE_DLL = None
+    return _NATIVE_DLL
+
+
+def is_native_poincare_available() -> bool:
+    """Returns True if the Rust native Poincare C-ABI is loaded."""
+    dll = get_native_poincare_dll()
+    return dll is not None and hasattr(dll, "substrate_poincare_distance")
+
+
+def native_poincare_distance_16d(u: np.ndarray, v: np.ndarray) -> float:
+    """Computes exact 16-D Poincare geodesic distance using Rust AVX/Cache-aligned engine."""
+    dll = get_native_poincare_dll()
+    if dll is None or not hasattr(dll, "substrate_poincare_distance"):
+        return float(poincare_distance(u, v))
+    u_f32 = np.ascontiguousarray(u, dtype=np.float32)
+    v_f32 = np.ascontiguousarray(v, dtype=np.float32)
+    u_ptr = u_f32.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+    v_ptr = v_f32.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+    return float(dll.substrate_poincare_distance(u_ptr, v_ptr))
+
+
+def native_mobius_add_16d(u: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """Computes Mobius addition u ⊕ v in 16-D Poincare space using Rust native engine."""
+    dll = get_native_poincare_dll()
+    if dll is None or not hasattr(dll, "substrate_poincare_mobius_add"):
+        # Fallback Mobius addition
+        dot_uv = float(np.sum(u * v))
+        norm_u_sq = float(np.sum(u * u))
+        norm_v_sq = float(np.sum(v * v))
+        den = 1.0 + 2.0 * dot_uv + norm_u_sq * norm_v_sq
+        alpha = 1.0 + 2.0 * dot_uv + norm_v_sq
+        beta = 1.0 - norm_u_sq
+        return ((alpha * u + beta * v) / (den if den != 0.0 else 1.0)).astype(np.float32)
+    u_f32 = np.ascontiguousarray(u, dtype=np.float32)
+    v_f32 = np.ascontiguousarray(v, dtype=np.float32)
+    out = np.zeros(16, dtype=np.float32)
+    u_ptr = u_f32.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+    v_ptr = v_f32.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+    out_ptr = out.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+    dll.substrate_poincare_mobius_add(u_ptr, v_ptr, out_ptr)
+    return out
 
 
 def poincare_distance(u: np.ndarray, v: np.ndarray) -> np.ndarray:

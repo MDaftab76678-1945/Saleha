@@ -19,9 +19,8 @@ class SSEStreamingTests(unittest.TestCase):
         captured_callbacks = []
 
         def fake_workflow(goal=None, on_event=None, **kwargs):
-            # Real orchestrator ki tarah har stage par on_event fire karo --
-            # yahi REAL streaming ka contract hai. Route ne callback pass kiya
-            # ye bhi verify hota hai.
+            # Fire on_event at each stage just like the real orchestrator --
+            # this is the genuine streaming contract. Also verifies that the route passed the callback.
             if on_event:
                 captured_callbacks.append(on_event)
                 for stage_name in (

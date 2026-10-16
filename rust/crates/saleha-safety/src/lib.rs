@@ -8,7 +8,7 @@ pub mod constitutional_drift;
 pub mod memory_interp_probe;
 pub mod safety_rail;
 
-pub use safety_rail::{SafetyRail, CircuitBreaker, ImmutableAuditLog, SafetyVerdict, SafetyError, AgentOutput};
+pub use safety_rail::{SafetyRail, CircuitBreaker, CircuitPermit, ImmutableAuditLog, AuditEntry, AuditEvent, SafetyVerdict, SafetyError, AgentOutput};
 pub use constitutional_drift::{DriftDetector, DriftReport};
 pub use activation_collector::{ActivationCollector, ActivationSample, DeceptionLabel};
 pub use memory_interp_probe::{MemoryInterpProbe, MemorySafetyVerdict};

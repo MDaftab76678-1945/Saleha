@@ -36,24 +36,24 @@ pub struct InferenceRouter {
 }
 
 #[derive(Debug, Clone)]
-struct NodeMetrics {
-    peer_id: String,
-    current_load: f32,
-    avg_latency_ms: f32,
-    cost_per_token: f32,
-    supports_fhe: bool,
+pub struct NodeMetrics {
+    pub peer_id: String,
+    pub current_load: f32,
+    pub avg_latency_ms: f32,
+    pub cost_per_token: f32,
+    pub supports_fhe: bool,
 }
 
 #[pymethods]
 impl InferenceRouter {
     #[new]
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             node_registry: HashMap::new(),
         }
     }
 
-    fn register_node(
+    pub fn register_node(
         &mut self,
         peer_id: &str,
         current_load: f32,
@@ -74,18 +74,11 @@ impl InferenceRouter {
     }
 
     /// Route one request supplied as a Python dict.
-    ///
-    /// A missing key is reported by name rather than panicking: the previous
-    /// version called `.unwrap()` on every lookup, so a caller omitting any
-    /// field aborted the interpreter instead of raising KeyError.
-    fn route_request<'py>(
+    pub fn route_request<'py>(
         &self,
         py: Python<'py>,
         request: &Bound<'py, PyDict>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        // Look a key up, or raise KeyError naming it. The previous version
-        // called `.unwrap()` on every lookup, so a caller omitting any field
-        // aborted the interpreter instead of raising.
         let need = |key: &str| -> PyResult<Bound<'py, PyAny>> {
             request.get_item(key)?.ok_or_else(|| {
                 PyKeyError::new_err(format!("route_request: missing required key '{key}'"))
@@ -114,13 +107,13 @@ impl InferenceRouter {
         Ok(result)
     }
 
-    fn get_node_count(&self) -> usize {
+    pub fn get_node_count(&self) -> usize {
         self.node_registry.len()
     }
 }
 
 impl InferenceRouter {
-    fn route_internal(
+    pub fn route_internal(
         &self,
         _task_id: String,
         prompt: String,
@@ -151,12 +144,6 @@ impl InferenceRouter {
         }
     }
 
-    /// Rough token count for cost estimation: ~4 characters per token.
-    ///
-    /// The previous version multiplied `cost_per_token` by a hardcoded 100.0
-    /// while the real prompt sat unused in `_prompt`, so every request of
-    /// every length was quoted the same price. This is still an estimate, not
-    /// a tokenizer -- but it responds to the input it is given.
     fn estimated_tokens(prompt: &str) -> f32 {
         (prompt.len() as f32 / 4.0).max(1.0)
     }
@@ -165,7 +152,7 @@ impl InferenceRouter {
         let best_node = self.node_registry
             .values()
             .filter(|n| n.supports_fhe && n.current_load < 0.8)
-            .min_by(|a, b| a.current_load.partial_cmp(&b.current_load).unwrap());
+            .min_by(|a, b| a.current_load.partial_cmp(&b.current_load).unwrap_or(std::cmp::Ordering::Equal));
 
         match best_node {
             Some(node) => RouteDecision {
@@ -187,7 +174,7 @@ impl InferenceRouter {
         let best_node = self.node_registry
             .values()
             .filter(|n| n.current_load < 0.9)
-            .min_by(|a, b| a.avg_latency_ms.partial_cmp(&b.avg_latency_ms).unwrap());
+            .min_by(|a, b| a.avg_latency_ms.partial_cmp(&b.avg_latency_ms).unwrap_or(std::cmp::Ordering::Equal));
 
         match best_node {
             Some(node) => RouteDecision {
@@ -210,4 +197,54 @@ impl InferenceRouter {
 fn inference_router(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<InferenceRouter>()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_local_routing_low_complexity() {
+        let router = InferenceRouter::new();
+        let decision = router.route_internal(
+            "t1".to_string(),
+            "summarize this line".to_string(),
+            0.2, // < 0.4
+            false,
+            1.0,
+        );
+        assert_eq!(decision.target, "Local-Llama-3");
+        assert_eq!(decision.node_id, None);
+        assert_eq!(decision.estimated_cost_usd, 0.0);
+    }
+
+    #[test]
+    fn test_frontier_routing_high_complexity() {
+        let router = InferenceRouter::new();
+        let decision = router.route_internal(
+            "t2".to_string(),
+            "prove riemann hypothesis".to_string(),
+            0.95, // > 0.8
+            false,
+            10.0,
+        );
+        assert_eq!(decision.target, "GPT-4-Turbo");
+        assert_eq!(decision.node_id, Some("openai".to_string()));
+    }
+
+    #[test]
+    fn test_fhe_routing_privacy_required() {
+        let mut router = InferenceRouter::new();
+        router.register_node("fhe_worker_42", 0.3, 120.0, 0.001, true);
+
+        let decision = router.route_internal(
+            "t3".to_string(),
+            "confidential medical records".to_string(),
+            0.5,
+            true, // privacy required
+            5.0,
+        );
+        assert_eq!(decision.target, "Decentralized-FHE");
+        assert_eq!(decision.node_id, Some("fhe_worker_42".to_string()));
+    }
 }

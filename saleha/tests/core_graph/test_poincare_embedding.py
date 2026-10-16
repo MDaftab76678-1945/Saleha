@@ -153,3 +153,21 @@ def test_evaluate_rankers_empty_history_is_not_a_score() -> None:
     result = evaluate_rankers({"x": lambda s: np.zeros(4)}, _toy_graph(), [], ks=(5,))
     assert result["status"] == "empty"
     assert result["recall"]["x"][5] is None
+
+
+def test_native_rust_poincare_bridge_integration() -> None:
+    assert pe.is_native_poincare_available(), "Rust agent_substrate.dll should be loaded"
+    u = np.zeros(16, dtype=np.float32)
+    v = np.zeros(16, dtype=np.float32)
+    u[0] = 0.3
+    v[0] = -0.2
+
+    # Rust distance calculation
+    native_dist = pe.native_poincare_distance_16d(u, v)
+    py_dist = float(pe.poincare_distance(u, v))
+    assert native_dist == pytest.approx(py_dist, rel=1e-3)
+
+    # Mobius addition identity
+    zero = np.zeros(16, dtype=np.float32)
+    sum_vec = pe.native_mobius_add_16d(u, zero)
+    assert np.allclose(sum_vec, u, atol=1e-5)

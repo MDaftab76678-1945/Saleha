@@ -70,7 +70,7 @@ async fn health_check(
 }
 
 async fn blind_compute(
-    State(state): State<AppState>,
+    State(_state): State<AppState>,
     Json(payload): Json<BlindComputeRequest>,
 ) -> Result<Json<BlindComputeResponse>, StatusCode> {
     info!("Processing blind compute request: {}", payload.request_id);
@@ -93,10 +93,11 @@ async fn blind_compute(
     };
 
     // Step 3: Generate ZK Proof of correct execution
-    let proof_hash = format!("{:x}", ring::digest::digest(
+    let digest = ring::digest::digest(
         &ring::digest::SHA256,
-        format!("{}:{}:VALID", payload.request_id, encrypted_result).as_bytes()
-    ));
+        format!("{}:{}:VALID", payload.request_id, encrypted_result).as_bytes(),
+    );
+    let proof_hash = hex::encode(digest.as_ref());
 
     Ok(Json(BlindComputeResponse {
         request_id: payload.request_id,
@@ -165,4 +166,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     axum::serve(listener, app).await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_fhe_config_initialization() {
+        let config = FHEConfig {
+            enable_fhe: true,
+            circuit_cache_size: 100,
+        };
+        assert!(config.enable_fhe);
+        assert_eq!(config.circuit_cache_size, 100);
+    }
+
+    #[test]
+    fn test_zk_proof_hash_generation() {
+        let request_id = "req-12345";
+        let encrypted_result = "cipher_1_fhe_mock";
+        let digest = ring::digest::digest(
+            &ring::digest::SHA256,
+            format!("{}:{}:VALID", request_id, encrypted_result).as_bytes(),
+        );
+        let proof_hash = hex::encode(digest.as_ref());
+        assert_eq!(proof_hash.len(), 64);
+    }
 }

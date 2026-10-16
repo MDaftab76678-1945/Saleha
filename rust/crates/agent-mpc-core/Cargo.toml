@@ -1,0 +1,9 @@
+[package]
+name = "agent-mpc-core"
+version = "0.1.0"
+edition = "2021"
+description = "Multi-Party Computation (MPC) and Shamir Secret Sharing for private federated learning"
+
+[dependencies]
+rand = "0.8"
+serde = { version = "1.0", features = ["derive"] }

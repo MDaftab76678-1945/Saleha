@@ -94,3 +94,33 @@ impl ProofOfThoughtGenerator {
         current_level[0]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_proof_of_thought_generation() {
+        let generator = ProofOfThoughtGenerator::new("agent-alpha", vec![1, 2, 3, 4]);
+        let steps = vec![
+            ThoughtStep {
+                step_id: 1,
+                action: "search_symbol".to_string(),
+                observation_hash: [1u8; 32],
+                confidence: 0.95,
+            },
+            ThoughtStep {
+                step_id: 2,
+                action: "verify_ast".to_string(),
+                observation_hash: [2u8; 32],
+                confidence: 0.99,
+            },
+        ];
+
+        let proof = generator.generate_proof("Refactor AST", "Refactored cleanly", steps);
+        assert_ne!(proof.task_hash, [0u8; 32]);
+        assert_ne!(proof.final_answer_hash, [0u8; 32]);
+        assert_ne!(proof.reasoning_path_commitment, [0u8; 32]);
+        assert!(!proof.signature.is_empty());
+    }
+}

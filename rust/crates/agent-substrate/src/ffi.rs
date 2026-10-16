@@ -286,3 +286,39 @@ pub unsafe extern "C" fn substrate_ring_buffer_capacity(queue: *const NativeSPSC
     }
     (*queue).inner.capacity()
 }
+
+/// Computes the geodesic distance between two 16-D Poincare vectors.
+#[no_mangle]
+pub unsafe extern "C" fn substrate_poincare_distance(
+    u_ptr: *const f32,
+    v_ptr: *const f32,
+) -> f32 {
+    if u_ptr.is_null() || v_ptr.is_null() {
+        return f32::NAN;
+    }
+    let u_slice = slice::from_raw_parts(u_ptr, crate::poincare::HYPERBOLIC_DIM);
+    let v_slice = slice::from_raw_parts(v_ptr, crate::poincare::HYPERBOLIC_DIM);
+    let u = crate::poincare::PoincareVector::from_slice(u_slice);
+    let v = crate::poincare::PoincareVector::from_slice(v_slice);
+    u.distance(&v)
+}
+
+/// Computes Mobius gyrovector addition u ⊕ v in 16-D Poincare space.
+#[no_mangle]
+pub unsafe extern "C" fn substrate_poincare_mobius_add(
+    u_ptr: *const f32,
+    v_ptr: *const f32,
+    out_ptr: *mut f32,
+) -> i32 {
+    if u_ptr.is_null() || v_ptr.is_null() || out_ptr.is_null() {
+        return -1;
+    }
+    let u_slice = slice::from_raw_parts(u_ptr, crate::poincare::HYPERBOLIC_DIM);
+    let v_slice = slice::from_raw_parts(v_ptr, crate::poincare::HYPERBOLIC_DIM);
+    let u = crate::poincare::PoincareVector::from_slice(u_slice);
+    let v = crate::poincare::PoincareVector::from_slice(v_slice);
+    let result = u.mobius_add(&v);
+    let out_slice = slice::from_raw_parts_mut(out_ptr, crate::poincare::HYPERBOLIC_DIM);
+    out_slice.copy_from_slice(&result.coords);
+    0
+}

@@ -1,0 +1,10 @@
+[package]
+name = "agent-pqc-identity"
+version = "0.1.0"
+edition = "2021"
+description = "Post-Quantum Cryptographic Identity and Hash-Chain Signatures for Sovereign AI Agents"
+
+[dependencies]
+rand = "0.8"
+sha2 = "0.10"
+serde = { version = "1.0", features = ["derive"] }

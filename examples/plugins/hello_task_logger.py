@@ -1,18 +1,17 @@
 """
 Saleha Example Plugin: Task Logger Hook
 
-Ye dikhata hai ki Saleha plugin system kaise use hota hai -- kisi bhi
-`on_*` event naam ka module-level function define karo, file ko
-`~/.saleha/plugins/` (ya `.saleha/plugins/`) me daalo. Loader khud
-discover karke register kar dega.
+This demonstrates how to use the Saleha plugin system -- define any
+module-level function named `on_*`, and place the file in
+`~/.saleha/plugins/` (or `.saleha/plugins/`). The plugin loader will automatically
+discover and register it.
 
 Available events:
   - on_task_start(goal=..., **kw)
   - on_code_generated(code=..., **kw)
   - on_test_complete(result=..., **kw)
 
-Is plugin har task start ka timestamp ~/.saleha/plugin_task_log.jsonl me
-append karta hai.
+This plugin appends each task start timestamp to ~/.saleha/plugin_task_log.jsonl.
 """
 
 import os

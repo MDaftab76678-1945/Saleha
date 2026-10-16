@@ -38,7 +38,9 @@
       "@saleha/auth": ["packages/auth/src/index.ts"],
       "@saleha/auth/*": ["packages/auth/src/*"],
       "@saleha/api": ["packages/api/src/index.ts"],
-      "@saleha/api/*": ["packages/api/src/*"]
+      "@saleha/api/*": ["packages/api/src/*"],
+      "@saleha/manifest": ["packages/manifest/src/index.ts"],
+      "@saleha/manifest/*": ["packages/manifest/src/*"]
     }
   },
   "exclude": ["node_modules", "dist", ".next", ".astro"]

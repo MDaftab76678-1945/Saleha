@@ -1,0 +1,11 @@
+[package]
+name = "saleha-l1-observability"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-Knowledge Verifiable Observability and Metrics Telemetry for Saleha L1"
+
+[dependencies]
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+sha2 = "0.10"
+tokio = { version = "1.0", features = ["macros", "rt"] }

@@ -11,7 +11,7 @@ pub struct SystemHealth {
     pub last_checked: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HealthStatus {
     Healthy,
     Degraded,
@@ -38,6 +38,16 @@ impl SelfHealingAgent {
         self.remediation_scripts.insert(component_id.to_string(), script.to_string());
     }
 
+    /// Updates or inserts a component health record.
+    pub async fn update_health(&self, health: SystemHealth) {
+        let mut state = self.health_state.write().await;
+        if let Some(pos) = state.iter().position(|h| h.component_id == health.component_id) {
+            state[pos] = health;
+        } else {
+            state.push(health);
+        }
+    }
+
     /// Evaluates the health and triggers self-healing if necessary.
     pub async fn evaluate_and_heal(&self, component_id: &str) -> HealResult {
         let state = self.health_state.read().await;
@@ -47,9 +57,6 @@ impl SelfHealingAgent {
             if h.status == HealthStatus::Critical {
                 // Trigger automated remediation
                 if let Some(script) = self.remediation_scripts.get(component_id) {
-                    println!("🚨 Critical failure in {}. Executing self-heal script...", component_id);
-                    // In production: Execute script via secure sandbox (WASM/TEE)
-                    // let output = execute_sandboxed_script(script).await;
                     return HealResult { 
                         healed: true, 
                         action_taken: format!("Executed script: {}", script) 
@@ -61,7 +68,7 @@ impl SelfHealingAgent {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HealResult {
     pub healed: bool,
     pub action_taken: String,

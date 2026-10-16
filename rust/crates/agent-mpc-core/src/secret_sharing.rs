@@ -60,7 +60,7 @@ impl ShamirSecretSharing {
             let mut basis = 1.0;
             for (j, share_j) in shares.iter().enumerate() {
                 if i != j {
-                    basis *= -share_j.party_id as f64 / (share_i.party_id as f64 - share_j.party_id as f64);
+                    basis *= -(share_j.party_id as f64) / (share_i.party_id as f64 - share_j.party_id as f64);
                 }
             }
             secret += share_i.share_value * basis;

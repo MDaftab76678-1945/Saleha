@@ -1,5 +1,5 @@
-"""Profile quality gate: ye tests kabhi fail hone chahiye agar koi profile
-wapas 'thin' ho gayi (goals/constraints/tools/routing missing)."""
+"""Profile quality gate: ensures tests fail if any profile
+becomes thin again (missing goals, constraints, tools, or routing)."""
 import unittest
 
 from saleha.core.platform.agent_profile_loader import profile_registry
@@ -9,7 +9,7 @@ class ProfileQualityGateTests(unittest.TestCase):
     def test_all_20_profiles_load(self):
         profiles = profile_registry.list_profiles()
         self.assertGreaterEqual(len(profiles), 20)
-        self.assertEqual(len(profiles), 30)
+        self.assertEqual(len(profiles), 31)
 
     def test_every_profile_meets_richness_bar(self):
         failures = []

@@ -38,12 +38,14 @@ Saleha parses and adopts the domain personas defined in `saleha/skills/agent_*.m
 | `agent_silicon_architect` | Principal Silicon & Hardware RTL Architect | RTL design, Verilog synthesis, hardware datapaths. |
 | `agent_spatial_3d_engine` | Principal 3D Graphics & Spatial WebGPU Engineer | WebGPU pipelines, spatial math, real-time rendering. |
 | `agent_zero_day_hunter` | Autonomous Exploit Defense & Fuzzing Red-Teamer | Fuzzing campaigns, exploit discovery, red-team defense. |
+| `agent_simple_chat` | Simple Chat & Everyday Assistant | Everyday chat, greetings, questions, explanations in user's language. |
 
 ---
 
 ## Adopting Agent Personas
 
 ### In CLI:
+
 ```powershell
 # Adopt specific persona for a task
 saleha run "Implement distributed Raft consensus node" -p sde
@@ -51,5 +53,5 @@ saleha run "Audit JWT auth handler" -p security_engineer
 ```
 
 ### In VS Code Studio:
-Select the persona from the dropdown menu in the Saleha Sidebar Studio.
 
+Select the persona from the dropdown menu in the Saleha Sidebar Studio.

@@ -1,0 +1,10 @@
+[package]
+name = "agent-fhe-core"
+version = "0.1.0"
+edition = "2021"
+description = "Fully Homomorphic Encryption (FHE) Inference Engine for Private AI Inference"
+
+[dependencies]
+rand = "0.8"
+serde = { version = "1.0", features = ["derive"] }
+bincode = "1.3"

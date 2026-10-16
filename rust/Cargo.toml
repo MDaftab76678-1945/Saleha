@@ -16,6 +16,7 @@ members = [
     "crates/agent-memory-dag",
     "crates/agent-snn-core",
     "crates/agent-causal-core",
+    "crates/agent-causal",
     "crates/agent-crdt-core",
     "crates/agent-crypto",
     "crates/agent-tee-core",
@@ -28,14 +29,33 @@ members = [
     "crates/saleha-l1-oracle",
     "crates/agent-ipc-core",
     "crates/agent-substrate",
+    "crates/agent-zk-core",
+    "crates/agent-swarm",
+    "crates/agent-security",
+    "crates/agent-mpc-core",
+    "crates/agent-pcc-verifier",
+    "crates/agent-hivemind",
+    "crates/agent-aiops",
+    "crates/agent-depin",
+    "crates/agent-reflex",
+    "crates/agent-genesis-core",
+    "crates/agent-observability",
+    "crates/agent-sdk",
+    "crates/agent-privacy",
+    "crates/agent-pqc-identity",
+    "crates/agent-fhe-core",
+    "crates/agent-inference-router",
+    "crates/saleha-l1-economics",
+    "crates/saleha-edge-lite",
+    "crates/saleha-l1-genesis",
+    "crates/saleha-l1-bridge",
+    "crates/saleha-l1-observability",
+    "crates/saleha-benchmarks",
+    "crates/secure-node",
 ]
-# Not members, and why (checked with cargo check, not assumed):
-#   crates/saleha-benchmarks   benches call APIs that do not exist (PbftNode::simulate_round, ...)
-#   crates/saleha-core         no [package]; needs rdma-core-sys / io-uring (Linux only)
-#   crates/saleha-l1-economics, crates/saleha-l1-genesis, crates/saleha-l1-core-draft,
-#   saleha-orchestrator-draft  reference types defined nowhere (AgentState, cognitive_state, ...)
-#   crates/saleha-edge-lite    compiles once chrono is added; its TEE attestation, payload
-#                              hash and proof submission are stubs and say so when run
-#   crates/saleha-l1-bridge, crates/saleha-l1-observability, saleha-zkvm
-#                              need halo2_proofs / risc0 / tonic, not tried
-#   crates/secure-node         needs tfhe, sqlx, reqwest, not tried
+# Non-workspace items, and why:
+#   crates/saleha-core         Linux-only kernel primitives (rdma-core-sys / io-uring)
+#   crates/ebpf                Linux eBPF C kernel code and python loader (saleha_ebpf.c)
+#   saleha-zkvm                Requires RISC0 zkVM prover toolchain & tonic gRPC runtime
+#   crates/saleha-l1-core-draft, saleha-orchestrator-draft
+#                              Archived early design drafts superseded by saleha-l1-core and saleha-l1

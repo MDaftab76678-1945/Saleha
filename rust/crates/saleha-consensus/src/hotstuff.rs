@@ -323,6 +323,10 @@ impl HotStuffNode {
         // In real impl, this would span multiple rounds
         Ok(())
     }
+
+    pub async fn simulate_full_round(n: usize) -> Result<(), HotStuffError> {
+        Self::simulate_round(n).await
+    }
 }
 
 #[cfg(test)]

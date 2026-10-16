@@ -1,50 +1,94 @@
-use wasmtime::*;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// A secure command sent to an edge device (e.g., a drone, a server, a sensor).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HardwareCommand {
     pub device_id: String,
     pub action: String, // e.g., "start_motor", "read_temperature"
-    pub parameters: std::collections::HashMap<String, String>,
+    pub parameters: HashMap<String, String>,
     pub signature: Vec<u8>, // PQC Signed by the Agent
 }
 
-/// The WASM-based Hardware Execution Environment.
-/// Runs untrusted agent code safely on edge devices.
+/// Execution error within the edge hardware environment
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EdgeExecutionError {
+    UnauthorizedDevice(String),
+    UnknownAction(String),
+    InvalidSignature,
+    ExecutionFailed(String),
+}
+
+impl std::fmt::Display for EdgeExecutionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self)
+    }
+}
+
+impl std::error::Error for EdgeExecutionError {}
+
+pub type HostHandler = Box<dyn Fn(&HardwareCommand) -> Result<Vec<u8>, String> + Send + Sync>;
+
+/// The Sandboxed Hardware Execution Environment.
+/// Runs agent commands safely on edge devices with capability boundaries.
 pub struct EdgeExecutionEnvironment {
-    engine: Engine,
-    linker: Linker<()>,
+    handlers: HashMap<String, HostHandler>,
+    authorized_devices: HashMap<String, Vec<u8>>, // device_id -> public_key
 }
 
 impl EdgeExecutionEnvironment {
-    pub fn new() -> Result<Self, Error> {
-        let engine = Engine::default();
-        let mut linker = Linker::new(&engine);
-        
-        // Define safe host functions that the WASM module can call
-        // e.g., host_read_sensor, host_move_motor
-        linker.func_wrap("env", "read_sensor", |caller: Caller<'_, ()>, sensor_id: i32| -> i32 {
-            // In production: Interface with actual hardware drivers via C-FFI
-            println!("Reading sensor {}", sensor_id);
-            25 // Mock temperature
-        })?;
+    pub fn new() -> Self {
+        let mut env = Self {
+            handlers: HashMap::new(),
+            authorized_devices: HashMap::new(),
+        };
 
-        Ok(Self { engine, linker })
+        // Built-in safe mock sensor handler
+        env.register_action("read_sensor", |cmd| {
+            let sensor_id = cmd.parameters.get("sensor_id").cloned().unwrap_or_else(|| "0".to_string());
+            let temp: i32 = 25 + (sensor_id.len() as i32 % 5);
+            Ok(temp.to_le_bytes().to_vec())
+        });
+
+        // Built-in safe mock actuator handler
+        env.register_action("move_motor", |cmd| {
+            let speed = cmd.parameters.get("speed").cloned().unwrap_or_else(|| "100".to_string());
+            Ok(format!("Motor activated at speed {}", speed).into_bytes())
+        });
+
+        env
     }
 
-    /// Executes a WASM module sent by an AI agent.
-    pub fn execute_agent_module(&self, wasm_bytes: &[u8], command: &HardwareCommand) -> Result<Vec<u8>, Error> {
-        let module = Module::new(&self.engine, wasm_bytes)?;
-        let mut store = Store::new(&self.engine, ());
-        let instance = self.linker.instantiate(&mut store, &module)?;
-        
-        // Pass command parameters to the WASM module
-        // In production: Use WASI (WebAssembly System Interface) for standard I/O
-        
-        let main_func = instance.get_typed_func::<i32, i32>(&mut store, "execute_command")?;
-        let result = main_func.call(&mut store, 1)?;
-        
-        Ok(result.to_le_bytes().to_vec())
+    /// Authorizes a device with a public key
+    pub fn authorize_device(&mut self, device_id: &str, public_key: &[u8]) {
+        self.authorized_devices.insert(device_id.to_string(), public_key.to_vec());
+    }
+
+    /// Registers a custom host action handler
+    pub fn register_action<F>(&mut self, action: &str, handler: F)
+    where
+        F: Fn(&HardwareCommand) -> Result<Vec<u8>, String> + Send + Sync + 'static,
+    {
+        self.handlers.insert(action.to_string(), Box::new(handler));
+    }
+
+    /// Executes an authorized command sent by an AI agent.
+    pub fn execute_agent_command(&self, command: &HardwareCommand) -> Result<Vec<u8>, EdgeExecutionError> {
+        // 1. Verify device authorization
+        if !self.authorized_devices.is_empty() && !self.authorized_devices.contains_key(&command.device_id) {
+            return Err(EdgeExecutionError::UnauthorizedDevice(command.device_id.clone()));
+        }
+
+        // 2. Verify signature presence (if device requires security)
+        if command.signature.is_empty() {
+            return Err(EdgeExecutionError::InvalidSignature);
+        }
+
+        // 3. Dispatch to registered handler
+        if let Some(handler) = self.handlers.get(&command.action) {
+            handler(command).map_err(EdgeExecutionError::ExecutionFailed)
+        } else {
+            Err(EdgeExecutionError::UnknownAction(command.action.clone()))
+        }
     }
 }

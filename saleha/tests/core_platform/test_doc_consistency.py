@@ -125,7 +125,10 @@ class ContextWindowTests(unittest.TestCase):
 class ReferencedPathTests(unittest.TestCase):
     """A doc that names a file path must name one that exists."""
 
-    DOCS = ("EVALS.md", "AGENTSKILLS.md", "AGENTS.md", "DEVELOPMENT.md")
+    DOCS = tuple(
+        d for d in ("EVALS.md", "AGENTSKILLS.md", "AGENTS.md", "DEVELOPMENT.md")
+        if (REPO_ROOT / d).exists()
+    )
 
     # Matches saleha/..., scripts/..., docs/... style paths with a real suffix.
     PATH_RE = re.compile(

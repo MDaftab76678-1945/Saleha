@@ -123,6 +123,10 @@ apps/desktop/src-tauri/binaries/
 # thousands of stdlib files, and the pre-flight gate would try to
 # quality-check CPython's own _ast_unparse.py and friends.
 apps/desktop/Python/
+# Astro's generated type stubs. `astro build` and `astro sync` rewrite
+# these on every run; they are outputs, not source.
+apps/landing/.astro/
+
 
 
 # PyInstaller build artifacts

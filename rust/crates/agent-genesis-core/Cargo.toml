@@ -1,0 +1,9 @@
+[package]
+name = "agent-genesis-core"
+version = "0.1.0"
+edition = "2021"
+description = "Genesis Engine: Omega Equation and Strange Loop Recursion Core"
+
+[dependencies]
+tokio = { version = "1.0", features = ["sync", "macros", "rt"] }
+serde = { version = "1.0", features = ["derive"] }

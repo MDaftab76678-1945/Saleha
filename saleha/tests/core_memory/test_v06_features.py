@@ -37,7 +37,7 @@ class RepoContextPackerTests(unittest.TestCase):
         self._write("src/unrelated.py", "def render_menu(): ...\n")
         packer = RepoContextPacker(root_dir=self.root)
         ctx = packer.pack("implement token bucket rate limiter for payments")
-        # payments.py symbols/path task tokens se match karte hain -- excerpt wahi mile
+        # payments.py symbols/path match task tokens -- excerpt should be from it
         self.assertIn("Repository Context", ctx)
         self.assertIn("payments.py", ctx)
 
@@ -92,7 +92,7 @@ class EventStreamingTests(unittest.TestCase):
             "agent_security_engineer": _FakeStageAgent("SEC"),
             "agent_test_automation_engineer": _FakeStageAgent("QA"),
         }
-        # Implementation agent ko alag marker (code fence chahiye)
+        # Implementation agent needs a code fence marker
         impl_agent = _FakeStageAgent("IMPL")
         orig_impl_think = impl_agent.think
 

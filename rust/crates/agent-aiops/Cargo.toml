@@ -1,0 +1,9 @@
+[package]
+name = "agent-aiops"
+version = "0.1.0"
+edition = "2021"
+description = "Autonomous AIOps and Self-Healing Engine for Saleha Infrastructure"
+
+[dependencies]
+tokio = { version = "1.0", features = ["sync", "macros", "rt"] }
+serde = { version = "1.0", features = ["derive"] }

@@ -1,0 +1,8 @@
+[package]
+name = "agent-causal"
+version = "0.1.0"
+edition = "2021"
+description = "Structural Causal Model and Counterfactual Simulator for Saleha"
+
+[dependencies]
+agent-causal-core = { path = "../agent-causal-core" }

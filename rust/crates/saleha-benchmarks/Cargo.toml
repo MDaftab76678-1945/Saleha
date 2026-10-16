@@ -2,12 +2,24 @@
 name = "saleha-benchmarks"
 version = "0.1.0"
 edition = "2021"
+description = "Consensus and Safety Benchmarks for Saleha"
+autobenches = false
 
 [[bench]]
 name = "pbft_throughput"
 harness = false
 
+[[bench]]
+name = "consensus_scaling"
+harness = false
+
+[[bench]]
+name = "safety_overhead"
+harness = false
+
 [dependencies]
 saleha-consensus = { path = "../saleha-consensus" }
-tokio = { version = "1.35", features = ["full"] }
+saleha-safety = { path = "../saleha-safety" }
+tokio = { version = "1.0", features = ["full"] }
 criterion = { version = "0.5", features = ["async_tokio"] }
+futures = "0.3"

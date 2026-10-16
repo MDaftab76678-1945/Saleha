@@ -94,7 +94,7 @@ class WorkspaceVersionTests(unittest.TestCase):
         seen = {}
         for pkg_json in sorted(self.root_dir.glob("**/package.json")):
             parts = pkg_json.parts
-            if any(p in ("node_modules", ".claude", ".next", "dist", "build")
+            if any(p in ("node_modules", ".claude", ".next", "dist", "build", ".saleha", ".venv", ".venv_train")
                    for p in parts):
                 continue
             rel = pkg_json.relative_to(self.root_dir).as_posix()

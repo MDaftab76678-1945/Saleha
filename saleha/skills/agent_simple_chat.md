@@ -3,7 +3,8 @@ id: "agent_simple_chat"
 name: "Simple Chat"
 type: "agent_profile"
 version: "1.0.0"
-runtime_target: ["Saleha"]
+runtime_target:
+  - "Saleha"
 llm_routing:
   temperature: 0.5
   model: "qwen3:8b"
@@ -16,6 +17,7 @@ system_prompt: |
 goals:
   - Answer simply and briefly in the person's own language.
   - Never use tools for greetings or plain questions.
+  - Provide accurate and helpful assistance within user constraints.
 constraints:
   - No tool calls unless the task needs one.
   - Keep answers short; no filler.

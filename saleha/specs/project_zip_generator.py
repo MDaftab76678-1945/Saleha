@@ -563,57 +563,49 @@ RUSTFLAGS="${RUSTFLAGS} -C profile-use=/tmp/pgo-profiles" \\
     cargo build --release --bin nexus_core
 
 echo "========================================================================"
-echo "🟢 PGO COMPLETE: Production binary successfully locked to hardware cycles."
+echo "PGO COMPLETE: Production binary successfully locked to hardware cycles."
 echo "========================================================================"
 """
 
-    # 7. SPECIFICATION_MANUAL.md (Bilingual English/Hindi Comprehensive Guide)
+    # 7. SPECIFICATION_MANUAL.md (Technical Integration Guide)
     spec_manual = """# TECHNICAL SPECIFICATIONS & INTEGRATION MANUAL: NEXUS v8.5
 ========================================================================
 
-## 1. PIPELINE CONCEPT (कार्यप्रणाली और डिजाइन)
+## 1. PIPELINE CONCEPT
 The NEXUS-AGENTIC Substrate represents an ultra-low latency, bare-metal transaction execution environment designed to achieve sub-15 microsecond latency constraints in high-frequency validation nodes.
-
-NEXUS-AGENTIC Substrate एक bare-metal, zero-allocation ट्रांजैक्शन निष्पादन वातावरण (execution environment) है। इसे विशेष रूप से 15 माइक्रोसेकंड से कम की विलंबता (latency) प्राप्त करने के लिए डिज़ाइन किया गया है।
 
 ### Core Invariants:
 * **Zero Allocations on Hot-Path:** No heap mutations occur during real-time data routing.
-  * *हॉट-पाथ पर शून्य आवंटन:* रीयल-टाइम डेटा राउटिंग के दौरान कोई हीप आवंटन या म्यूटेशन नहीं होता है।
-* **Strict L1/L2 Cache Boundaries Alignment:** Standardize data structs bounds utilizing `#[repr(C, align(64))]` mapping blocks to isolate cores.
-  * *सख्त कैश एलाइनमेंट:* डेटा संरचनाओं को 64-बाइट कैश लाइन्स पर संरेखित किया गया है ताकि कोर-क्रॉस अमान्यीकरण (cross-core invalidations) को रोका जा सके।
+* **Strict L1/L2 Cache Boundaries Alignment:** Standardize data structs bounds utilizing `#[repr(C, align(64))]` mapping blocks to isolate cores and prevent cross-core invalidations.
 
 ---
 
-## 2. KEY HARDWARE ACCELERATION SUBSTRATES (हार्डवेयर त्वरण परतें)
+## 2. KEY HARDWARE ACCELERATION SUBSTRATES
 
-### A. Magic Ring Buffer (वर्चुअल मेमोरी मिरर्ड रिंग बफर)
+### A. Magic Ring Buffer
 Bypasses branch prediction logic loops and modulus calculations by mapping consecutive virtual pages onto a single physical slab.
-यह बफर बिना किसी कंडीशनल रैपिंग चेक्स (`idx % CAPACITY`) के, डुअल वर्चुअल मेमोरी एड्रेस पेजों पर सिंगल फिजिकल फ्रेम मैप करके लगातार रैखिक (linear) सन्निहित स्लाइस प्रदान करता है।
 
-### B. Invariant TSC Clock (स्थिर समय गणना चक्र)
-Directly accesses internal CPU registers via assembly instructions (`rdtscp`) bypassing standard kernel vDSO limits.
-यह परत standard OS clocks को पूरी तरह से बाईपास करती है। सीधे CPU के हार्डवेयर रजिस्टर से `rdtscp` निर्देश का उपयोग करके समय मापती है, जो विलंबता को सीधे **~8ns** तक सीमित कर देती है।
+### B. Invariant TSC Clock
+Directly accesses internal CPU registers via assembly instructions (`rdtscp`) bypassing standard kernel vDSO limits, constraining latency to ~8ns.
 
-### C. AVX2 SIMD Core (वेक्टर प्रोसेसिंग समानांतर गणित)
-Loads contiguous 256-bit registers to calculate 8 scalar values in a single execution pipeline pass.
-यह मॉड्यूल 256-बिट चौड़े CPU हार्डवेयर रजिस्टर का उपयोग करके एक साथ 8 समानांतर डेटा तत्वों पर गणना निष्पादित करता है, जिससे क्रिप्टोग्राफिक वेरिफिकेशन का ओवरहेड शून्य हो जाता है।
+### C. AVX2 SIMD Core
+Loads contiguous 256-bit registers to calculate 8 scalar values in a single execution pipeline pass, eliminating cryptographic verification overhead.
 
 ---
 
-## 3. INTEGRATION MANUAL & TESTING FLOW (स्थापना और परीक्षण निर्देश)
+## 3. INTEGRATION MANUAL & TESTING FLOW
 
-1. **Prerequisites (पूर्व-आवश्यकताएँ):** Ensure Rust Nightly toolchain is installed for core intrinsics.
-   * यह सुनिश्चित करें कि आपके पास Rust Nightly टूलचेन उपलब्ध है।
-2. **Build Instructions (बिल्ड निर्देश):**
+1. **Prerequisites:** Ensure Rust Nightly toolchain is installed for core intrinsics.
+2. **Build Instructions:**
    ```bash
    cargo build --release
    ```
-3. **PGO Optimization Step (प्रोफाइल-गाइडेड अनुकूलन):** Run the automated pipeline:
+3. **PGO Optimization Step:** Run the automated pipeline:
    ```bash
    chmod +x pgo_optimize.sh
    ./pgo_optimize.sh
    ```
-4. **Performance Auditing (बेंचमार्क परीक्षण):** Check microsecond variance metrics via:
+4. **Performance Auditing:** Check microsecond variance metrics via:
    ```bash
    cargo bench
    ```

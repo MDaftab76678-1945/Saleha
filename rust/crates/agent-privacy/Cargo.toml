@@ -1,0 +1,9 @@
+[package]
+name = "agent-privacy"
+version = "0.1.0"
+edition = "2021"
+description = "Privacy-Preserving Homomorphic Gradient Aggregation for Sovereign Agent Swarms"
+
+[dependencies]
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }

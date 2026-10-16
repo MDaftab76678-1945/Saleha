@@ -81,27 +81,50 @@ def skill_info_cmd(skill_name: str) -> None:
 @click.option('--task', '-t', default='', help='Task input description')
 @click.option('--model', '-m', default='auto', help='Model to use when the skill has no code handler')
 @click.option('--param', '-p', multiple=True, help='Structured input as key=value, repeatable')
-def skill_run_cmd(skill_name: str, task: str, model: str, param: tuple) -> None:
+@click.option('--verify', is_flag=True,
+              help='Run the code the model produced and report whether it works')
+def skill_run_cmd(skill_name: str, task: str, model: str, param: tuple,
+                  verify: bool) -> None:
     """Run a skill: its tested code handler if it has one, else the model."""
+    import json as _json
     from saleha.core.skills.skill_catalog import skill_catalog
     skill_catalog.load_personas()
     context: dict = {}
     for item in param:
         key, _, value = item.partition('=')
-        if key:
+        if not key:
+            continue
+        # Structured input has to arrive as structure. `-p items=[{...}]` used to
+        # hand the handler the *string* "[{...}]", and a skill whose input is a
+        # list then refused it -- correctly, but the command gave no sign that a
+        # JSON value was what it was asking for.
+        try:
+            context[key] = _json.loads(value)
+        except (ValueError, TypeError):
             context[key] = value
-    params = {'task': task, 'model': model}
+    params = {'task': task, 'model': model, 'verify': verify}
     if context:
         params['context'] = context
     res = skill_catalog.execute_skill(skill_name, params)
 
     if res.get('success'):
         mode = res.get('execution_mode', 'unknown')
-        title = "Skill ran (tested code)" if mode == 'handler' else "Model answered (not executed or checked)"
-        console.print(Panel(json.dumps(res, indent=2), title=title, border_style='green'))
-        if mode != 'handler':
-            console.print("[yellow]No tested code handler for this skill: a model produced this "
-                          "answer. It has not been executed or verified.[/yellow]")
+        if mode == 'handler':
+            title = "Skill ran (tested code)"
+        elif res.get('verified'):
+            title = "Model output ran to completion"
+        else:
+            title = "Model answered (not executed or checked)"
+        payload = {k: v for k, v in res.items() if k != 'output'}
+        console.print(Panel(json.dumps(payload, indent=2), title=title, border_style='green'))
+        console.print(Panel(str(res.get('output', ''))[:4000],
+                            title='Model output', border_style='cyan'))
+        if res.get('verified'):
+            console.print("[green]The code parsed and ran. That is not proof it does "
+                          "the right thing -- only that it does not crash.[/green]")
+        elif mode != 'handler':
+            reason = res.get('unverified_reason', 'no reason recorded')
+            console.print(f"[yellow]Not verified: {reason}[/yellow]")
     else:
         reason = res.get('error') or res.get('status') or 'unknown reason'
         console.print(f"[bold red]Skill did not run: {reason}[/bold red]")
@@ -271,6 +294,48 @@ def skill_probe_cmd(model: Optional[str], probe_all: bool) -> None:
         console.print('[yellow]A failing case above is a measurement, not a verdict on '
                       'the model overall. Read the reply in `per_case` before '
                       'concluding anything.[/yellow]')
+
+@skill_group.command(name='coverage')
+@click.argument('skill_name')
+@click.option('--task', '-t', default='probe this skill')
+@click.option('--model', '-m', default='auto', help='Model when the skill has no code handler')
+@click.option('--param', '-p', multiple=True, help='Structured input as key=value, repeatable')
+def skill_coverage_cmd(skill_name: str, task: str, model: str, param: tuple) -> None:
+    """Run a skill and print only what it could NOT determine.
+
+    The REA lesson, applied to ourselves. An independent test found REA reporting
+    every code location correctly while recording none of eight reply paths and
+    missing four files that grant full system access -- flagging neither. Silence
+    reads as absence, and absence reads as a negative result. This command exists
+    so the gaps are the first thing printed rather than the thing nobody reads.
+    """
+    import json as _json
+    from saleha.core.skills.evidence import report_gaps
+    from saleha.core.skills.skill_catalog import skill_catalog
+    skill_catalog.load_personas()
+    context: dict = {}
+    for item in param:
+        key, _, value = item.partition('=')
+        if not key:
+            continue
+        try:
+            context[key] = _json.loads(value)
+        except (ValueError, TypeError):
+            context[key] = value
+    result = skill_catalog.execute_skill(
+        skill_name, {'task': task, 'model': model, 'verify': True, 'context': context})
+    report = report_gaps(result)
+    console.print(Panel(report['text'], title=f'Coverage: {skill_name}',
+                        border_style='cyan'))
+    gaps = report.get('not_determined') or []
+    if gaps:
+        console.print(f"[bold yellow]{len(gaps)} gap(s) recorded. "
+                      f"An item absent from `found` may be absent from this skill "
+                      f"entirely -- these are what it could not establish.[/bold yellow]")
+        for gap in gaps[:12]:
+            console.print(f"  - {gap}  [dim]{report.get('reasons', {}).get(gap, '')}[/dim]")
+    else:
+        console.print("[bold green]Nothing undetermined for this run.[/bold green]")
 
 @skill_group.command(name='export')
 @click.argument('skill_name')

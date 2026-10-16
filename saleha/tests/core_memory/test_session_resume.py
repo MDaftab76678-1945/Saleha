@@ -39,7 +39,7 @@ class ResumeFlowTests(unittest.TestCase):
     def _orchestrator(self) -> Any:
         orch = SalehaOrchestrator(model="test-model", max_healing_attempts=3)
 
-        # Planner/Coder ko kabhi call NAHI hona chahiye resume par
+        # Planner/Coder should never be called during resume
         orch.planner.create_plan = MagicMock(
             side_effect=AssertionError("planner must not run on resume"))
         orch.coder.generate_code = MagicMock(
@@ -108,7 +108,7 @@ class ResumeFlowTests(unittest.TestCase):
             self.assertIn("resumable", result.log.lower())
 
     def test_normal_run_writes_checkpoint_and_completes_it(self) -> None:
-        """Non-resume flow bhi checkpoints likhta hai (crash recovery ke liye)."""
+        """Non-resume flow also writes checkpoints (for crash recovery)."""
         with tempfile.TemporaryDirectory() as tmp:
             import saleha.core.memory.session_store as ss_module
             store = SessionStore(os.path.join(tmp, "s.json"))

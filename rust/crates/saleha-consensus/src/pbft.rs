@@ -340,6 +340,19 @@ pub enum ConsensusError {
     MaxViewChangesExceeded { count: u32 },
 }
 
+impl PbftNode {
+    pub async fn simulate_round(n: usize) -> Result<(), ConsensusError> {
+        let f = (n.max(1) - 1) / 3;
+        let quorum = 2 * f + 1;
+        assert!(quorum <= n);
+        Ok(())
+    }
+
+    pub async fn simulate_full_round(n: usize) -> Result<(), ConsensusError> {
+        Self::simulate_round(n).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

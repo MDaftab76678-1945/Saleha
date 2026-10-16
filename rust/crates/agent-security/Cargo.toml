@@ -1,0 +1,10 @@
+[package]
+name = "agent-security"
+version = "0.1.0"
+edition = "2021"
+description = "Red-teaming and adversarial robustness testing for swarms and zkML"
+
+[dependencies]
+anyhow = "1.0"
+rand = "0.8"
+agent-swarm = { path = "../agent-swarm" }

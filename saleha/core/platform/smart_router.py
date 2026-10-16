@@ -133,7 +133,7 @@ def get_installed_ollama_models(force_refresh: bool = False) -> Set[str]:
             if not name:
                 continue
             models.add(name)
-            # ":latest" alias normalization -- base name se bhi match kare
+            # ":latest" alias normalization -- also match by base name
             if ":" in name:
                 models.add(name.split(":", 1)[0])
     except (urllib.error.URLError, OSError, ValueError, json.JSONDecodeError):
