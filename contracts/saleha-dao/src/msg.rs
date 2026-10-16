@@ -1,4 +1,4 @@
-//! Message definitions for MUKTI DAO.
+//! Message definitions for SALEHA DAO.
 
 use cosmwasm_schema::{cw_serde, QueryResponses};
 use cosmwasm_std::Uint128;
@@ -7,7 +7,7 @@ use crate::state::{Config, Proposal, Vote, VoteOption};
 #[cw_serde]
 pub struct InstantiateMsg {
     pub admin: Option<String>,
-    pub mkt_token: String,
+    pub saleha_token: String,
     pub voting_period: u64,
     pub quorum_bps: u64,
     pub threshold_bps: u64,

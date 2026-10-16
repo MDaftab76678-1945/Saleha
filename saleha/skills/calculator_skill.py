@@ -1,15 +1,15 @@
 """
-Saleha Skills: Calculator Skill (Example -- pehla built-in skill)
+Saleha Skills: Calculator Skill (Example -- the first built-in skill)
 
-Ye dikhata hai Skill pattern kaise kaam karta hai: simple math questions
-("What is 12 * 8?") ko LLM ke through Plan->Code->Test bhejne ki zaroorat
-nahi -- seedha Python se solve ho sakta hai. Isse:
-  - Zyada fast (koi Ollama call nahi)
-  - Zyada bharosemand (chhota model kabhi-kabhi simple math bhi galat
-    kar deta hai, ye kabhi galat nahi hoga)
+This shows how the Skill pattern works. Simple math ("What is 12 * 8?") does not
+need to be pushed through the LLM's Plan->Code->Test path -- Python can solve it
+directly, which gives:
+  - much faster (no Ollama call)
+  - much more reliable (a small model sometimes gets even simple arithmetic
+    wrong; this never will)
 
-Ye sirf ek udaharan hai -- isi pattern se future me "file_read_skill",
-"unit_convert_skill", jaisi cheezein bhi add ki ja sakti hain.
+This is only an example -- the same pattern can add future skills like
+"file_read_skill" or "unit_convert_skill".
 """
 
 import ast
@@ -19,8 +19,8 @@ from typing import Callable, Dict
 
 from saleha.core.skills.skill_base import Skill, SkillResult
 
-# Safe operators only -- eval() bilkul use nahi karte (security risk),
-# iske bajaye ek chhota safe expression evaluator likha hai.
+# Safe operators only -- eval() is never used (security risk);
+# instead, a minimal safe AST-based expression evaluator is used.
 _BINARY_OPS: Dict[type, Callable[[float, float], float]] = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -52,7 +52,7 @@ class CalculatorSkill(Skill):
     name = "calculator"
     description = "Simple arithmetic (add/subtract/multiply/divide/power) seedha solve karta hai, LLM ke bina."
 
-    # Task me se ek clean math expression nikaalne ke liye
+    # To pull a clean math expression out of the task text
     _EXPR_PATTERN = re.compile(r"[-+]?\d+(\.\d+)?(\s*[\+\-\*/\^]\s*[-+]?\d+(\.\d+)?)+")
 
     def can_handle(self, task: str) -> bool:

@@ -11,7 +11,7 @@ Zero-dependency local HTTP server providing:
    - Database & Secrets (/api/db/query, /api/db/seed, /api/vault/list, /api/vault/set, /api/vault/ticker, /api/vault/whale, /api/vault/trade)
    - Future Engines (/api/wasm/manifest, /api/p2p/fuzz, /api/formal/verify, /api/spatial/generate, /api/pqc/encrypt, /api/native/compile)
    - Hardware & Silicon (/api/hardware/accel, /api/unimax/vcd, /api/unimax/gate, /api/unimax/zeroize)
-   - Security & Web3 (/api/sentinel/scan, /api/mukti/insurance/create, /api/mukti/insurance/settle)
+   - Security & Web3 (/api/sentinel/scan, /api/saleha/insurance/create, /api/saleha/insurance/settle)
    - Mobile & IoT (/api/mobile/message, /api/iot/focus)
    - Collaborative Editing (/api/collab/*)
    - GitHub PR Generator (/api/git/pr/generate)
@@ -49,8 +49,8 @@ from saleha.core.polyglot.polyglot_executor import polyglot_executor
 from saleha.core.rag.graph_rag import graph_rag
 from saleha.core.research.doom_vault import doom_vault_engine
 from saleha.core.research.iot_domotics import iot_domotics_engine
-from saleha.core.research.mukti_chain_bridge import ChainUnavailableError, mukti_chain_bridge
-from saleha.core.research.mukti_economy import mukti_economy_engine
+from saleha.core.research.saleha_chain_bridge import ChainUnavailableError, saleha_chain_bridge
+from saleha.core.research.saleha_economy import saleha_economy_engine
 from saleha.core.research.nexus_mobile_bridge import nexus_mobile_bridge
 from saleha.core.research.unimax_bridge import unimax_bridge_engine
 from saleha.core.security.api_fuzzer import api_fuzzer
@@ -1799,25 +1799,25 @@ still required before merging -- neither ran here."""
             })
             return
 
-        if path == "/api/mukti/insurance/create":
+        if path == "/api/saleha/insurance/create":
             client = payload.get("client", "0xClient")
             agent = payload.get("agent", "0xAgent")
             code = payload.get("code", "def fn(): pass")
             stake = float(payload.get("stake", 1000.0))
             # Off-chain bookkeeping (policy id generation, dashboard state) stays
             # authoritative regardless of chain availability.
-            pol = mukti_economy_engine.create_insurance_policy(client, agent, code, stake)
+            pol = saleha_economy_engine.create_insurance_policy(client, agent, code, stake)
             resp = {
                 "policy_id": pol.policy_id,
-                "staked_mukti": pol.staked_mukti,
-                "coverage_amount_mukti": pol.coverage_amount_mukti,
+                "staked_saleha": pol.staked_saleha,
+                "coverage_amount_saleha": pol.coverage_amount_saleha,
                 "status": pol.status,
             }
             # Real on-chain leg: actually call M2MEscrow.createEscrow via web3.py.
             # Never silently pretend this succeeded -- surface a clear error if
             # there's no reachable chain / configured contract instead.
             try:
-                tx = mukti_chain_bridge.create_escrow(
+                tx = saleha_chain_bridge.create_escrow(
                     escrow_id=pol.policy_id,
                     client_address=client,
                     agent_address=agent,
@@ -1834,17 +1834,17 @@ still required before merging -- neither ran here."""
             self._send_json(200, resp)
             return
 
-        if path == "/api/mukti/insurance/settle":
+        if path == "/api/saleha/insurance/settle":
             pol_id = payload.get("policy_id", "")
             is_valid = bool(payload.get("is_ast_valid", True))
-            pol = mukti_economy_engine.settle_insurance_claim(pol_id, is_valid)
+            pol = saleha_economy_engine.settle_insurance_claim(pol_id, is_valid)
             resp = {
                 "policy_id": pol.policy_id,
                 "status": pol.status,
                 "is_settled": pol.is_settled,
             }
             try:
-                tx = mukti_chain_bridge.settle_escrow(
+                tx = saleha_chain_bridge.settle_escrow(
                     escrow_id=pol.policy_id,
                     is_ast_valid=is_valid,
                     client_address=pol.client_address,

@@ -1,8 +1,8 @@
 [package]
-name = "mukti-dao"
+name = "saleha-dao"
 version = "1.0.0"
 edition = "2021"
-description = "MUKTI DAO - Governance on Neutron"
+description = "SALEHA DAO - Governance on Neutron"
 license = "MIT"
 
 [lib]

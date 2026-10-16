@@ -1,4 +1,4 @@
-//! Error definitions for MUKTI DAO.
+//! Error definitions for SALEHA DAO.
 
 use cosmwasm_std::StdError;
 use thiserror::Error;

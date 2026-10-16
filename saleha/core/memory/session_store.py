@@ -1,12 +1,12 @@
 """
 Saleha Core: Session Persistence (A4 -- crash/interrupt recovery)
 
-`saleha run` ke har major stage par checkpoint disk pe save hota hai
-(~/.saleha/session.json). Crash/CTRL-C ke baad `saleha run --resume`
-usi jagah se continue karta hai -- planning/coding dobara nahi hota.
+`saleha run` checkpoints to disk (~/.saleha/session.json) after every major
+stage. After a crash or CTRL-C, `saleha run --resume` continues from that point
+instead of redoing planning and coding.
 
-Sirf ek active session rakhte hain (local single-user tool); successful ya
-finally-failed sessions clear ho jaate hain taaki stale resume na mile.
+Only one active session is kept (local single-user tool). Sessions that succeed
+or finally fail are cleared so a stale resume is never picked up.
 """
 
 import json
@@ -84,5 +84,5 @@ class SessionStore:
             pass
 
 
-# Global singleton (lazy filesystem touch -- makedirs sirf save/load/clear par)
+# Global singleton (lazy filesystem touch -- makedirs only on save/load/clear)
 session_store = SessionStore()

@@ -1,9 +1,9 @@
 [package]
-name = "mkt-token"
+name = "saleha-token"
 version = "1.0.0"
 edition = "2021"
-authors = ["MUKTI Foundation"]
-description = "MKT Token – Native governance and utility token for MUKTI Chain"
+authors = ["SALEHA Foundation"]
+description = "SAL Token – Native governance and utility token for SALEHA Chain"
 license = "MIT"
 
 [lib]

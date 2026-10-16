@@ -47,6 +47,30 @@ def _list_py_files(folder_path: str) -> List[str]:
     return py_files
 
 
+def _is_vendored(rel_path: str) -> bool:
+    """True for a file that is a vendored dependency, not project source.
+
+    A .gitignore entry is not enough of a guard here. The gate also reads
+    untracked files (`git ls-files --others --exclude-standard`), so a tool that
+    drops its own interpreter into the tree -- the PyInstaller bundle in
+    apps/desktop/Python is one -- lands in the scan even before anyone thinks
+    to ignore it, and CPython's own `_ast_unparse.py` then gets quality-scored
+    at 0/100. These are not project files and no edit of ours can fix them.
+
+    Checked by path segment rather than by a glob so a nested interpreter
+    (apps/desktop/Python/pythoncore-3.15-64/Lib/...) is caught too.
+    """
+    parts = rel_path.replace("\\", "/").split("/")
+    return any(part in _VENDORED_DIR_NAMES for part in parts)
+
+
+_VENDORED_DIR_NAMES = {
+    ".venv", ".venv_train", ".venv_laya", "venv", "__pycache__",
+    "node_modules", ".next", "target", ".turbo", "dist", "build",
+    "site-packages", "Python", "pythoncore-3.15-64",
+}
+
+
 def _git_modified_py_files() -> List[str]:
     """Returns absolute paths of .py files git reports as modified or untracked since HEAD.
 
@@ -103,6 +127,8 @@ def _git_modified_py_files() -> List[str]:
     result: List[str] = []
     for rel_f in sorted(file_rel_paths):
         if rel_f.endswith(".py"):
+            if _is_vendored(rel_f):
+                continue
             full_path = os.path.abspath(os.path.join(REPO_ROOT, rel_f))
             if os.path.isfile(full_path):
                 result.append(full_path)

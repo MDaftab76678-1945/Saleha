@@ -307,7 +307,7 @@ _MOD_TO_SUBPACKAGE = {
     "repo_orchestrator": "project", "workspace_coordinator": "project",
     "doom_vault": "research", "doom_workspace_engine": "research", "godel_utility": "research",
     "hyperbolic_engine": "research", "iot_domotics": "research", "math_logic": "research",
-    "mech_interp": "research", "mukti_chain_bridge": "research", "mukti_economy": "research",
+    "mech_interp": "research", "saleha_chain_bridge": "research", "saleha_economy": "research",
     "neural_designer": "research", "nexus_mobile_bridge": "research",
     "omni_arena_engine": "research", "quantum_compiler": "research", "sheaf_consensus": "research",
     "silicon_circuit_orchestrator": "research", "spatial_coder": "research",

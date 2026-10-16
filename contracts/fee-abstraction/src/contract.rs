@@ -131,10 +131,10 @@ fn execute_subsidize_fees(
     }
 
     if config.daily_subsidy_used + fee_amount > config.daily_subsidy_limit {
-        return Err(ContractError::DailyLimitExceeded {
-            amount: config.daily_subsidy_used + fee_amount,
-            limit: config.daily_subsidy_limit,
-        });
+return Err(ContractError::DailyLimitExceeded {
+amount: (config.daily_subsidy_used + fee_amount).u128(),
+limit: config.daily_subsidy_limit.u128(),
+});
     }
 
     config.daily_subsidy_used += fee_amount;

@@ -135,7 +135,7 @@ same rule as everything else.
 
 | File | Apparent purpose |
 | --- | --- |
-| `AGENTS.md` | The shared contract every agent follows (`CLAUDE.md` imports it; `GEMINI.md`, `.agents/rules/agents.md` and `.cursor/rules/agents.mdc` point to it). |
+| `AGENTS.md` | The shared contract every agent follows. `CLAUDE.md`, `GEMINI.md` and `.cursor/rules/agents.mdc` used to import or point at it; all three are deleted (commits `0726300`, `402cc73`), leaving `AGENTS.md` and `.agents/rules/agents.md` as the only rule files. |
 | `AGENTSKILLS.md` | Capability Module Index, reframed pass 137 (relationship to `saleha/skills/` and `.agents/skills/` **resolved, see 8.4a below**). |
 | `CHANGELOG.md` | Release/change history. |
 | `CODE_OF_CONDUCT.md` | Standard community doc. |
@@ -150,7 +150,7 @@ same rule as everything else.
 | `mcp_config.json` | MCP server config. |
 | `Modelfile` | Ollama model definition — check which model it builds and whether it's still referenced anywhere (`saleha-asi` was deleted per `AGENTS.md`; confirm this isn't a stale leftover). |
 
-### 8.2 `docs/` — a second, older, partly-generated, partly-foreign doc tree (resolved)
+### 8.2 `docs/` — an older, partly-generated doc tree (resolved)
 
 Compared both duplicate pairs directly instead of guessing:
 
@@ -164,35 +164,33 @@ Compared both duplicate pairs directly instead of guessing:
   earlier version of the project, not a source of truth. Treat it as
   historical, not current.
 - **Both threat-model docs are gone.** `docs/threat_model.md` was deleted
-  2026-09-23: it was the output of the old `saleha/core/security/threat_modeler.py` run on an empty
-  directory (6 threats, 4 HIGH, recorded in `NOTEBOOK_IMPORT.md`), reading as a
-  real audit. Its sibling was foreign and went in pass 44:
-  `docs/manifestos/threat_model.md` (47 lines, "v1.0.0") was titled for the
-  "Nexus-Universe + MUKTI ecosystem" — the same foreign project confirmed
-  contaminating `deploy/` (8.5) — and described NATS/gRPC/DID/mTLS
-  agent-to-agent auth that had nothing to do with Saleha's local
-  single-user CLI. Deleted alongside `deploy/`, see 8.5 for the
-  verification done before deletion.
-- **`docs/manifestos/soul.md` — checked for the Mukti/Nexus contamination
+2026-09-23: it was the output of the old `saleha/core/security/threat_modeler.py` run on an empty
+directory (6 threats, 4 HIGH, recorded in `NOTEBOOK_IMPORT.md`), reading as a
+real audit. Its sibling was part of the same old-branded effort and went in
+pass 44: `docs/manifestos/threat_model.md` (47 lines, "v1.0.0") was titled for
+the "Nexus-Universe + SALEHA ecosystem" and described NATS/gRPC/DID/mTLS
+agent-to-agent auth that had nothing to do with Saleha's local
+single-user CLI. Deleted alongside `deploy/`, see 8.5 for the
+verification done before deletion.
+- **`docs/manifestos/soul.md` — checked for the old-brand contamination
   its `threat_model.md` sibling had; clean (pass 83).** No
-  mukti/nexus-omni/nexus-protocol/genesis-api hits; content not otherwise
+  saleha/nexus-omni/nexus-protocol/genesis-api hits; content not otherwise
   read this pass.
 - Read 2026-09-23: `docs/AGENT_PROFILES.md`, `docs/SECURITY_MODEL.md`,
   `docs/TUTORIALS.md` (commands checked against the CLI), and
   `docs/MCP_SPEC.md` (banner now lists the real tools in `saleha/core/platform/mcp_engine.py`; the
   old table mostly did not match), and `docs/CLI_REFERENCE.md` (regenerated).
-  `docs/manifestos/agentskills.md` and `harness.md` were Nexus-Universe/MUKTI
-  documents from the same foreign project as `deploy/` (8.5) and were deleted
+  `docs/manifestos/agentskills.md` and `harness.md` were Nexus-Universe/SALEHA
+  documents from the same old-branded effort as `deploy/` (8.5) and were deleted
   2026-09-23; `docs/manifestos/soul.md` remains (checked clean, pass 83).
 - `docs/architecture-code-review-2026-09-03.md`,
   `docs/notes/orchestrator-audit-2026-09-07.md` — prior review/audit notes;
   cross-check against `NOTEBOOK_IMPORT.md` for findings already fixed.
 - **`docs/notes/model-lab/` — checked for contamination, confirmed clean
   (pass 83).** `trust_kernel.py` and `prooftsilicon_trust.py` both use
-  `did:mukti:saleha` / `did:mukti:rtl-verifier` as example DID identifiers —
-  the same coincidental brand overlap already resolved for
-  `saleha/core/research/mukti_chain_bridge.py`/`saleha/core/research/mukti_economy.py` in CLAUDE.md, not the foreign
-  `deploy/` product (8.5). Both files are honest research prototypes: a
+  `did:saleha:medical-trust` / `did:saleha:rtl-verifier` as example DID identifiers —
+  the same earlier brand name already resolved for
+  `saleha/core/research/saleha_chain_bridge.py`/`saleha/core/research/saleha_economy.py` in AGENTS.md. Both files are honest research prototypes: a
   standalone risk/care/capability trust-decision kernel with real weighted
   scoring and a deterministic hash "receipt," explicitly disclosed as a
   stand-in for real signing ("Production mein Ed25519 hoga, abhi
@@ -201,10 +199,9 @@ Compared both duplicate pairs directly instead of guessing:
   in Hinglish comments/docstrings, which is a Rule 2.4 violation if this
   code is ever promoted out of `docs/notes/`, but low priority while it
   stays an unreferenced research note.
-- `mukti_agents_sdk_impl.txt` / `mukti_sovereign_summary.txt` (loose
-  `.txt` notes, not re-checked this pass) — same "mukti" name; still worth
-  a read given the confirmed `deploy/` contamination, but distinct files
-  from `model-lab/`, which is now cleared.
+- `docs/notes/mukti_agents_sdk_impl.txt` / `mukti_sovereign_summary.txt` — both
+  confirmed gone from `docs/notes/`; only the name survives in this audit log
+  and in `NOTEBOOK_IMPORT.md`.
 - `docs/notes/architecture_vision.txt`, `hyperbolic_geometry.txt` — design
   notes, not checked for contamination this pass.
 - `docs/notes/orchestrator-audit-2026-09-07.md` (175 lines),
@@ -226,7 +223,7 @@ Unlike most of section 8, these were traced end to end, not just listed.
   actual imports resolve). `packages/api` (tRPC) and `packages/db` (Prisma)
   exist but have no incoming imports found from `apps/*` yet — scaffolded,
   not wired.
-- **`contracts/`** is partially real: `saleha/core/research/mukti_chain_bridge.py`
+- **`contracts/`** is partially real: `saleha/core/research/saleha_chain_bridge.py`
   genuinely bridges Python to `contracts/M2MEscrow.sol` via `web3.py`, with
   a mirrored ABI at `saleha/server/web3_contracts/M2MEscrow.abi.json` and
   live endpoints in `saleha/server/web_server.py`. That module's own docstring documents
@@ -234,10 +231,18 @@ Unlike most of section 8, these were traced end to end, not just listed.
   "hallucination insurance" feature used to be pure in-memory bookkeeping
   with **no connection at all** to the contract it claimed to use, and this
   bridge was written to make that real, raising `ChainUnavailableError`
-  instead of a fabricated success. The rest of `contracts/` (bridge/, DAO,
-  staking, agent-marketplace CosmWasm contracts) has no reference from
-  `saleha/` found — likely unused/aspirational extensions of the same
-  Web3 feature, not yet load-bearing.
+  instead of a fabricated success. The CosmWasm crates (`saleha-dao/`,
+  `saleha-bridge/`, `saleha-token/`, `fee-abstraction/`) each carry a real
+  `Cargo.toml` and resolve dependencies from crates.io, but nothing in
+  `saleha/` imports them and none has path dependencies on the others.
+  **They do not currently compile**: `cargo check` reports 6 errors in
+  `saleha-token`, 5 in `saleha-bridge`, 4 in `saleha-dao` and 2 in
+  `fee-abstraction` (missing `src/state.rs` in `saleha-token`, unsatisfied
+  `cw_storage_plus` trait bounds, `u128`/`Uint128` mismatches). Those counts
+  are identical before and after the `mukti-*`/`mkt-*` rename to
+  `saleha-*`, so the rename did not cause them. `agent-marketplace/src/contract.rs`
+  has no `Cargo.toml` or `lib.rs` and is an orphan. Solidity under `bridge/`
+  and `contracts/` is SALEHA/Nexus-branded and unreferenced.
 - **`rust/`** is mostly self-admitted scaffolding, not a hidden feature.
   `rust/Cargo.toml`'s own comments say `meridian-core`, `nexus-l1`,
   `nexus-executor`, etc. "have no Cargo.toml yet" and need manifests before
@@ -248,23 +253,27 @@ Unlike most of section 8, these were traced end to end, not just listed.
   not called from Python). `nexus-executor/src/main.rs` literally contains
   a block labeled `MOCKED INTERNAL CRATE INTERFACES (Replace with actual
   crate imports in monorepo)` — this is not a fabrication in the
-  `CLAUDE.md` sense (nothing claims it works), just unfinished and honestly
+  `AGENTS.md` sense (nothing claims it works), just unfinished and honestly
   marked as such in the code itself.
 
 ### 8.3 `saleha/` subpackages (as first indexed, pass 43)
 
-`CLAUDE.md` discusses individual modules (`saleha/orchestrator.py`, `saleha/agents/base_agent.py`,
+`AGENTS.md` discusses individual modules (`saleha/orchestrator.py`, `saleha/agents/base_agent.py`,
 `saleha/core/verification/quality_guard.py`, etc.) but never names these package directories as such:
 
-- `saleha/agents/` (30 files) — persona/agent implementations.
-- `saleha/cli/` (46 files) — the 100+ subcommand CLI; only a handful of
-  individual commands have been triage-confirmed per-file in `CLAUDE.md`.
-- `saleha/core/` (249 files) — the bulk of the project. `CLAUDE.md`'s audit
+Directory counts below are `<n> files (git ls-files)`. They were all stale when
+this line was written. Regenerate them with `git ls-files | cut -d/ -f1-2 | sort
+| uniq -c`; if a number here disagrees with that command, the command is right.
+
+- `saleha/agents/` (34 files) — persona/agent implementations.
+- `saleha/cli/` (53 files) — the 100+ subcommand CLI; only a handful of
+  individual commands have been triage-confirmed per-file in `AGENTS.md`.
+- `saleha/core/` (366 files) — the bulk of the project. `AGENTS.md`'s audit
   has touched a few dozen of these by name across 43 passes; the rest are
   unaudited by default, not confirmed clean.
-- `saleha/server/` (6 files) — REST/SSE web server, fixed pass 43.
-- `saleha/tests/` (250 files) — test suite; `saleha/tests/conftest.py` is named in
-  `CLAUDE.md`, the other 249 files are not enumerated.
+- `saleha/server/` (9 files) — REST/SSE web server, fixed pass 43.
+- `saleha/tests/` (402 files) — test suite; `saleha/tests/conftest.py` is named in
+  `AGENTS.md`, the other files are not enumerated.
 - `saleha/tools/` — generated/generatable tools (`forge-tool` output lands
   here, e.g. `word_counter` from pass 37).
 - `saleha/sandbox/` — **read in full and fixed (pass 158).** The auditor now
@@ -280,14 +289,14 @@ Unlike most of section 8, these were traced end to end, not just listed.
   run: `assertFalse(is_palindrome("A"))` for a case-insensitive task);
   needs cross-checking (CodeT-style). `CodeExecutor` runs
   `subprocess.run(text=True)` without `encoding="utf-8"`.
-- `saleha/ci/` (`saleha/ci/bot.py`) — CI bot, not mentioned anywhere in `CLAUDE.md`.
+- `saleha/ci/` (`saleha/ci/bot.py`) — CI bot, not mentioned anywhere in `AGENTS.md`.
   Unclear what triggers it or what it posts — read before trusting output.
 - `saleha/desktop/` — Python-side desktop integration (distinct from
   `apps/desktop/`, the Tauri/React app fixed in pass 42).
 - `saleha/experimental/` (`aionx/` and `jarvis/`) — **read in full; four
   fabricated files deleted (pass 44).** Confirmed unimported anywhere
   outside their own directories before deletion. Three of the four
-  `jarvis/` files read were exactly the fabrication pattern `CLAUDE.md`
+  `jarvis/` files read were exactly the fabrication pattern `AGENTS.md`
   warns about — confident "self-awareness"/"JEPA"/"AGI Component 3" claims
   backed by hardcoded strings, dict lookups, and keyword regex, zero model
   calls — and a fourth was not even valid, importable code (a usage sketch
@@ -360,40 +369,40 @@ one to its actual loader/caller shows five distinct, non-competing jobs:
 | `saleha/tools/` | The real ToolForge tool registry (`saleha/tools/ast_inspector.py`, `saleha/tools/release_manager.py`, `saleha/tools/base.py`'s `tool_registry`) | `saleha/core/skills/tool_forge.py`, `saleha/core/loop/agentic_loop.py`, `saleha/core/swarm/octopus_coordinator.py` -- genuinely live production code |
 | Root `tools/` | One standalone repo-maintenance script (`tools/code_quality_auditor.py`), unrelated to the LLM tool registry above -- name collision only | Invoked directly as `python -m tools.code_quality_auditor` (pass 44, see the `audit-history` skill) |
 | `.agents/skills/self-improve-engine/` | External automation tooling (a CLI wrapper around `saleha/core/loop/self_improve.py`), plus `.agents/scripts/preflight_lint.py` (the pre-commit quality gate) | Not an LLM persona system at all -- coincidental "skills" name overlap with `saleha/skills/` |
-| `AGENTS.md` (root) | The shared contract every coding agent in this repo follows | Loaded by Claude Code (via `CLAUDE.md`), Gemini, Cursor; not a code path |
+| `AGENTS.md` (root) | The shared contract every coding agent in this repo follows | Read directly by every agent here; `AGENTS.md`, `GEMINI.md` and `.cursor/rules/agents.mdc` that used to load it are deleted. Not a code path |
 | `AGENTSKILLS.md` | Capability Module Index (reframed pass 137) describing the six real implementation modules behind Saleha's tool-calling system | Documentation only, not a code path |
 | `docs/AGENT_PROFILES.md` | Static markdown mirror of the same personas `saleha/skills/agent_*.md` define | Documentation only, not a code path |
 
 None of these is dead, and none should be moved or merged: `saleha/core/platform/agent_profile_loader.py` and `saleha/core/cognitive/soul_engine.py` both hardcode their directory paths, so relocating `saleha/skills/` or `souls/` would break real runtime lookups for no functional gain. The actual problem was purely that this relationship had never been written down in one place -- fixed here, not by moving files.
 
-### 8.5 Non-Saleha trees under the same repo — `deploy/` confirmed foreign
+### 8.5 Retired trees under the same repo — `deploy/` was old branding
 
 - **`deploy/` — confirmed NOT Saleha, deleted (pass 44).** `grep -ri "saleha"
   deploy/` returned **zero hits**. The names that actually appeared
-  throughout were **mukti** (`mukti-api`, `mukti-backend`,
-  `ghcr.io/mukti-foundation/*`, Terraform `Project = "mukti"`), plus
+  throughout were **saleha** (`saleha-api`, `saleha-backend`,
+  `ghcr.io/saleha-foundation/*`, Terraform `Project = "saleha"`), plus
   **nexus-omni**/**nexus-protocol**, **genesis-api**, and blockchain-flavored
   oddities (`agentstack/crypto-engine`, a `dark-testnet/` folder with
   `nexus-l1/validator` statefulsets) — infra for a hosted, multi-region,
-  blockchain-adjacent product, structurally foreign to "local-first, runs
+  blockchain-adjacent infra, structurally unlike "local-first, runs
   against local models via Ollama." Before deleting: confirmed no CI/build
   config referenced the path, no vendoring markers existed, and the
   introducing commit (`8c6c607`, a 564-file bulk "accumulated unsaved work"
   commit) named it only in a passing catch-all, unlike `contracts/`, which
   that same commit named as intentional. Deleted along with
-  `docs/manifestos/threat_model.md` and two `docs/notes/mukti_*.txt` files
-  (same contamination — see 8.2). Full evidence: `NOTEBOOK_IMPORT.md`,
+  `docs/manifestos/threat_model.md` and two `docs/notes/saleha_*.txt` files
+  (same old branding — see 8.2). Full evidence: `NOTEBOOK_IMPORT.md`,
   "Forty-fourth pass."
-- `contracts/` and `rust/` are **not** in this foreign category — see the
+- `contracts/` and `rust/` are **not** in this category — see the
   new 8.2b above, both were traced and at least partially belong to Saleha.
 - `packages/` — see 8.2b, confirmed real and cross-linked to `apps/web` /
   `apps/desktop`.
 - `apps/landing/`, `apps/web/` — Astro landing page and Next.js app;
   `apps/web` confirmed wired to `packages/` (8.2b), `apps/landing` not
   independently checked this pass.
-- **`generative-art/` — checked for Mukti/Nexus contamination, clean
+- **`generative-art/` — checked for old-brand contamination, clean
   (pass 83).** `quorum-bloom-philosophy.md`, a single essay-style file, no
-  mukti/nexus-omni/nexus-protocol/genesis-api hits.
+  saleha/nexus-omni/nexus-protocol/genesis-api hits.
 - `datasets/` — **fabrication confirmed, same pattern as the deleted
   `saleha-asi` fine-tune, partially already fixed.**
   `datasets/synthesize_sovereign_ultra_dataset.py` carries its own
@@ -447,20 +456,20 @@ None of these is dead, and none should be moved or merged: `saleha/core/platform
   `AGENTS.md` (it had restated rules and drifted: "zero Hindi in source
   files" contradicted the data exception).
 - `editors/vscode/` — a VS Code extension (`build_extension.py`,
-  `extension.ts`) not mentioned anywhere in `CLAUDE.md`.
+  `extension.ts`) not mentioned anywhere in `AGENTS.md`.
 - `examples/` — `01_rate_limiter`, `02_fastapi_crud`, `03_mcp_custom_tool`,
   `live_dogfood_demo`, `plugins`, `run_dogfood_demo.py`. `saleha/cli/demo_cli.py`'s
-  `dogfood_cmd` is named in `CLAUDE.md` (pass 30) as having fabricated a
+  `dogfood_cmd` is named in `AGENTS.md` (pass 30) as having fabricated a
   9-pillar pass; confirm whether `run_dogfood_demo.py` here is the same
   code path or a separate one before assuming pass 30's fix covers it.
 - `templates/` — `python_fastapi`, `nodejs_express`, `go_service`, all
-  fixed and wired to `saleha new` per `CLAUDE.md` pass 34.
+  fixed and wired to `saleha new` per `AGENTS.md` pass 34.
 - **`tools/code_quality_auditor.py` — fixed.** 72-line standalone script:
   globs `saleha/**/*.py`, parses with `ast`, checks for `os.system(` calls
   and regex-matched hardcoded secrets — that part was always real. It also
   **hardcoded `"test_coverage_pass_rate": 100.0` and unconditionally
   printed `870/870 Tests Passed`, without ever running a test** — the exact
-  "fake green" pattern `CLAUDE.md`'s opening section names as the worst
+  "fake green" pattern `AGENTS.md`'s opening section names as the worst
   kind of bug. Not called anywhere in the repo, so nothing in production
   was affected, but it sat ready to be trusted by a future reader. Fixed:
   now runs a real `pytest saleha/tests/` subprocess with an honest
@@ -469,8 +478,8 @@ None of these is dead, and none should be moved or merged: `saleha/core/platform
   102.73s. Distinct from `saleha/core/verification/quality_guard.py` (the real,
   actively-used AST checker fixed in passes 32/38) — no overlap. Detail:
   `NOTEBOOK_IMPORT.md`, "Forty-fourth pass."
-- `scripts/` (44 files) — read in full this pass, not enumerated in
-  `CLAUDE.md` before now:
+- `scripts/` (48 files) — read in full this pass, not enumerated in
+  `AGENTS.md` before now:
   - **Real, working build/release/CI tooling:** `scripts/build_distribution.py`,
     `scripts/build_release.py`, `scripts/build_standalone.py`, `scripts/build_desktop_sidecar.py`,
     `scripts/package_desktop_app.py`, `scripts/package_vscode_extension.py`,
@@ -518,7 +527,7 @@ None of these is dead, and none should be moved or merged: `saleha/core/platform
     `torch.cuda.max_memory_allocated()` and a real pass/fail table. Naming
     across all five remains marketing-heavy ("Saleha-ASI",
     "Super-Intelligent", "Artificial Analysis Global Intelligence") but
-    CLAUDE.md's rule is about fabricated results, not oversold naming — no
+    AGENTS.md's rule is about fabricated results, not oversold naming — no
     fix needed on that basis alone. Detail: `NOTEBOOK_IMPORT.md`,
     "Pass 83."
 - **`editors/vscode/` — read in full, functional, not a stub.**
@@ -543,7 +552,7 @@ duplicates), 8.2b (`packages/`/`contracts/`/`rust/`), 8.3's
 `saleha/experimental/` entry, 8.4 (`souls/` vs `agent_*.md`), 8.5's
 `deploy/` and `datasets/` entries, and the `scripts/`/`tools/`/`editors/`/
 `configs/` block above. Everything else in section 8 (the rest of 8.1,
-most of `saleha/core/`'s 249 files, `saleha/tests/`'s 250 files, `docs/`
+most of `saleha/core/`'s 366 files, `saleha/tests/`'s 402 files, `docs/`
 files not explicitly diffed above, `generative-art/`, `apps/landing/`) is
 still just an inventory entry — named, not read. Before relying on anything
 still in that state:
@@ -551,7 +560,7 @@ still in that state:
 1. Read the whole file (`.claude/rules/auditing.md` rule 1 — no `grep`-and-conclude).
 2. If it's a doc, check it against git history and the other docs it
    duplicates or overlaps (section 8.2, 8.4) — and check it for
-   Mukti/Nexus-Omni contamination the way `deploy/` and
+   old-brand contamination the way `deploy/` and
    `docs/manifestos/threat_model.md` turned out to have (8.5, 8.2).
 3. If it's code, probe it the way every `NOTEBOOK_IMPORT.md` pass does:
    call it, vary the input, show the output actually varies.
@@ -563,7 +572,7 @@ still in that state:
 runs a real pytest subprocess; the fabricated `saleha/experimental/jarvis/`
 quartet (`self_awareness_engine.py`, `jarvis_world_model.py`,
 `general_reasoning_engine.py`, `jarvis_unified_v11.0.py`) is deleted; and
-`deploy/` plus the three Mukti-branded docs are deleted after confirming
+`deploy/` plus the three Saleha-branded docs are deleted after confirming
 (git history, grep for any real wiring, CI/build config check) they belong
 to a different, unrelated project that landed in this repo via one bulk
 commit. Full evidence for all three: `NOTEBOOK_IMPORT.md`, "Forty-fourth

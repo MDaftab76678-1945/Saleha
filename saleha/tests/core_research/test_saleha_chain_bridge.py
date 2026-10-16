@@ -1,4 +1,4 @@
-"""Unit tests for saleha.core.research.mukti_chain_bridge.MuktiChainBridge. Had no
+"""Unit tests for saleha.core.research.saleha_chain_bridge.SalehaChainBridge. Had no
 test coverage before this file (found during a test-coverage sweep of
 saleha/core/).
 
@@ -12,16 +12,16 @@ report the true state of the world, not a default success.
 
 import unittest
 
-from saleha.core.research.mukti_chain_bridge import (
+from saleha.core.research.saleha_chain_bridge import (
     _WEB3_AVAILABLE,
     ChainUnavailableError,
-    MuktiChainBridge,
+    SalehaChainBridge,
 )
 
 
 class StatusReportingTests(unittest.TestCase):
     def test_status_reports_actual_web3_availability_not_assumed(self) -> None:
-        bridge = MuktiChainBridge()
+        bridge = SalehaChainBridge()
         status = bridge.status()
         # This must reflect the real, current state of the environment --
         # not a hardcoded True regardless of whether web3 is installed.
@@ -30,7 +30,7 @@ class StatusReportingTests(unittest.TestCase):
         self.assertIn("chain_reachable", status)
 
     def test_is_chain_reachable_is_false_without_a_real_connection(self) -> None:
-        bridge = MuktiChainBridge(rpc_url="http://127.0.0.1:1")  # nothing listens here
+        bridge = SalehaChainBridge(rpc_url="http://127.0.0.1:1")  # nothing listens here
         self.assertFalse(bridge.is_chain_reachable())
 
 
@@ -39,13 +39,13 @@ class NoSilentSuccessWithoutWeb3Tests(unittest.TestCase):
     """When web3 isn't installed, every write path must raise honestly."""
 
     def test_create_escrow_raises_rather_than_fabricating_a_receipt(self) -> None:
-        bridge = MuktiChainBridge()
+        bridge = SalehaChainBridge()
         with self.assertRaises(ChainUnavailableError) as ctx:
             bridge.create_escrow("e1", "0xClient", "0xAgent", "codehash", 1.0)
         self.assertIn("web3", str(ctx.exception).lower())
 
     def test_settle_escrow_raises_rather_than_fabricating_a_receipt(self) -> None:
-        bridge = MuktiChainBridge()
+        bridge = SalehaChainBridge()
         with self.assertRaises(ChainUnavailableError):
             bridge.settle_escrow("e1", is_ast_valid=True)
 
@@ -57,7 +57,7 @@ class RequireReadyTests(unittest.TestCase):
 
     @unittest.skipUnless(_WEB3_AVAILABLE, "requires web3 to reach the reachability check")
     def test_unreachable_chain_raises_with_the_configured_url_in_the_message(self) -> None:
-        bridge = MuktiChainBridge(rpc_url="http://127.0.0.1:1")
+        bridge = SalehaChainBridge(rpc_url="http://127.0.0.1:1")
         with self.assertRaises(ChainUnavailableError) as ctx:
             bridge._require_ready()
         self.assertIn("http://127.0.0.1:1", str(ctx.exception))

@@ -1,9 +1,8 @@
 # AGENTS.md -- the one shared contract for every agent in this repo
 
 Claude Code, Gemini / Antigravity, Cursor and Saleha's own agents all follow
-this file. `CLAUDE.md` imports it; `GEMINI.md` and `.agents/rules/` point at
-it. A shared rule lives **only here** -- if another file disagrees, this file
-wins and the other file is the bug.
+this file. `.agents/rules/` points at it. A shared rule lives **only here** --
+if another file disagrees, this file wins and the other file is the bug.
 
 **Saleha**: local-first multi-agent AI coding assistant in Python. Local models via Ollama
 by default. Cloud only when a command asks for it: Claude through the Claude Code CLI on the
@@ -33,13 +32,13 @@ run, it must say so -- never return a reassuring default.
 | Shape | Seen in | What it looked like |
 | --- | --- | --- |
 | Success without execution | `saleha/orchestrator.py` | `success=True` without running the code |
-| Hardcoded verdicts | `/autopr`, `omni_arena_engine.py`, `agent_council.py` | "5/5 PASSED", fixed 97% / 93.3 scores |
-| Rubber-stamp checks | `constitutional_guard.py`, `threat_modeler.py` | COMPLIANT for a disk wipe; threats on an empty dir |
+| Hardcoded verdicts | `/autopr`, `saleha/core/research/omni_arena_engine.py`, `saleha/core/swarm/agent_council.py` | "5/5 PASSED", fixed 97% / 93.3 scores |
+| Rubber-stamp checks | `saleha/core/security/constitutional_guard.py`, `saleha/core/security/threat_modeler.py` | COMPLIANT for a disk wipe; threats on an empty dir |
 | Vacuous metrics | static tools | 100% for an empty set instead of 0 / "empty" |
-| Self-graded pass | `alignment/verifiable_rewards.py` | candidate `sys.exit(0)` skipped its tests and scored as passed |
-| Suppress-and-call-it-repaired | `self_correction.py`, `workflow/self_healing_node.py` | crash wrapped in `except: return None`, or a missing key filled with `None`, reported as HEALED |
-| Consensus theater | `swarm/octopus_swarm_expansion.py` | a "BFT vote" on a hardcoded snippet |
-| Success without the side effect | `platform/lora_adapter_hot_swapper.py`, `db/migration_safety_verifier.py` | "switched" after only writing a Modelfile; "reversible" because `down()` ran |
+| Self-graded pass | `saleha/core/alignment/verifiable_rewards.py` | candidate `sys.exit(0)` skipped its tests and scored as passed |
+| Suppress-and-call-it-repaired | `saleha/core/loop/self_correction.py`, `saleha/core/workflow/self_healing_node.py` | crash wrapped in `except: return None`, or a missing key filled with `None`, reported as HEALED |
+| Consensus theater | `saleha/core/swarm/octopus_swarm_expansion.py` | a "BFT vote" on a hardcoded snippet |
+| Success without the side effect | `saleha/core/platform/lora_adapter_hot_swapper.py`, `saleha/core/db/migration_safety_verifier.py` | "switched" after only writing a Modelfile; "reversible" because `down()` ran |
 | Test pinning | many | tests asserting the fake value (`assert score == 93.3`) |
 
 ## Commands
@@ -120,6 +119,7 @@ Never quote a pass/fail count from memory or from a doc. Run the suite.
 | `saleha/tests/` | The suite |
 | `.agents/scripts/preflight_lint.py` | The commit gate |
 | `NOTEBOOK_IMPORT.md` | Audit ledger -- one section per pass, with evidence |
+| `SALEHA.md` | Read by Saleha's own agent loop into its LLM prompt; keep short, it is truncated |
 | `ORCHESTRATOR.md` | Architecture; section 8 indexes unaudited files |
 | `COORDINATION.md` | Multi-agent notes (gitignored) |
 

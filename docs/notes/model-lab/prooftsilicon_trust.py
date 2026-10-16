@@ -194,7 +194,7 @@ def generate_certificate(
 
 def certificate_to_markdown(cert: dict) -> str:
     lines = [
-        "# MUKTI ProofSilicon Verification Certificate",
+        "# SALEHA ProofSilicon Verification Certificate",
         "",
         f"**Module:** {cert['module_name']}",
         f"**Generated:** {cert['generated_at']}",
@@ -251,7 +251,7 @@ def main():
 
     # Initialize kernel with agent identity
     kernel = TrustKernel(
-        agent_id="did:mukti:rtl-verifier",
+        agent_id="did:saleha:rtl-verifier",
         secret_key="prooftsilicon-secret-v0.1",
     )
 

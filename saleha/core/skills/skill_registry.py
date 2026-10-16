@@ -1,10 +1,10 @@
 """
 Saleha Core: Skill Registry (New -- plugin-style extensibility)
 
-Skills yahan register hote hain, aur koi bhi caller (orchestrator, CLI)
-`find_skill(task)` bula ke poochh sakta hai "iske liye koi skill hai?".
+Skills register here, and any caller (orchestrator, CLI) can ask
+`find_skill(task)` whether any skill fits the job.
 
-Naya skill add karna:
+To add a skill:
     from core.skill_base import Skill, SkillResult
     from core.skill_registry import registry
 
@@ -16,7 +16,7 @@ Naya skill add karna:
 
     registry.register(MySkill())
 
-Bas itna -- orchestrator.py ko chhedne ki zaroorat nahi.
+That is all -- orchestrator.py is never touched.
 """
 
 from typing import List, Optional
@@ -37,26 +37,24 @@ class SkillRegistry:
         return list(self._skills)
 
     def find_skill(self, task: str) -> Optional[Skill]:
-        """Pehla skill jo is task ko handle kar sakta hai, return karta hai.
-        Koi na mile to None (caller normal pipeline pe fallback kare)."""
+        """Return the first skill capable of handling this task, or None if none match."""
         for skill in self._skills:
             try:
                 if skill.can_handle(task):
                     return skill
             except (TypeError, ValueError, AttributeError):
-                # Ek skill ka can_handle crash ho jaye to poora registry
-                # na tooте -- bas is skill ko skip karo
+                # If one skill's can_handle crashes, do not break the whole registry -- skip it.
                 continue
         return None
 
 
-# Global registry -- poore Saleha me yahi ek instance use hoga
+# Global registry -- single shared instance across Saleha.
 registry = SkillRegistry()
 
 
 def load_builtin_skills():
-    """Saleha ke saath aane wale built-in skills load karta hai. Naye
-    built-in skill add karne ke liye bas import + register yahan jodo."""
+    """Load built-in skills bundled with Saleha. To add a new built-in skill,
+    import and register it here."""
     from saleha.skills.calculator_skill import CalculatorSkill
     from saleha.skills.datetime_skill import DateTimeSkill
     from saleha.skills.git_skill import GitSkill

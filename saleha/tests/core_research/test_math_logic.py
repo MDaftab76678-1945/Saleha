@@ -89,7 +89,7 @@ class BilingualKeywordsTests(unittest.TestCase):
         self.engine = MathLogicEngine()
 
     def test_hindi_medium_large_triggers_requires_approval(self) -> None:
-        # "पूरे प्रोजेक्ट...refactor" now matches both the scope pattern
+        # A Devanagari request for the entire project plus "refactor" now matches both the scope pattern
         # (8.0) and the refactor-everything pattern (7.0) = 15.0, matching
         # the English "refactor the entire codebase" score exactly. It
         # used to score only 8.0 here (BREAK_DOWN) while the equivalent

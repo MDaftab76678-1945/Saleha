@@ -70,7 +70,7 @@ class FileFacts:
 
 
 def _load_parsers() -> Dict[str, tuple]:
-    """Available grammars se parsers banao; jo na milein fallback engine handle karega."""
+    """Construct parsers from available grammars; missing ones will be handled by the fallback engine."""
     parsers: Dict[str, tuple] = {}
     import importlib
     try:
@@ -195,7 +195,7 @@ class TreeContextRanker:
         return facts
 
     def extract_symbols(self, rel_path: str, code: str) -> List[Tuple[int, str]]:
-        """(lineno, 'def name') list -- packer display ke liye direct."""
+        """(lineno, 'def name') list -- used directly by the packer for display."""
         ext = "." + rel_path.rsplit(".", 1)[-1].lower() if "." in rel_path else ""
         lang = EXT_TO_LANG.get(ext)
         if not lang or not code.strip():

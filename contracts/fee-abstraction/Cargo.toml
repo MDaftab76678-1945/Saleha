@@ -2,7 +2,7 @@
 name = "fee-abstraction"
 version = "1.0.0"
 edition = "2021"
-description = "MUKTI Fee Abstraction - Gasless Transactions"
+description = "SALEHA Fee Abstraction - Gasless Transactions"
 license = "MIT"
 
 [lib]

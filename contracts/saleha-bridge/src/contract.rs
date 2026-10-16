@@ -11,10 +11,10 @@ use crate::error::ContractError;
 use crate::msg::{ExecuteMsg, InstantiateMsg, QueryMsg};
 use crate::state::{
     Config, Transfer, TransferStatus, Validator,
-    CONFIG, TRANSFERS, VALIDATORS, CHAIN_NEUTRON, CHAIN_ETHEREUM,
+    transfers, CONFIG, VALIDATORS, CHAIN_NEUTRON, CHAIN_ETHEREUM,
 };
 
-const CONTRACT_NAME: &str = "crates.io:mkt-bridge";
+const CONTRACT_NAME: &str = "crates.io:saleha-bridge";
 const CONTRACT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 // =============================================================================
@@ -102,7 +102,7 @@ pub fn execute(
     }
 }
 
-/// Transfer MKT from Neutron to Ethereum
+/// Transfer SAL from Neutron to Ethereum
 fn execute_transfer_to_ethereum(
     deps: DepsMut,
     env: Env,
@@ -131,10 +131,10 @@ fn execute_transfer_to_ethereum(
     }
 
     if config.daily_used + amount > config.daily_limit {
-        return Err(ContractError::DailyLimitExceeded {
-            amount: config.daily_used + amount,
-            limit: config.daily_limit,
-        });
+return Err(ContractError::DailyLimitExceeded {
+amount: (config.daily_used + amount).u128(),
+limit: config.daily_limit.u128(),
+});
     }
 
     config.daily_used += amount;
@@ -153,7 +153,7 @@ fn execute_transfer_to_ethereum(
         sender: info.sender.clone(),
         recipient: recipient.clone(),
         amount,
-        denom: "umkt".to_string(),
+        denom: "usaleha".to_string(),
         source_chain: CHAIN_NEUTRON,
         dest_chain: CHAIN_ETHEREUM,
         status: TransferStatus::Pending,
@@ -162,9 +162,9 @@ fn execute_transfer_to_ethereum(
         signatures: vec![],
     };
 
-    TRANSFERS.save(deps.storage, &transfer_id, &transfer)?;
+    transfers().save(deps.storage, &transfer_id, &transfer)?;
 
-    // In production: lock MKT tokens here (requires CW20 or bank module)
+    // In production: lock SAL tokens here (requires CW20 or bank module)
     // For now, we just record the transfer
 
     Ok(Response::new()
@@ -202,7 +202,7 @@ fn execute_complete_from_ethereum(
     }
 
     // Check transfer not already processed
-    if TRANSFERS.has(deps.storage, &transfer_id) {
+    if transfers().has(deps.storage, &transfer_id) {
         return Err(ContractError::TransferAlreadyProcessed { transfer_id });
     }
 
@@ -212,7 +212,7 @@ fn execute_complete_from_ethereum(
         sender: deps.api.addr_validate("ethereum")?,
         recipient: recipient.clone(),
         amount,
-        denom: "umkt".to_string(),
+        denom: "usaleha".to_string(),
         source_chain: CHAIN_ETHEREUM,
         dest_chain: CHAIN_NEUTRON,
         status: TransferStatus::Completed,
@@ -221,9 +221,9 @@ fn execute_complete_from_ethereum(
         signatures: validator_signatures.clone(),
     };
 
-    TRANSFERS.save(deps.storage, &transfer_id, &transfer)?;
+    transfers().save(deps.storage, &transfer_id, &transfer)?;
 
-    // In production: mint MKT tokens to recipient here
+    // In production: mint SAL tokens to recipient here
     // This would use CW20 mint or bank module
 
     Ok(Response::new()
@@ -246,7 +246,7 @@ fn execute_sign_transfer(
         return Err(ContractError::Unauthorized {});
     }
 
-    let mut transfer = TRANSFERS
+    let mut transfer = transfers()
         .load(deps.storage, &transfer_id)
         .map_err(|_| ContractError::TransferNotFound {
             transfer_id: transfer_id.clone(),
@@ -265,7 +265,7 @@ fn execute_sign_transfer(
         transfer.status = TransferStatus::Signed;
     }
 
-    TRANSFERS.save(deps.storage, &transfer_id, &transfer)?;
+    transfers().save(deps.storage, &transfer_id, &transfer)?;
 
     Ok(Response::new()
         .add_attribute("action", "sign_transfer")
@@ -280,7 +280,7 @@ fn execute_cancel_transfer(
     info: MessageInfo,
     transfer_id: String,
 ) -> Result<Response, ContractError> {
-    let mut transfer = TRANSFERS
+    let mut transfer = transfers()
         .load(deps.storage, &transfer_id)
         .map_err(|_| ContractError::TransferNotFound {
             transfer_id: transfer_id.clone(),
@@ -297,7 +297,7 @@ fn execute_cancel_transfer(
     }
 
     transfer.status = TransferStatus::Cancelled;
-    TRANSFERS.save(deps.storage, &transfer_id, &transfer)?;
+    transfers().save(deps.storage, &transfer_id, &transfer)?;
 
     Ok(Response::new()
         .add_attribute("action", "cancel_transfer")
@@ -409,21 +409,22 @@ pub fn query(deps: Deps, _env: Env, msg: QueryMsg) -> StdResult<Binary> {
         }
 
         QueryMsg::GetTransfer { transfer_id } => {
-            let transfer = TRANSFERS.load(deps.storage, &transfer_id)?;
+            let transfer = transfers().load(deps.storage, &transfer_id)?;
             to_binary(&transfer)
         }
 
-        QueryMsg::ListTransfers { start_after, limit } => {
-            let limit = limit.unwrap_or(30).min(100) as usize;
-            let start = start_after.as_deref().map(|s| s.to_string());
+QueryMsg::ListTransfers { start_after, limit } => {
+let limit = limit.unwrap_or(30).min(100) as usize;
 
-            let transfers: Vec<Transfer> = TRANSFERS
-                .range(
-                    deps.storage,
-                    start.as_deref().map(|s| s.as_bytes()).map(cosmwasm_std::Order::Ascending),
-                    None,
-                    Order::Ascending,
-                )
+            let transfers: Vec<Transfer> = transfers()
+.range(
+deps.storage,
+start_after
+.as_deref()
+.map(cw_storage_plus::Bound::exclusive),
+None,
+Order::Ascending,
+)
                 .take(limit)
                 .filter_map(|item| item.ok())
                 .map(|(_, t)| t)
@@ -436,7 +437,7 @@ pub fn query(deps: Deps, _env: Env, msg: QueryMsg) -> StdResult<Binary> {
             let sender_addr = deps.api.addr_validate(&sender)?;
             let limit = limit.unwrap_or(30).min(100) as usize;
 
-            let transfers: Vec<Transfer> = TRANSFERS
+            let transfers: Vec<Transfer> = transfers()
                 .idx
                 .sender
                 .prefix(sender_addr)

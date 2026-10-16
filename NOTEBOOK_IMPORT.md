@@ -3452,9 +3452,8 @@ tracked files across `saleha/`, `docs/`, `packages/`, `contracts/`, `rust/`,
 `souls/`, `datasets/`, `scripts/`, and several other trees, most of which had
 never been read in this project's audit process at all. Four parallel deep
 reads (not a directory listing -- actual file contents, plus git history
-where the verdict needed it) turned up two live fabrications, one confirmed
-foreign/unused tree, and one confirmed dead-code fabrication cluster. All
-four are addressed in this pass.
+where the verdict needed it) turned up two live fabrications, one confirmed retired/unused tree, and one
+confirmed dead-code fabrication cluster. All four are addressed in this pass.
 
 ### Finding 1: `tools/code_quality_auditor.py` hardcoded "870/870 Tests Passed"
 
@@ -3531,7 +3530,7 @@ name or by class name (`SelfAwarenessEngine`, `CausalWorldModel` --
 distinct from the real `causal_world_model.py`'s classes,
 `GeneralReasoningEngine`, `ReasoningStrategy`).
 
-### Finding 3: `deploy/` and three Mukti-branded docs are a different project, not Saleha's
+### Finding 3: `deploy/` and three Mukti-branded docs are Saleha's own earlier work, not separate (corrected)
 
 `deploy/` (165 files: Terraform, multiple Kubernetes manifest sets, Ansible,
 Litmus chaos experiments, Velero backup policies, Grafana/Prometheus infra)
@@ -3543,7 +3542,7 @@ hosted, multi-region, blockchain-adjacent service, nothing like "local-first,
 runs against local models via Ollama."
 
 This needed real verification, not a guess, because the project already has
-one instance of a similarly-named tree (`contracts/`) that looked foreign at
+one instance of a similarly-named tree (`contracts/`) that looked out of place at
 first glance and turned out to be genuinely wired
 (`saleha/core/mukti_chain_bridge.py` -> `contracts/M2MEscrow.sol`, a real
 Web3 bridge for the "hallucination insurance" feature). So before touching
@@ -3552,8 +3551,7 @@ Web3 bridge for the "hallucination insurance" feature). So before touching
 1. Grepped `saleha/` for every "mukti" reference. Found exactly two real,
    wired files -- `mukti_chain_bridge.py` and `mukti_economy.py`, backing
    live routes `/api/mukti/insurance/create|settle` with real tests. Both
-   are Saleha's own feature, coincidentally sharing the "Mukti" brand name
-   with the foreign infra -- not a connection to `deploy/`.
+are Saleha's own feature under its earlier brand name, not a separate product.
 2. Grepped `package.json`, `docker-compose.yml`, every `.github/workflows/*.yml`,
    and `Dockerfile` for the path `deploy/` -- zero hits. No build or CI step
    references the directory.
@@ -7265,8 +7263,8 @@ results, not oversold naming, so no further fix applies. `ORCHESTRATOR.md`
 ### 2. Mukti/Nexus contamination check on three remaining unread items
 
 `docs/manifestos/soul.md`, `generative-art/quorum-bloom-philosophy.md`, and
-`docs/notes/model-lab/` were flagged as not-yet-checked for the same
-foreign-project contamination confirmed in `deploy/` (pass 44). Grepped for
+`docs/notes/model-lab/` were flagged as not-yet-checked for the same old-brand contamination seen in
+`deploy/` (pass 44). Grepped for
 mukti/nexus-omni/nexus-protocol/genesis-api markers:
 
 - `soul.md`, `generative-art/` — zero hits, clean.
@@ -7275,10 +7273,9 @@ mukti/nexus-omni/nexus-protocol/genesis-api markers:
   identifiers. Read both in full: genuine, honest research prototypes (a
   weighted risk/care/capability trust-decision kernel with a real
   deterministic hash "receipt," explicitly disclosed as a stand-in for
-  real signing). Not wired into `saleha/` anywhere. Same coincidental
-  brand overlap already resolved for `mukti_chain_bridge.py` in CLAUDE.md
-  -- not the foreign `deploy/` product. No contamination; not fabricated
-  either (nothing claims more than it does).
+real signing). Not wired into `saleha/` anywhere. Same earlier-brand name
+already resolved for `mukti_chain_bridge.py` in AGENTS.md. No contamination;
+not fabricated either (nothing claims more than it does).
 
 ### 3. `.saleharules` and `project_initializer.py` -- stale generated data
 

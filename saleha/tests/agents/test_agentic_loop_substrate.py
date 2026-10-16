@@ -85,27 +85,40 @@ class AgentLoopSubstrateTests(unittest.TestCase):
             self.assertTrue(has_nonzero_weight)
 
     def test_substrate_checkpoint_auto_persists_and_restores(self) -> None:
-        agent1 = ScriptedAgent([
-            _tool_call("read_file", path="sample.py"),
-            _finish("done pass 1"),
-        ])
-        loop1 = AgentLoop(agent=agent1, root_dir=self.root, enable_cognitive_substrate=True)
-        loop1.run("first pass")
+        # The checkpoint goes to the resolved saleha home (SALEHA_HOME when set,
+        # otherwise the user home), not into the workspace's own .saleha -- the
+        # test used to assert the workspace path and so failed while the code
+        # was writing the file correctly.
+        home = tempfile.mkdtemp(prefix="saleha-substrate-home-")
+        old_home = os.environ.get("SALEHA_HOME")
+        try:
+            os.environ["SALEHA_HOME"] = home
+            agent1 = ScriptedAgent([
+                _tool_call("read_file", path="sample.py"),
+                _finish("done pass 1"),
+            ])
+            loop1 = AgentLoop(agent=agent1, root_dir=self.root, enable_cognitive_substrate=True)
+            loop1.run("first pass")
 
-        # Checkpoint file must exist in .saleha
-        ckpt_file = os.path.join(self.root, ".saleha", "cognitive_substrate_ckpt.json")
-        self.assertTrue(os.path.isfile(ckpt_file))
+            ckpt_file = os.path.join(home, "cognitive_substrate_ckpt.json")
+            self.assertTrue(os.path.isfile(ckpt_file))
+            self.assertEqual(getattr(loop1, "substrate_errors", []), [])
 
-        # Second loop in same workspace restores state
-        agent2 = ScriptedAgent([
-            _tool_call("list_dir", path="."),
-            _finish("done pass 2"),
-        ])
-        loop2 = AgentLoop(agent=agent2, root_dir=self.root, enable_cognitive_substrate=True)
-        self.assertIsNotNone(loop2.cognitive_substrate)
-        if loop2.cognitive_substrate is not None:
-            # Historical keys must have been restored
-            self.assertGreater(len(loop2.cognitive_substrate.plasticity.historical_keys), 0)
+            # Second loop in same home restores state
+            agent2 = ScriptedAgent([
+                _tool_call("list_dir", path="."),
+                _finish("done pass 2"),
+            ])
+            loop2 = AgentLoop(agent=agent2, root_dir=self.root, enable_cognitive_substrate=True)
+            self.assertIsNotNone(loop2.cognitive_substrate)
+            if loop2.cognitive_substrate is not None:
+                # Historical keys must have been restored
+                self.assertGreater(len(loop2.cognitive_substrate.plasticity.historical_keys), 0)
+        finally:
+            if old_home is not None:
+                os.environ["SALEHA_HOME"] = old_home
+            else:
+                os.environ.pop("SALEHA_HOME", None)
 
     def test_loop_ipc_telemetry_streaming(self) -> None:
         agent = ScriptedAgent([

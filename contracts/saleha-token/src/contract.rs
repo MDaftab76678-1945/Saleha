@@ -1,4 +1,4 @@
-// contracts/mkt-token/src/contract.rs
+// contracts/saleha-token/src/contract.rs
 use cosmwasm_std::{
     entry_point, to_json_binary, Binary, Deps, DepsMut, Env, MessageInfo,
     Response, StdResult, Uint128,
@@ -10,7 +10,7 @@ use cw20_base::state::{MinterData, TokenInfo, BALANCES, TOKEN_INFO};
 use crate::error::ContractError;
 use crate::msg::{ExecuteMsg, InstantiateMsg, QueryMsg};
 
-const CONTRACT_NAME: &str = "crates.io:mkt-token";
+const CONTRACT_NAME: &str = "crates.io:saleha-token";
 const CONTRACT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[entry_point]
@@ -54,17 +54,22 @@ pub fn instantiate(
         }
     }
 
-    // Store token info
-    let token_info = TokenInfo {
-        name: msg.name,
-        symbol: msg.symbol,
-        decimals: msg.decimals,
-        total_supply,
-        mint: msg.mint.map(|m| MinterData {
-            minter: deps.api.addr_validate(&m.minter)?,
-            cap: m.cap,
-        }),
-    };
+// Store token info. The minter address is validated before the map() so the
+// closure returns MinterData and never needs to propagate an error itself.
+let mint = match msg.mint {
+    Some(m) => Some(MinterData {
+        minter: deps.api.addr_validate(&m.minter)?,
+        cap: m.cap,
+    }),
+    None => None,
+};
+let token_info = TokenInfo {
+    name: msg.name,
+    symbol: msg.symbol,
+    decimals: msg.decimals,
+    total_supply,
+    mint,
+};
     TOKEN_INFO.save(deps.storage, &token_info)?;
 
     Ok(Response::new()

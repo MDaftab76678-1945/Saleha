@@ -1,4 +1,4 @@
-// contracts/mkt-token/src/msg.rs
+// contracts/saleha-token/src/msg.rs
 use cosmwasm_schema::{cw_serde, QueryResponses};
 use cosmwasm_std::Uint128;
 

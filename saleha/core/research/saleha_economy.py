@@ -1,5 +1,5 @@
 """
-Saleha Mukti Autonomous Web3 Agent Economy & Hallucination Insurance Bridge.
+Saleha Autonomous Web3 Agent Economy & Hallucination Insurance Bridge.
 Provides:
 - Hallucination Insurance Escrow Contract Lifecycle:
   Locks agent staking bond; if output has syntax/AST errors, client claims payout & agent is slashed.
@@ -19,14 +19,14 @@ class InsurancePolicy:
     policy_id: str
     client_address: str
     agent_address: str
-    staked_mukti: float
-    coverage_amount_mukti: float
+    staked_saleha: float
+    coverage_amount_saleha: float
     code_hash: str
     is_settled: bool
     status: str  # "ACTIVE", "PAYOUT_CLAIMED_HALLUCINATION", "BOND_RELEASED_VERIFIED"
 
 
-class MuktiAgentEconomy:
+class SalehaAgentEconomy:
     """
     Decentralized economic settlement, staking, and hallucination insurance manager.
     """
@@ -42,14 +42,14 @@ class MuktiAgentEconomy:
         stake_amount: float = 1000.0,
     ) -> InsurancePolicy:
         code_hash = hashlib.sha256(code.encode()).hexdigest()
-        policy_id = f"POL-MUKTI-{int(time.time() * 1000)}"
+        policy_id = f"POL-SALEHA-{int(time.time() * 1000)}"
 
         policy = InsurancePolicy(
             policy_id=policy_id,
             client_address=client_address,
             agent_address=agent_address,
-            staked_mukti=stake_amount,
-            coverage_amount_mukti=stake_amount * 2.0,
+            staked_saleha=stake_amount,
+            coverage_amount_saleha=stake_amount * 2.0,
             code_hash=code_hash,
             is_settled=False,
             status="ACTIVE",
@@ -77,5 +77,5 @@ class MuktiAgentEconomy:
         return bool(agent_address and zk_proof_b64)
 
 
-mukti_economy_engine = MuktiAgentEconomy()
+saleha_economy_engine = SalehaAgentEconomy()
 

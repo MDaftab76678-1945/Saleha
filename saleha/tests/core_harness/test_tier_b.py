@@ -68,7 +68,7 @@ class DenseVectorStoreTests(unittest.TestCase):
         vs = VectorStore(dense_embedder=emb)
         vs.add_documents([("a", "one lock", None), ("b", "two auth", None)])
         hits = vs.search("lock")  # sparse fallback me keyword match kaam kare
-        # degrade hoke sparse results hi diye, crash nahi
+        # degraded to sparse results, no crash
         self.assertEqual(hits[0].doc_id, "a")
         self.assertEqual(vs.mode, "sparse")
 

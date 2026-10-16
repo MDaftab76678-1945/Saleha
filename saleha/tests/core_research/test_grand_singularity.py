@@ -4,7 +4,7 @@ Master Test Suite for Saleha Grand Unified Singularity:
 2. Full-Duplex Voice & Echo-Free Audio Semaphore
 3. Sentinel-RS 2.0 Bare-Metal Network Scanner
 4. DooM Vault 2.0 Multi-Chain FinTech & Whale Radar
-5. Mukti Hallucination Insurance & Agent Economy
+5. Saleha Hallucination Insurance & Agent Economy
 6. UNIMAX Silicon Co-Simulator & Ouroboros Zeroize
 7. Nexus Mobile Mainframe Bridge
 8. IoT Domotics & Cyberpunk Flow Mode
@@ -14,7 +14,7 @@ import unittest
 
 from saleha.core.research.doom_vault import doom_vault_engine
 from saleha.core.research.iot_domotics import iot_domotics_engine
-from saleha.core.research.mukti_economy import mukti_economy_engine
+from saleha.core.research.saleha_economy import saleha_economy_engine
 from saleha.core.research.nexus_mobile_bridge import nexus_mobile_bridge
 from saleha.core.research.unimax_bridge import unimax_bridge_engine
 from saleha.core.security.sentinel_rs import sentinel_rs_engine
@@ -77,9 +77,9 @@ class GrandSingularityTests(unittest.TestCase):
         self.assertEqual(order.status, "FILLED")
         self.assertEqual(order.symbol, "ETH")
 
-    # 5. Mukti Hallucination Insurance
-    def test_mukti_hallucination_insurance_lifecycle(self) -> None:
-        policy = mukti_economy_engine.create_insurance_policy(
+    # 5. Saleha Hallucination Insurance
+    def test_saleha_hallucination_insurance_lifecycle(self) -> None:
+        policy = saleha_economy_engine.create_insurance_policy(
             client_address="0xClient123",
             agent_address="0xAgent456",
             code="def add(a, b): return a + b",
@@ -88,7 +88,7 @@ class GrandSingularityTests(unittest.TestCase):
         self.assertEqual(policy.status, "ACTIVE")
 
         # Code is valid -> bond released
-        settled = mukti_economy_engine.settle_insurance_claim(policy.policy_id, is_ast_valid=True)
+        settled = saleha_economy_engine.settle_insurance_claim(policy.policy_id, is_ast_valid=True)
         self.assertEqual(settled.status, "BOND_RELEASED_VERIFIED")
 
     # 6. UNIMAX Quantum Co-Simulator & Ouroboros Kill-Switch

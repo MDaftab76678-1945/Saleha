@@ -118,6 +118,12 @@ yarn.lock
 target/
 apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/binaries/
+# The portable Python runtime apps/desktop ships with PyInstaller.
+# It is a CPython install, not project source: committing it would add
+# thousands of stdlib files, and the pre-flight gate would try to
+# quality-check CPython's own _ast_unparse.py and friends.
+apps/desktop/Python/
+
 
 # PyInstaller build artifacts
 saleha.spec

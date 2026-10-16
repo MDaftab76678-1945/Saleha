@@ -4,20 +4,20 @@ use saleha_l1_core::state::fhe_machine::{FheStateTransitioner, EncryptedWorldSta
 use saleha_l1_economics::synapse_channel::SynapseM2MEngine;
 use saleha_l1_economics::pricing_engine::DynamicPricingEngine;
 
-/// टेस्ट 1: पूरी कॉग्निटिव पाइपलाइन E2E
+/// Test 1: full cognitive pipeline end to end
 #[tokio::test]
 async fn test_full_cognitive_pipeline_e2e() {
-    // 1. एजेंट का DID और टास्क तैयार करना
+        // 1. Prepare the agent DID and task
     let agent_did = "did:nexus:agent:test_001".to_string();
     let task_payload = b"Execute autonomous market analysis".to_vec();
 
-    // 2. SNN रिफ्लेक्स चेक
+        // 2. SNN reflex check
     let snn = saleha_l1_core::reflex::SnnEngine::new(128);
     let reflex_state = snn.check_safety_reflex(&task_payload).await.unwrap();
     assert!(reflex_state.is_safe, "SNN should pass safe inputs");
     assert!(reflex_state.threat_vector < 0.75);
 
-    // 3. GNN स्वार्म फॉर्मेशन
+        // 3. GNN swarm formation
     let gnn = saleha_l1_core::swarm::GnnEngine::new(vec![
         saleha_l1_core::primitives::AgentNode {
             did: agent_did.clone(),
@@ -28,12 +28,12 @@ async fn test_full_cognitive_pipeline_e2e() {
     let topology = gnn.form_dynamic_topology(0.5).await.unwrap();
     assert!(!topology.nodes.is_empty(), "Swarm should have at least one node");
 
-    // 4. कॉज़ल सिमुलेशन
+        // 4. Causal simulation
     let causal = saleha_l1_core::causal::CausalEngine::new();
     let outcome = causal.simulate_counterfactuals(&topology).await.unwrap();
     assert!(outcome.expected_utility > 0.0, "Utility should be positive");
 
-    // 5. zkML प्रूफ (सिमुलेशन)
+        // 5. zkML proof (simulated)
     let zkml = saleha_l1_core::zkml::ZkmlEngine::new();
     let proof = zkml.generate_proof(&task_payload).await.unwrap();
     assert!(!proof.proof_bytes.is_empty(), "ZK Proof should not be empty");
@@ -41,7 +41,7 @@ async fn test_full_cognitive_pipeline_e2e() {
     println!("✅ Full cognitive pipeline E2E test PASSED");
 }
 
-/// टेस्ट 2: FHE स्टेट ट्रांजिशन (डबल-स्पेंड रोकना)
+/// Test 2: FHE state transition (blocks double spend)
 #[tokio::test]
 async fn test_fhe_state_prevents_double_spend() {
     let transitioner = FheStateTransitioner::new();
@@ -56,20 +56,20 @@ async fn test_fhe_state_prevents_double_spend() {
         gas_limit: 1000,
     };
 
-    // पहला ट्रांजैक्शन अप्लाई करना
+        // Apply the first transaction
     transitioner.apply_transaction(&mut state, &tx1).unwrap();
     
-    // नॉन-रीप्ले: वही नॉन-स दोबारा अप्लाई नहीं होना चाहिए
+        // Non-replay: the same nonce must not apply twice
     let result = transitioner.apply_transaction(&mut state, &tx1);
     assert!(result.is_err(), "Double-spend (replay) should be rejected");
 
     println!("✅ FHE double-spend prevention test PASSED");
 }
 
-/// टेस्ट 3: PoVC कंसंसेस (मूर्ख ब्लॉक को रिजेक्ट करना)
+/// Test 3: PoVC consensus (rejects a dumb block)
 #[tokio::test]
 async fn test_povc_rejects_low_utility_block() {
-    let consensus = PovcConsensusEngine::new(0.8); // उच्च थ्रेसहोल्ड
+    let consensus = PovcConsensusEngine::new(0.8); // high threshold
     
     let bad_block = CognitiveBlock {
         height: 1,
@@ -97,7 +97,7 @@ async fn test_povc_rejects_low_utility_block() {
     println!("✅ PoVC consensus rejection test PASSED");
 }
 
-/// टेस्ट 4: सिनैप्स M2M चैनल (माइक्रो-पेमेंट्स)
+/// Test 4: synapse M2M channel (micro-payments)
 #[tokio::test]
 async fn test_synapse_channel_micro_payments() {
     let mut engine = SynapseM2MEngine::new();
@@ -108,15 +108,15 @@ async fn test_synapse_channel_micro_payments() {
         10000, 10000
     ).await.unwrap();
 
-    // 100 माइक्रो-पेमेंट्स करना
+        // Make 100 micro-payments
     for _ in 0..100 {
         engine.execute_micro_payment(&channel_id, true, 10).await.unwrap();
     }
 
-    // सेटलमेंट
+        // Settlement
     let (bal_a, bal_b) = engine.settle_and_close_channel(&channel_id).await.unwrap();
     
-    // A ने 1000 भेजे, इसलिए A का कम और B का अधिक होना चाहिए
+        // A sent 1000, so A's balance should drop and B's should rise
     assert!(bal_a < 10000, "Agent A balance should decrease");
     assert!(bal_b > 10000, "Agent B balance should increase");
     assert_eq!(bal_a + bal_b, 20000, "Total supply should be conserved");
@@ -124,7 +124,7 @@ async fn test_synapse_channel_micro_payments() {
     println!("✅ Synapse channel 100 micro-payments test PASSED");
 }
 
-/// टेस्ट 5: डायनामिक प्राइसिंग (जटिल टास्क = अधिक लागत)
+/// Test 5: dynamic pricing (harder task costs more)
 #[test]
 fn test_dynamic_pricing_complexity() {
     let pricing = DynamicPricingEngine::new();
@@ -138,7 +138,7 @@ fn test_dynamic_pricing_complexity() {
     let complex_reflex = saleha_l1_core::primitives::ReflexState {
         is_safe: true,
         threat_vector: 0.1,
-        spike_trains: vec![vec![1; 1000]], // 1000x अधिक स्पिक्स
+        spike_trains: vec![vec![1; 1000]], // 1000x more spikes
     };
 
     let simple_topology = saleha_l1_core::primitives::SwarmTopology {
@@ -162,7 +162,7 @@ fn test_dynamic_pricing_complexity() {
     };
     
     let complex_proof = saleha_l1_core::primitives::ZkProof {
-        proof_bytes: vec![0u8; 100_000], // 1000x बड़ा प्रूफ
+        proof_bytes: vec![0u8; 100_000], // 1000x bigger proof
         public_inputs: vec![],
         public_outputs: vec![],
     };

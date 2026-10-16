@@ -227,9 +227,9 @@ def refactor(target_file: str, instruction: str, model: str, diff_only: bool,
 @click.option('--json', 'as_json', is_flag=True, help='Print a machine-readable JSON response')
 def doctor(as_json: bool) -> None:
     """
-    Saleha ke common problems ko check karta hai -- jaise wo saari cheezein
-    jo is session me manually debug karni padi (Ollama band hona, missing
-    files, galat spelling wali files, python/python3 na milna).
+    Checks the common problems that kept needing manual debugging
+    in practice (Ollama down, missing files, misspelled filenames,
+    python/python3 not found).
 
     Example: saleha doctor
     """
@@ -290,9 +290,9 @@ def stats(task_type: str = 'coding', as_json: bool = False) -> None:
     """
     Show persistent model performance stats (saved in ~/.saleha/stats.json)
 
-    Ye 'models' command se alag hai -- 'models' SmartRouter ki apni
-    router_history.json dikhata hai, ye command orchestrator ke
-    stats_tracker.py wali file dikhata hai.
+    This differs from the 'models' command -- 'models' shows SmartRouter's own
+    router_history.json, while this one shows the orchestrator's
+    stats_tracker.py file.
 
     Example: saleha stats
     Example: saleha stats --task-type coding

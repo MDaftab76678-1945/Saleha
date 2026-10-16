@@ -22,7 +22,7 @@ pub struct Config {
     pub admin: String,
     pub fee_percent: u8,        // marketplace fee (0-100)
     pub fee_collector: String,
-    pub min_budget: Uint128,    // minimum task budget in umkt
+    pub min_budget: Uint128,    // minimum task budget in usaleha
     pub max_duration: u64,      // max task duration in seconds
 }
 
@@ -257,7 +257,7 @@ fn execute_create_task(
     let budget: Uint128 = info
         .funds
         .iter()
-        .find(|c| c.denom == "umkt")
+        .find(|c| c.denom == "usaleha")
         .map(|c| c.amount)
         .unwrap_or_default();
 
@@ -395,14 +395,14 @@ fn execute_release_payment(
         .add_message(cosmwasm_std::CosmosMsg::Bank(cosmwasm_std::BankMsg::Send {
             to_address: agent,
             amount: vec![Coin {
-                denom: "umkt".to_string(),
+                denom: "usaleha".to_string(),
                 amount: payment,
             }],
         }))
         .add_message(cosmwasm_std::CosmosMsg::Bank(cosmwasm_std::BankMsg::Send {
             to_address: fee_collector.to_string(),
             amount: vec![Coin {
-                denom: "umkt".to_string(),
+                denom: "usaleha".to_string(),
                 amount: fee,
             }],
         })))
@@ -436,7 +436,7 @@ fn execute_cancel_task(
         .add_message(cosmwasm_std::CosmosMsg::Bank(cosmwasm_std::BankMsg::Send {
             to_address: creator.to_string(),
             amount: vec![Coin {
-                denom: "umkt".to_string(),
+                denom: "usaleha".to_string(),
                 amount: task.budget,
             }],
         })))
@@ -499,7 +499,7 @@ fn execute_resolve_dispute(
             .add_message(cosmwasm_std::CosmosMsg::Bank(cosmwasm_std::BankMsg::Send {
                 to_address: agent,
                 amount: vec![Coin {
-                    denom: "umkt".to_string(),
+                    denom: "usaleha".to_string(),
                     amount: task.budget,
                 }],
             })))
@@ -516,7 +516,7 @@ fn execute_resolve_dispute(
             .add_message(cosmwasm_std::CosmosMsg::Bank(cosmwasm_std::BankMsg::Send {
                 to_address: creator,
                 amount: vec![Coin {
-                    denom: "umkt".to_string(),
+                    denom: "usaleha".to_string(),
                     amount: task.budget,
                 }],
             })))

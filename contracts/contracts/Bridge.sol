@@ -10,7 +10,7 @@ import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 
 /**
  * @title Bridge
- * @notice Cross-chain bridge for MKT token (Ethereum <-> Solana <-> XRP)
+ * @notice Cross-chain bridge for SAL token (Ethereum <-> Solana <-> XRP)
  * @dev Lock-and-mint pattern with multi-sig relayer verification
  *
  * Security features:
@@ -37,7 +37,7 @@ contract Bridge is ReentrancyGuard, AccessControl {
     // ========================================================================
     // State Variables
     // ========================================================================
-    IERC20 public immutable token;              // MKT token
+    IERC20 public immutable token;              // SAL token
     uint8 public immutable chainId;             // This chain's ID
 
     uint64 public nonce;                        // Prevents replay attacks
@@ -149,8 +149,8 @@ contract Bridge is ReentrancyGuard, AccessControl {
     // ========================================================================
 
     /**
-     * @notice Lock MKT tokens to bridge to another chain
-     * @param amount Amount of MKT to bridge
+     * @notice Lock SAL tokens to bridge to another chain
+     * @param amount Amount of SAL to bridge
      * @param destinationChain Target chain ID (2=Solana, 3=XRP)
      * @param destinationAddress Recipient address on destination chain
      */
@@ -193,7 +193,7 @@ contract Bridge is ReentrancyGuard, AccessControl {
     }
 
     /**
-     * @notice Release locked MKT tokens (called by relayers with multi-sig)
+     * @notice Release locked SAL tokens (called by relayers with multi-sig)
      * @dev Called when tokens are burned on source chain
      */
     function releaseTokens(
@@ -214,8 +214,8 @@ contract Bridge is ReentrancyGuard, AccessControl {
     }
 
     /**
-     * @notice Burn wrapped tokens to release original MKT on source chain
-     * @dev For wrapped MKT (wMKT) coming back to Ethereum
+     * @notice Burn wrapped tokens to release original SAL on source chain
+     * @dev For wrapped SAL (wSAL) coming back to Ethereum
      */
     function burnWrappedTokens(
         uint256 amount,
@@ -250,7 +250,7 @@ contract Bridge is ReentrancyGuard, AccessControl {
     }
 
     /**
-     * @notice Mint wrapped MKT (called by relayers with multi-sig)
+     * @notice Mint wrapped SAL (called by relayers with multi-sig)
      * @dev Called when tokens are locked on source chain
      */
     function mintWrappedTokens(

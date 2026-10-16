@@ -78,9 +78,13 @@ async function main(): Promise<void> {
     }
 
     const result = parseManifest(loadRaw(path));
-    if (!result.success) {
+    // "errors" in result rather than !result.success: this package compiles
+    // with strict:false, where narrowing a union through a boolean literal
+    // does not reliably discard the success branch.
+    if (!result.success || "errors" in result) {
       console.error("Invalid manifest:");
-      for (const error of result.errors) console.error(`  - ${error}`);
+      const errors = "errors" in result ? result.errors : ["Unknown parse failure"];
+      for (const error of errors) console.error(`  - ${error}`);
       process.exitCode = 1;
       return;
     }
@@ -105,9 +109,10 @@ async function main(): Promise<void> {
 
     const raw = loadRaw(path);
     const result = parseManifest(raw);
-    if (!result.success) {
+    if (!result.success || "errors" in result) {
       console.error("Cannot bump an invalid manifest:");
-      for (const error of result.errors) console.error(`  - ${error}`);
+      const errors = "errors" in result ? result.errors : ["Unknown parse failure"];
+      for (const error of errors) console.error(`  - ${error}`);
       process.exitCode = 1;
       return;
     }

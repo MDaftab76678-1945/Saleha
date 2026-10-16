@@ -1,4 +1,4 @@
-//! MUKTI Fee Abstraction - Gasless Transactions
+//! SALEHA Fee Abstraction - Gasless Transactions
 //!
 //! Enables gasless transactions by having a relayer pay fees
 //! on behalf of users, with optional treasury subsidies.

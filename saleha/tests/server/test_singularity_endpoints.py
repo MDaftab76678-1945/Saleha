@@ -3,7 +3,7 @@ Comprehensive Integration Tests for the 13 Singularity REST API Endpoints:
 - UNIMAX VCD, Quantum Gates, and Ouroboros Zeroize
 - Sentinel-RS Bare-Metal Scanner
 - DooM Vault 2.0 Ticker, Whale Radar, and Paper Trade
-- Mukti Hallucination Insurance Create & Settle
+- Saleha Hallucination Insurance Create & Settle
 - Vision Liveness & Eye Aspect Ratio
 - Full-Duplex Voice & Audio Semaphore
 - Nexus Mobile Mainframe Bridge
@@ -83,9 +83,9 @@ class SingularityEndpointsTests(unittest.TestCase):
         trade_res = self._post("/api/vault/trade", {"symbol": "BTC", "action": "BUY", "quantity": 0.1})
         self.assertEqual(trade_res["status"], "FILLED")
 
-    # 4. Mukti Web3 Insurance Endpoints
-    def test_mukti_insurance_endpoints(self) -> None:
-        create_res = self._post("/api/mukti/insurance/create", {
+    # 4. Saleha Web3 Insurance Endpoints
+    def test_saleha_insurance_endpoints(self) -> None:
+        create_res = self._post("/api/saleha/insurance/create", {
             "client": "0xClientAddress",
             "agent": "0xAgentAddress",
             "code": "def add(x, y): return x + y",
@@ -94,7 +94,7 @@ class SingularityEndpointsTests(unittest.TestCase):
         self.assertEqual(create_res["status"], "ACTIVE")
         pol_id = create_res["policy_id"]
 
-        settle_res = self._post("/api/mukti/insurance/settle", {
+        settle_res = self._post("/api/saleha/insurance/settle", {
             "policy_id": pol_id,
             "is_ast_valid": True
         })

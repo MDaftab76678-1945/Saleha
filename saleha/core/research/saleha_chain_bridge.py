@@ -1,11 +1,11 @@
 """
-Saleha Mukti Chain Bridge.
+Saleha Chain Bridge.
 
 Real Python <-> Solidity bridge for the "hallucination insurance" flow described
-in saleha/core/research/mukti_economy.py. Until this module existed, create_insurance_policy()
+in saleha/core/research/saleha_economy.py. Until this module existed, create_insurance_policy()
 and settle_insurance_claim() were pure in-memory Python dataclass bookkeeping with
 no connection whatsoever to contracts/M2MEscrow.sol -- despite the web_server.py
-docstring advertising /api/mukti/insurance/create and /api/mukti/insurance/settle
+docstring advertising /api/saleha/insurance/create and /api/saleha/insurance/settle
 as Web3 endpoints.
 
 This module makes that connection real, using the `web3.py` package to talk to a
@@ -36,7 +36,7 @@ Environment variables:
     SALEHA_CHAIN_RPC_URL           JSON-RPC endpoint. Default: http://127.0.0.1:8545
     SALEHA_ESCROW_CONTRACT_ADDRESS Deployed M2MEscrow address. Required to send txs.
     SALEHA_CHAIN_STAKE_UNIT        "gwei" (default) or "ether" -- how `stake_amount`
-                                    (a MUKTI float) is converted to a wei value sent
+                                    (a SALEHA float) is converted to a wei value sent
                                     as msg.value. gwei keeps demo stakes affordable
                                     against any funded account.
 """
@@ -114,7 +114,7 @@ def _load_abi() -> list:
     return bundled["abi"]
 
 
-class MuktiChainBridge:
+class SalehaChainBridge:
     """Thin, real web3.py bridge to the deployed M2MEscrow contract."""
 
     def __init__(
@@ -196,7 +196,7 @@ class MuktiChainBridge:
     def _resolve_address(self, addr: Optional[str], default_account_index: int) -> str:
         """Return a usable checksum address, falling back to a Hardhat dev account.
 
-        The rest of the demo (saleha/core/research/mukti_economy.py, web_server.py payloads)
+        The rest of the demo (saleha/core/research/saleha_economy.py, web_server.py payloads)
         uses placeholder strings like "0xClient" / "0xAgent" that are not valid
         Ethereum addresses. Rather than fail outright on those placeholders, fall
         back to one of Hardhat's well-known default unlocked dev accounts so the
@@ -291,4 +291,4 @@ class MuktiChainBridge:
         )
 
 
-mukti_chain_bridge = MuktiChainBridge()
+saleha_chain_bridge = SalehaChainBridge()

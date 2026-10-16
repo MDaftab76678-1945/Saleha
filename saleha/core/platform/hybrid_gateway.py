@@ -100,7 +100,7 @@ class HybridModelGateway:
                 temperature=temperature
             )
 
-        # Anthropic Messages API (native -- Bearer-style nahi)
+        # Anthropic Messages API (native -- not Bearer-style)
         if selected_provider == "anthropic":
             return self._call_anthropic(
                 api_key=os.getenv("ANTHROPIC_API_KEY", ""),

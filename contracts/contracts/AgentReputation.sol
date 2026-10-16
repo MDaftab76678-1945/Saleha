@@ -6,7 +6,7 @@ import "@openzeppelin/contracts/utils/math/SafeMath.sol";
 
 /**
  * @title AgentReputation
- * @notice On-chain reputation system for MUKTI marketplace.
+ * @notice On-chain reputation system for SALEHA marketplace.
  *
  * Features:
  * - 5-star ratings with reviews

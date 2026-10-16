@@ -343,18 +343,30 @@ class OllamaCircuitTests(unittest.TestCase):
         self._open(time.monotonic())
 
         class Down(MockProvider):
+            # is_available alone is not enough: MockProvider.generate
+            # returns success=True, so the chain would stop here and the
+            # skip reasons the test asserts would never be produced.
+            provider_name = "generic"
+
             def is_available(self) -> bool:
                 return False
 
         stub = Mock(spec=["is_available", "provider_name"])
         stub.is_available.return_value = False
         stub.provider_name = "stub"
-        chain = FallbackChainProvider([self.provider, Down(), stub])
-        for res in (chain.generate("m", "p"), chain.stream_generate("m", "p", callback=lambda _: None)):
+        # cloud_fallback_providers() reads the saved cloud settings and env on
+        # every call, so without this the chain reaches a real Gemini endpoint
+        # and the assertion below depends on the network and on which keys
+        # happen to be saved.
+        with patch.dict(os.environ, {"SALEHA_LOCAL_ONLY": "1"}):
+            chain = FallbackChainProvider([self.provider, Down(), stub])
+            results = [chain.generate("m", "p"),
+                       chain.stream_generate("m", "p", callback=lambda _: None)]
+        for res in results:
             self.assertFalse(res.success)
             self.assertEqual(res.error_message,
                              "All providers in fallback chain failed: ollama: skipped, circuit open after "
-                             "2 failure(s): refused | unknown: skipped, not available | stub: skipped, not available")
+                             "2 failure(s): refused | generic: skipped, not available | stub: skipped, not available")
 
     def test_default_url_and_breaker(self) -> None:
         with patch.dict(os.environ, {"SALEHA_OLLAMA_URL": "", "OLLAMA_HOST": "0.0.0.0:11434"}):

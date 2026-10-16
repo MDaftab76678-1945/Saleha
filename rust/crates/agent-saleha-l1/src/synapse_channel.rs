@@ -2,7 +2,7 @@ use agent_crypto::fhe_machine::LeveledFheEngine;
 use anyhow::Result;
 use std::collections::HashMap;
 
-/// M2M माइक्रो-पेमेंट के लिए सिनैप्स चैनल
+/// Synapse channel for M2M micro-payments
 pub struct SynapseChannel {
     pub id: String,
     pub agent_a: String,

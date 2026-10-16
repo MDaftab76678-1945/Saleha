@@ -64,14 +64,22 @@ class GetSalehaHomeTests(unittest.TestCase):
                     os.environ.pop("SALEHA_HOME", None)
 
     def test_in_repo_defaults_to_repo_saleha(self) -> None:
+        # get_saleha_home() only prefers REPO_ROOT/.saleha when
+        # SALEHA_HOME_REPO_LOCAL is set; without it the user home wins.
         old = os.environ.pop("SALEHA_HOME", None)
+        old_local = os.environ.pop("SALEHA_HOME_REPO_LOCAL", None)
         try:
+            os.environ["SALEHA_HOME_REPO_LOCAL"] = "1"
             res = get_saleha_home()
             self.assertTrue(str(res).endswith(".saleha"))
             self.assertIn("saleha-0.1", str(res))
         finally:
             if old is not None:
                 os.environ["SALEHA_HOME"] = old
+            if old_local is not None:
+                os.environ["SALEHA_HOME_REPO_LOCAL"] = old_local
+            else:
+                os.environ.pop("SALEHA_HOME_REPO_LOCAL", None)
 
 
 class GetSalehaProjectsDirTests(unittest.TestCase):

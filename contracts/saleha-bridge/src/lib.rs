@@ -1,6 +1,6 @@
-//! MUKTI Interchain Bridge - Neutron <-> Ethereum
+//! SALEHA Interchain Bridge - Neutron <-> Ethereum
 //!
-//! This contract enables cross-chain transfer of MKT tokens
+//! This contract enables cross-chain transfer of SAL tokens
 //! between Neutron (Cosmos) and Ethereum.
 
 pub mod contract;

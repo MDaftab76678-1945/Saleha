@@ -1,7 +1,7 @@
 """
-A1 Real Test Runner tests -- ye ACTUAL subprocess execution use karte hain
-(koi LLM mock nahi): passing suite, failing assertions, errors, bare smoke,
-__main__ guard stripping, aur static-gate short-circuit.
+A1 Real Test Runner tests -- these use ACTUAL subprocess execution
+(no LLM mock): passing suite, failing assertions, errors, bare smoke,
+__main__ guard stripping, and static-gate short-circuit.
 """
 import unittest
 

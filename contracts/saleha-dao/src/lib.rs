@@ -1,6 +1,6 @@
-//! MUKTI DAO - Governance on Neutron
+//! SALEHA DAO - Governance on Neutron
 //!
-//! Enables MUKTI token holders to create proposals,
+//! Enables SALEHA token holders to create proposals,
 //! vote, and execute governance decisions.
 
 pub mod contract;

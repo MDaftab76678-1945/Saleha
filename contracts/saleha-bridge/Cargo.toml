@@ -1,8 +1,8 @@
 [package]
-name = "mkt-bridge"
+name = "saleha-bridge"
 version = "1.0.0"
 edition = "2021"
-description = "MUKTI Interchain Bridge - Neutron <-> Ethereum"
+description = "SALEHA Interchain Bridge - Neutron <-> Ethereum"
 license = "MIT"
 
 [lib]

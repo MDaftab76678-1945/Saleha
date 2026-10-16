@@ -6,7 +6,7 @@ async function main() {
 
   console.log(`Deploying Bridge on: ${networkName}`);
 
-  // Load MKT token address for this chain
+  // Load SAL token address for this chain
   const tokenDeployment = JSON.parse(
     fs.readFileSync(`deployments/token.${networkName}.json`, "utf-8")
   );

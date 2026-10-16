@@ -24,7 +24,7 @@ pub struct Transfer {
     pub sender: Addr,
     pub recipient: String,      // Address on destination chain
     pub amount: Uint128,
-    pub denom: String,          // e.g., "umkt"
+    pub denom: String,          // e.g., "usaleha"
     pub source_chain: u32,
     pub dest_chain: u32,
     pub status: TransferStatus,
@@ -57,34 +57,35 @@ pub struct Validator {
 
 // Storage items
 pub const CONFIG: Item<Config> = Item::new("config");
-pub const TRANSFERS: Map<&str, Transfer> = Map::new("transfers");
 pub const VALIDATORS: Map<&str, Validator> = Map::new("validators");
 
 // Indexed map for efficient querying
 pub struct TransferIndexes<'a> {
-    pub sender: MultiIndex<'a, Addr, Transfer, String>,
-    pub status: MultiIndex<'a, TransferStatus, Transfer, String>,
+pub sender: MultiIndex<'a, Addr, Transfer, String>,
+// Keyed by the status rendered as a string: MultiIndex keys must implement
+// PrimaryKey, and the TransferStatus enum does not.
+pub status: MultiIndex<'a, String, Transfer, String>,
 }
 
 impl<'a> IndexList<Transfer> for TransferIndexes<'a> {
-    fn get_indexes(&'_ self) -> Box<dyn Iterator<Item = &'_ dyn Index<Transfer>> + '_> {
-        let v: Vec<&dyn Index<Transfer>> = vec![&self.sender, &self.status];
-        Box::new(v.into_iter())
-    }
+fn get_indexes(&'_ self) -> Box<dyn Iterator<Item = &'_ dyn Index<Transfer>> + '_> {
+let v: Vec<&dyn Index<Transfer>> = vec![&self.sender, &self.status];
+Box::new(v.into_iter())
+}
 }
 
 pub fn transfers<'a>() -> IndexedMap<'a, &'a str, Transfer, TransferIndexes<'a>> {
-    let indexes = TransferIndexes {
-        sender: MultiIndex::new(
-            |_pk, t: &Transfer| t.sender.clone(),
-            "transfers",
-            "transfers__sender",
-        ),
-        status: MultiIndex::new(
-            |_pk, t: &Transfer| t.status.clone(),
-            "transfers",
-            "transfers__status",
-        ),
-    };
-    IndexedMap::new("transfers", indexes)
+let indexes = TransferIndexes {
+sender: MultiIndex::new(
+|_pk, t: &Transfer| t.sender.clone(),
+"transfers",
+"transfers__sender",
+),
+status: MultiIndex::new(
+|_pk, t: &Transfer| format!("{:?}", t.status),
+"transfers",
+"transfers__status",
+),
+};
+IndexedMap::new("transfers", indexes)
 }

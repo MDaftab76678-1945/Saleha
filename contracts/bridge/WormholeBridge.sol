@@ -10,13 +10,13 @@ import "./interfaces/IWormholeTokenBridge.sol";
 
 /**
  * @title WormholeBridge
- * @notice MUKTI's cross-chain bridge using Wormhole Token Bridge
+ * @notice SALEHA's cross-chain bridge using Wormhole Token Bridge
  *
  * @dev Architecture:
  *   ┌─────────────────────────────────────────────────────────┐
  *   │                    ETHEREUM SIDE                         │
  *   │                                                         │
- *   │  User locks MKT → WormholeBridge → Wormhole Core       │
+ *   │  User locks SAL → WormholeBridge → Wormhole Core       │
  *   │       │                              │                  │
  *   │       │                              ▼                  │
  *   │       │                     Guardians sign (13/19)      │
@@ -30,7 +30,7 @@ import "./interfaces/IWormholeTokenBridge.sol";
  *   ┌─────────────────────────────────────────────────────────┐
  *   │                    SOLANA SIDE                           │
  *   │                                                         │
- *   │  Relayer submits VAA → Anchor Program → Mint wMKT      │
+ *   │  Relayer submits VAA → Anchor Program → Mint wSAL      │
  *   │                                                         │
  *   └─────────────────────────────────────────────────────────┘
  *
@@ -58,7 +58,7 @@ contract WormholeBridge is ReentrancyGuard, AccessControl, Pausable {
     // State
     // ========================================================================
     IWormholeTokenBridge public immutable wormholeTokenBridge;
-    IERC20 public immutable mktToken;
+    IERC20 public immutable salehaToken;
 
     // Daily limits
     uint256 public dailyLimit;
@@ -117,22 +117,22 @@ contract WormholeBridge is ReentrancyGuard, AccessControl, Pausable {
     // ========================================================================
     /**
      * @param _wormholeTokenBridge Wormhole Token Bridge contract address
-     * @param _mktToken MKT token address on Ethereum
+     * @param _salehaToken SAL token address on Ethereum
      * @param _dailyLimit Maximum daily transfer amount (in wei)
      * @param _feeRecipient Address to receive bridge fees
      */
     constructor(
         address _wormholeTokenBridge,
-        address _mktToken,
+        address _salehaToken,
         uint256 _dailyLimit,
         address _feeRecipient
     ) {
         require(_wormholeTokenBridge != address(0), "Invalid bridge address");
-        require(_mktToken != address(0), "Invalid token address");
+        require(_salehaToken != address(0), "Invalid token address");
         require(_feeRecipient != address(0), "Invalid fee recipient");
 
         wormholeTokenBridge = IWormholeTokenBridge(_wormholeTokenBridge);
-        mktToken = IERC20(_mktToken);
+        salehaToken = IERC20(_salehaToken);
         dailyLimit = _dailyLimit;
         feeRecipient = _feeRecipient;
         lastResetTimestamp = block.timestamp;
@@ -146,8 +146,8 @@ contract WormholeBridge is ReentrancyGuard, AccessControl, Pausable {
     // ========================================================================
 
     /**
-     * @notice Lock MKT tokens and initiate cross-chain transfer to Solana
-     * @param amount Amount of MKT to bridge (in wei)
+     * @notice Lock SAL tokens and initiate cross-chain transfer to Solana
+     * @param amount Amount of SAL to bridge (in wei)
      * @param solanaRecipient Base58-encoded Solana address (as bytes32)
      * @return transferId Unique identifier for this transfer
      */
@@ -172,19 +172,19 @@ contract WormholeBridge is ReentrancyGuard, AccessControl, Pausable {
         uint256 netAmount = amount - fee;
 
         // Transfer tokens from sender
-        mktToken.safeTransferFrom(msg.sender, address(this), amount);
+        salehaToken.safeTransferFrom(msg.sender, address(this), amount);
 
         // Send fee to recipient
         if (fee > 0) {
-            mktToken.safeTransfer(feeRecipient, fee);
+            salehaToken.safeTransfer(feeRecipient, fee);
         }
 
         // Approve Wormhole bridge to spend net amount
-        mktToken.safeApprove(address(wormholeTokenBridge), netAmount);
+        salehaToken.safeApprove(address(wormholeTokenBridge), netAmount);
 
         // Execute Wormhole transfer
         uint64 sequence = wormholeTokenBridge.transferTokens(
-            address(mktToken),     // token
+            address(salehaToken),     // token
             netAmount,             // amount
             SOLANA_CHAIN_ID,       // recipient chain
             solanaRecipient,       // recipient address
@@ -205,7 +205,7 @@ contract WormholeBridge is ReentrancyGuard, AccessControl, Pausable {
     }
 
     /**
-     * @notice Release MKT tokens from Wormhole VAA (called by relayer)
+     * @notice Release SAL tokens from Wormhole VAA (called by relayer)
      * @param encodedVm Encoded Wormhole VAA (Verified Action Approval)
      */
     function releaseFromWormhole(bytes memory encodedVm)
@@ -238,8 +238,8 @@ contract WormholeBridge is ReentrancyGuard, AccessControl, Pausable {
     }
 
     /**
-     * @notice Lock MKT and bridge to any Wormhole-supported chain
-     * @param amount Amount of MKT (in wei)
+     * @notice Lock SAL and bridge to any Wormhole-supported chain
+     * @param amount Amount of SAL (in wei)
      * @param destinationChain Wormhole chain ID
      * @param recipient Recipient address on destination chain
      */
@@ -266,16 +266,16 @@ contract WormholeBridge is ReentrancyGuard, AccessControl, Pausable {
         uint256 fee = (amount * bridgeFeeBps) / BPS_DENOMINATOR;
         uint256 netAmount = amount - fee;
 
-        mktToken.safeTransferFrom(msg.sender, address(this), amount);
+        salehaToken.safeTransferFrom(msg.sender, address(this), amount);
 
         if (fee > 0) {
-            mktToken.safeTransfer(feeRecipient, fee);
+            salehaToken.safeTransfer(feeRecipient, fee);
         }
 
-        mktToken.safeApprove(address(wormholeTokenBridge), netAmount);
+        salehaToken.safeApprove(address(wormholeTokenBridge), netAmount);
 
         uint64 sequence = wormholeTokenBridge.transferTokens(
-            address(mktToken),
+            address(salehaToken),
             netAmount,
             destinationChain,
             recipient,

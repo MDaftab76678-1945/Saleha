@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-echo "🚀 Deploying MUKTI on all EVM chains..."
+echo "🚀 Deploying SALEHA on all EVM chains..."
 
 # Testnets first (safe testing)
 echo "

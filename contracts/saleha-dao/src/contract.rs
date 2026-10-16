@@ -1,4 +1,4 @@
-//! MUKTI DAO contract implementation.
+//! SALEHA DAO contract implementation.
 
 use cosmwasm_std::{
     entry_point, to_binary, Binary, Deps, DepsMut, Env, MessageInfo,
@@ -13,8 +13,14 @@ use crate::state::{
     CONFIG, PROPOSALS, VOTES, PROPOSAL_COUNT,
 };
 
-const CONTRACT_NAME: &str = "crates.io:mukti-dao";
+const CONTRACT_NAME: &str = "crates.io:saleha-dao";
 const CONTRACT_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Key for the VOTES map: "<proposal_id>:<voter>". See state::VOTES for why a
+/// composite string is used instead of a tuple key.
+fn vote_key(proposal_id: &u64, voter: &cosmwasm_std::Addr) -> String {
+    format!("{}:{}", proposal_id, voter)
+}
 
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn instantiate(
@@ -30,7 +36,7 @@ pub fn instantiate(
 
     let config = Config {
         admin,
-        mkt_token: deps.api.addr_validate(&msg.mkt_token)?,
+        saleha_token: deps.api.addr_validate(&msg.saleha_token)?,
         voting_period: msg.voting_period,
         quorum_bps: msg.quorum_bps,
         threshold_bps: msg.threshold_bps,
@@ -146,13 +152,13 @@ fn execute_vote(
     }
 
     // Check not already voted
-    if VOTES.has(deps.storage, (&proposal_id, &info.sender)) {
+    if VOTES.has(deps.storage, vote_key(&proposal_id, &info.sender)) {
         return Err(ContractError::AlreadyVoted { proposal_id });
     }
 
-    // Get voting weight (MUKTI balance)
-    // In production: query MUKTI token contract for balance
-    let voting_weight = Uint128::from(1000u128); // Mock: 1000 MKT
+    // Get voting weight (SALEHA balance)
+    // In production: query SALEHA token contract for balance
+    let voting_weight = Uint128::from(1000u128); // Mock: 1000 SAL
 
     // Record vote
     let vote = Vote {
@@ -163,7 +169,7 @@ fn execute_vote(
         voted_at: now,
     };
 
-    VOTES.save(deps.storage, (&proposal_id, &info.sender), &vote)?;
+    VOTES.save(deps.storage, vote_key(&proposal_id, &info.sender), &vote)?;
 
     // Update proposal vote counts
     match option {
@@ -311,17 +317,17 @@ pub fn query(deps: Deps, _env: Env, msg: QueryMsg) -> StdResult<Binary> {
             to_binary(&proposal)
         }
 
-        QueryMsg::ListProposals { start_after, limit } => {
-            let limit = limit.unwrap_or(30).min(100) as usize;
-            let start = start_after.map(|s| s.to_be_bytes().to_vec());
+QueryMsg::ListProposals { start_after, limit } => {
+let limit = limit.unwrap_or(30).min(100) as usize;
+let start = start_after.map(cw_storage_plus::Bound::exclusive);
 
-            let proposals: Vec<Proposal> = PROPOSALS
-                .range(
-                    deps.storage,
-                    start.as_ref().map(|s| s.as_slice()).map(cosmwasm_std::Order::Ascending),
-                    None,
-                    Order::Ascending,
-                )
+let proposals: Vec<Proposal> = PROPOSALS
+.range(
+deps.storage,
+start,
+None,
+Order::Ascending,
+)
                 .take(limit)
                 .filter_map(|item| item.ok())
                 .map(|(_, p)| p)
@@ -343,7 +349,7 @@ pub fn query(deps: Deps, _env: Env, msg: QueryMsg) -> StdResult<Binary> {
 
         QueryMsg::GetVote { proposal_id, voter } => {
             let voter_addr = deps.api.addr_validate(&voter)?;
-            let vote = VOTES.load(deps.storage, (&proposal_id, &voter_addr))?;
+            let vote = VOTES.load(deps.storage, vote_key(&proposal_id, &voter_addr))?;
             to_binary(&vote)
         }
 
@@ -353,7 +359,7 @@ pub fn query(deps: Deps, _env: Env, msg: QueryMsg) -> StdResult<Binary> {
         }
 
         QueryMsg::GetVotingPower { address } => {
-            // In production: query MUKTI token balance
+            // In production: query SALEHA token balance
             // Mock implementation
             to_binary(&Uint128::from(1000u128))
         }

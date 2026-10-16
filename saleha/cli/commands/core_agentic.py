@@ -599,8 +599,8 @@ def stream_cmd(prompt: str, model: str) -> None:
 def repl_cmd() -> None:
     """Start an interactive stateful Python AI REPL & live variable debugger.
 
-    (Pehle ye 'repl' naam se registered tha, jisne 'saleha repl --profile'
-    chat alias ko silently overwrite kar diya tha -- isliye rename kiya gaya.)
+    (Previously registered as 'repl', which silently overwrote the
+    'saleha repl --profile' chat alias -- hence the rename.)
     """
     from saleha.core.loop.debugger_repl import repl
     repl.interactive_loop()

@@ -610,7 +610,7 @@ class SalehaREPL:
                     self.history.append({"role": "assistant", "content": resp.content})
                     console.print()  # newline after streamed tokens
                     if not streamed_parts:
-                        # Provider ne stream nahi kiya (fallback) -- poora output render
+                        # Provider did not stream (fallback) -- render full output
                         console.print(Markdown(resp.content))
                     else:
                         console.print("[dim]──[/dim]")

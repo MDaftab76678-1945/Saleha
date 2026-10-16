@@ -69,12 +69,11 @@ if TYPE_CHECKING:
 
 # ==============================================================================
 # LAZY IMPORTS (PEP 562)
-# Pehle ye file top-level par poora codebase import karti thi -- CLI startup
-# ~460ms le raha tha. Ab heavy modules sirf tab load hote hain jab koi command
-# actually unhe use kare. Function bodies in names ko globals ke through
-# resolve karti hain (call-time lookup), isliye `mock.patch("saleha.cli.
-# commands.X")` bhi waise hi kaam karta hai -- patch setattr __getattr__ ko
-# override kar deta hai.
+# Previously this file imported the entire codebase at the top level -- CLI startup
+# was taking ~460ms. Heavy modules are now loaded only when a command
+# actually uses them. Function bodies resolve these names through globals
+# (call-time lookup), so `mock.patch("saleha.cli.commands.X")` continues
+# to work as expected by overriding __getattr__.
 # ==============================================================================
 
 _LAZY_IMPORT_MAP = {
@@ -121,15 +120,14 @@ _LAZY_IMPORT_MAP = {
 
 
 class _LazySymbol:
-    """Module-global proxy jo pehli actual use par real object load karke
-    khud ko globals me swap kar deta hai.
+    """Module-global proxy that loads the real object on first use and then
+    swaps itself into globals.
 
-    Kyun zaroori tha: PEP 562 module __getattr__ sirf EXTERNAL attribute
-    access handle karta hai -- function bodies ke andar global name lookup
-    usse nahi guzarta (isliye pehla attempt NameError hua tha). Proxy se
-    command bodies bina kisi badlav ke chalti hain, aur mock.patch("saleha.
-    cli.commands.X") bhi waise hi kaam karta hai (patch ka setattr proxy ko
-    override kar deta hai).
+    Why it is needed: PEP 562 module __getattr__ only handles EXTERNAL attribute
+    access. A global name lookup inside a function body does not go through it
+    (which is why the first attempt raised NameError). With this proxy, command
+    bodies run unchanged, and mock.patch("saleha.cli.commands.X") keeps working
+    too, because patch's setattr simply overrides the proxy.
     """
     __slots__ = ("_module_name", "_attr_name", "_resolved")
 
@@ -170,8 +168,8 @@ del _name, _module, _attr
 def cli():
     """
     Saleha - Self-Healing Multi-Agent AI Engineering Framework
-    
-    Khud se pehle dusron ke liye.
+
+    For others before itself.
     """
     pass
 
@@ -251,7 +249,7 @@ def cli():
 
 
 # ==============================================================================
-# DOCTOR COMMAND - Diagnostic checklist (Naya -- is session ke real bugs se banaya)
+# DOCTOR COMMAND - Diagnostic checklist (New -- built from real bugs this session)
 # ==============================================================================
 
 

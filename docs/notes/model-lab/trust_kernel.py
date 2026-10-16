@@ -44,13 +44,13 @@ class TrustKernel:
         self.memory: list[MemoryEvent] = []
 
     def add_memory(self, content: str, weight: float, category: str):
-        """Past event store karo. Yeh future decisions ko affect karega."""
+        """Store a past event that affects future decisions."""
         self.memory.append(MemoryEvent(content=content, weight=weight, category=category))
 
     def _compute_resonance(self, input_text: str, category: str) -> float:
         """
-        Memory Resonance: past events ka current input par kitna pull hai.
-        Simple keyword overlap. Production mein embedding hogi.
+        Memory Resonance: measure how much past events influence the current input.
+        Simple keyword overlap. Uses embeddings in production.
         """
         if not self.memory:
             return 0.0
@@ -179,7 +179,7 @@ def demo_saleha():
     print("SALEHA DEMO: Medical Care Trust Kernel")
     print("=" * 60)
 
-    kernel = TrustKernel(agent_id="did:mukti:saleha", secret_key="saleha-secret")
+    kernel = TrustKernel(agent_id="did:saleha:medical-trust", secret_key="saleha-secret")
 
     # Past memory: user ne kal high-risk baat ki thi
     kernel.add_memory("severe chest pain breathing difficulty", weight=0.9, category="medical")
@@ -205,12 +205,12 @@ def demo_proofsilicon():
     print("PROOFSILICON DEMO: Verification Trust Kernel")
     print("=" * 60)
 
-    kernel = TrustKernel(agent_id="did:mukti:rtl-verifier", secret_key="silicon-secret")
+    kernel = TrustKernel(agent_id="did:saleha:rtl-verifier", secret_key="silicon-secret")
 
-    # Past memory: pehle CWE-190 detect hua tha
+    # Past memory: previous CWE-190 detection
     kernel.add_memory("integer overflow in counter CWE-190", weight=0.8, category="silicon")
 
-    # Aaj ka code snippet
+    # Current code snippet
     code = "assign counter = counter + 1; // possible overflow vulnerability"
     decision = kernel.evaluate(code, category="silicon", action="flag")
 

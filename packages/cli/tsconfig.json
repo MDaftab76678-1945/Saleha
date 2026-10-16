@@ -1,15 +1,16 @@
 {
+  "extends": "../../tsconfig.base.json",
+  "//": [
+    "rootDir is omitted on purpose. tsconfig.base.json maps @saleha/* to the",
+    "other packages' source (packages/manifest/src/index.ts), and TypeScript",
+    "then complains that a file outside rootDir is being compiled:",
+    "  error TS6059: File 'packages/manifest/src/index.ts' is not under",
+    "  'rootDir' 'packages/cli/src'.",
+    "The base config sets noEmit, so there is no output layout to keep inside",
+    "rootDir anyway; typecheck is the only script that runs here."
+  ],
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "outDir": "dist",
-    "rootDir": "src",
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "declaration": false,
-    "sourceMap": false
+    "baseUrl": "../.."
   },
-  "include": ["src"]
+  "include": ["src/**/*.ts"]
 }
