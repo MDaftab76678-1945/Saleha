@@ -76,21 +76,35 @@ def _tested_on_auto_branch() -> set:
 
 
 def find_untested_module(skip: Optional[set] = None) -> Optional[str]:
-    """Returns one saleha/core/*.py filename with no saleha/tests/test_<name>.py,
-    skipping __init__ files and anything already covered (including tests
-    already committed to auto/self-improve but not present on this branch).
-    `skip` lets a caller exclude modules that repeatedly failed generation in
-    the same run, without writing anything to disk."""
-    tested = {
-        f[len("test_"):-len(".py")]
-        for f in (os.listdir(TEST_DIR) if os.path.exists(TEST_DIR) else [])
-        if f.startswith("test_") and f.endswith(".py")
-    }
+    """Returns one saleha/core-relative module path (posix separators) that has
+    no test for it anywhere, skipping __init__ files and anything already
+    covered (including tests already committed to auto/self-improve but not
+    present on this branch). `skip` lets a caller exclude modules that
+    repeatedly failed generation in the same run, without writing anything.
+
+    Both sides walk recursively. Tests moved from saleha/tests/*.py into
+    per-domain subdirectories, and core modules moved into category
+    subpackages, so the flat os.listdir this used to do saw a test suite that
+    no longer exists and a core tree missing every domain: it re-picked
+    decide.py on a run where saleha/tests/core_loop/test_decide.py was already
+    in the tree, and then failed reading a module it thought lived directly
+    under core/.
+
+    Relative, not absolute: the value goes into the prompt, the test filename
+    and every log line, and an absolute path there produced
+    "test_C:\\Users\\...\\x.py" as a filename."""
+    tested = set()
+    for root, _dirs, files in os.walk(TEST_DIR):
+        for f in files:
+            if f.startswith("test_") and f.endswith(".py"):
+                tested.add(f[len("test_"):-len(".py")])
     tested |= _tested_on_auto_branch()
     if skip:
         tested |= {m[:-3] if m.endswith(".py") else m for m in skip}
     candidates = sorted(
-        f for f in os.listdir(CORE_DIR)
+        os.path.relpath(os.path.join(root, f), CORE_DIR).replace(os.sep, "/")
+        for root, _dirs, files in os.walk(CORE_DIR)
+        for f in files
         if f.endswith(".py") and not f.startswith("__") and f[:-3] not in tested
     )
     return candidates[0] if candidates else None
@@ -349,8 +363,9 @@ def run_self_improvement_cycle(
         _log(result)
         return result
 
+    # Relative path (posix separators) from find_untested_module.
+    module_path = os.path.join(CORE_DIR, *module.split("/"))
     goal = f"Write a real pytest test for saleha/core/{module}"
-    module_path = os.path.join(CORE_DIR, module)
     try:
         with open(module_path, "r", encoding="utf-8") as f:
             mod_source = f.read()
@@ -378,7 +393,11 @@ def run_self_improvement_cycle(
         _log(result)
         return result
 
-    module_name = module[:-3]
+    # Basename, not the path: find_untested_module now returns a path under
+    # core/ (e.g. core/platform/agent_store.py), and this name feeds the test
+    # filename, the import line and both prompts. Using the path there produced
+    # "test_C:\Users\...\agent_store.py" as a filename.
+    module_name = os.path.basename(module)[:-3]
     test_filename = f"test_{module_name}.py"
     test_path = os.path.join(TEST_DIR, test_filename)
 
@@ -585,15 +604,21 @@ def run_self_improvement_batch(
 def get_self_improvement_status() -> Dict[str, Any]:
     """Inspects and returns a snapshot of self-improvement test coverage and audit history."""
     core_files = sorted(
-        f for f in os.listdir(CORE_DIR)
+        os.path.basename(f)
+        for root, _dirs, files in os.walk(CORE_DIR)
+        for f in files
         if f.endswith(".py") and not f.startswith("__")
     )
     total_core = len(core_files)
     core_names = {f[:-3] for f in core_files}
 
+    # Recursive for the same reason as find_untested_module: the suite moved
+    # into per-domain directories, so a flat listing reported coverage against
+    # a test layout that no longer exists.
     local_tests = {
         f[len("test_"):-len(".py")]
-        for f in (os.listdir(TEST_DIR) if os.path.exists(TEST_DIR) else [])
+        for root, _dirs, files in os.walk(TEST_DIR)
+        for f in files
         if f.startswith("test_") and f.endswith(".py")
     }
     tested_local = sorted(local_tests & core_names)
