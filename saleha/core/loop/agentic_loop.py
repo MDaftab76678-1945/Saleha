@@ -2138,12 +2138,42 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 lines.append(f"def {node.name}() (lines {node.lineno}-{node.end_lineno})")
         return lines
 
+    def _tool_foreign_outline(self, abs_p: str, path: str) -> str:
+        """Outline for C++/Rust/Solidity, from the regex symbol index.
+
+        Definitions only, with line ranges, which is what the Python path
+        returns too. Types and functions are listed separately because a model
+        reading "detect_cascade_failures" among a wall of struct names is more
+        likely to pick the right one.
+        """
+        from saleha.core.graph.codebase_indexer import CodebaseIndexer
+        indexer = CodebaseIndexer(root_dir=self.root_dir)
+        idx = indexer._parse_foreign(abs_p, path)
+        if not idx.classes and not idx.functions:
+            return (f"no top-level definitions found in {path}; "
+                    f"({idx.lines_of_code} lines)")
+        lines: list[str] = []
+        if idx.classes:
+            lines.append(f"Types in {path} ({len(idx.classes)}):")
+            for name, sym in sorted(idx.classes.items()):
+                lines.append(f"  - {name} (lines {sym.start_line}-{sym.end_line})")
+        if idx.functions:
+            lines.append(f"Definitions in {path} ({len(idx.functions)}):")
+            for name, sym in sorted(idx.functions.items()):
+                lines.append(f"  - {name} (lines {sym.start_line}-{sym.end_line})")
+        return "\n".join(lines)
+
     def _tool_get_file_outline(self, path: str) -> str:
         abs_p = self._safe_path(path)
         if not abs_p or not os.path.isfile(abs_p):
             return f"file not found: {path}"
         if not path.endswith(".py"):
-            return "outline is currently supported for Python (.py) files"
+            # Measured against this repo's own C++: the agent was asked about
+            # a .cpp file and this refused, then answered from a .py file it
+            # had been handed instead. C++, Rust and Solidity have no ast
+            # equivalent, but the codebase index already carries a regex index
+            # for them, so the outline is real data rather than a refusal.
+            return self._tool_foreign_outline(abs_p, path)
         try:
             import ast
             with open(abs_p, "r", encoding="utf-8", errors="replace") as f:

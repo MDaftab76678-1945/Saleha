@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from saleha.core.graph.multilang_indexer import find_definitions as _find_foreign_defs
 from saleha.core.platform.path_utils import safe_relpath
 
 
@@ -60,6 +61,19 @@ class FileIndex:
 _PARSE_CACHE: Dict[Tuple[str, str], Tuple[int, int, "FileIndex"]] = {}
 
 
+def _definition_extent(content: str, def_lines: List[int], start: int) -> int:
+    """Last line of a definition: up to the next definition, minus one.
+
+    A regex index does not see braces, so the extent is approximate. The scout
+    only shows a definition's line range in a briefing, and an approximate end
+    is better than reporting 0 -- but it is deliberately not presented as exact.
+    """
+    following = [ln for ln in def_lines if ln > start]
+    if not following:
+        return len(content.splitlines())
+    return max(start, min(following) - 1)
+
+
 class CodebaseIndexer:
     """Scans and indexes a codebase using Python AST parsing."""
 
@@ -98,14 +112,73 @@ class CodebaseIndexer:
             dirs[:] = [d for d in dirs if d not in self.ignored_dirs
                        and not d.startswith((".venv", "venv"))]
             for f in filenames:
+                if not f.endswith((".py", ".rs", ".cpp", ".cc", ".cxx",
+                                   ".hpp", ".hh", ".hxx", ".sol")):
+                    continue
+                full_path = os.path.join(root, f)
+                rel_path = safe_relpath(full_path, self.root_dir)
                 if f.endswith(".py"):
-                    full_path = os.path.join(root, f)
-                    rel_path = safe_relpath(full_path, self.root_dir)
                     file_index = self._parse_cached(full_path, rel_path)
-                    self.files[rel_path] = file_index
-                    self._register_symbols(rel_path, file_index)
+                else:
+                    # No ast equivalent for C++, Rust or Solidity, and
+                    # tree-sitter is not a dependency. Regexes locate top-level
+                    # definitions, which is what find_symbol needs; args,
+                    # callees and docstrings stay empty rather than guessed.
+                    file_index = self._parse_foreign(full_path, rel_path)
+                self.files[rel_path] = file_index
+                self._register_symbols(rel_path, file_index)
 
         return self.files
+
+    def _parse_foreign(self, full_path: str, rel_path: str) -> FileIndex:
+        """Index a C++, Rust or Solidity file by regex.
+
+        Only definition names are recovered. args, callees, imports and
+        docstrings stay empty rather than being guessed: a wrong callee sends
+        the agent to the wrong file, which is the failure that made the scout
+        answer from CPython's stdlib instead of the repository.
+        """
+        try:
+            with open(full_path, "r", encoding="utf-8", errors="replace") as f:
+                content = f.read()
+        except (OSError, UnicodeDecodeError) as e:
+            return FileIndex(
+                file_path=full_path, relative_path=rel_path,
+                syntax_error=f"Read error: {str(e)}"
+            )
+
+        lines_of_code = len(content.splitlines())
+        defs = _find_foreign_defs(content, rel_path)
+
+        # A definition that starts with an upper-case name is a type; the rest
+        # are functions. The split is a heuristic, and it only affects which
+        # bucket a name lands in, never whether it is found.
+        classes: Dict[str, ClassSymbol] = {}
+        functions: Dict[str, FunctionSymbol] = {}
+        all_lines = sorted({ln for group in defs.values() for ln in group})
+        for name, name_lines in defs.items():
+            start = name_lines[0]
+            end = _definition_extent(content, all_lines, start)
+            # A qualified C++ name (Graph::add_node) is the same declaration as
+            # its bare form, so filing both would show it twice in the outline.
+            # The bare name is the one find_symbol gets asked for.
+            if "::" in name:
+                continue
+            if name[:1].isupper():
+                classes[name] = ClassSymbol(
+                    name=name, docstring=None, bases=[], methods={},
+                    start_line=start, end_line=end,
+                )
+            else:
+                functions[name] = FunctionSymbol(
+                    name=name, args=[], returns=None, docstring=None,
+                    is_async=False, start_line=start, end_line=end, calls=[],
+                )
+
+        return FileIndex(
+            file_path=full_path, relative_path=rel_path,
+            lines_of_code=lines_of_code, classes=classes, functions=functions,
+        )
 
     def _parse_cached(self, full_path: str, rel_path: str) -> FileIndex:
         """_parse_file, skipped when the file is unchanged since its last parse."""
