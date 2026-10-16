@@ -76,6 +76,12 @@ class CodebaseIndexer:
             "build", "dist", ".egg-info", ".idea", ".vscode", "node_modules",
             ".gemini", "brain", ".system_generated", ".history", "scratch", "site-packages",
             ".saleha", "target",
+            # Bundled interpreters, not project source. apps/desktop/Python is a
+            # portable CPython that PyInstaller unpacks for the desktop build;
+            # its name matches none of the above, so the scout indexed stdlib
+            # and answered queries with socket.py and ElementTree instead of the
+            # repository. Keyed on path segment, so nested copies are covered.
+            "Python", "pythoncore-3.15-64",
         }
 
     def scan(self) -> Dict[str, FileIndex]:
