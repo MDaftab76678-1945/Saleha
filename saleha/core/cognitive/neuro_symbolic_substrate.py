@@ -107,7 +107,9 @@ except ImportError:
 # ============================================================================
 
 def _vec_dot(a: List[float], b: List[float]) -> float:
-    return sum(x * y for x, y in zip(a, b))
+    # strict: a length mismatch would silently produce a smaller dot product,
+    # which reads as a plausible score rather than as an error.
+    return sum(x * y for x, y in zip(a, b, strict=True))
 
 
 def _vec_norm(a: List[float]) -> float:
@@ -115,11 +117,12 @@ def _vec_norm(a: List[float]) -> float:
 
 
 def _vec_sub(a: List[float], b: List[float]) -> List[float]:
-    return [x - y for x, y in zip(a, b)]
+    # strict: a mismatch would return a short vector that still indexes fine.
+    return [x - y for x, y in zip(a, b, strict=True)]
 
 
 def _vec_add(a: List[float], b: List[float]) -> List[float]:
-    return [x + y for x, y in zip(a, b)]
+    return [x + y for x, y in zip(a, b, strict=True)]
 
 
 def _vec_scale(a: List[float], s: float) -> List[float]:
@@ -198,9 +201,11 @@ class TopologicalEncoder:
         d = self.latent_dim
 
         # 1. Invariance criterion
+        # strict: batch_z and its prime are two views of the same batch, so a
+        # length mismatch would silently lower the loss by dropping pairs.
         inv_loss = sum(
             sum((z1[i] - z2[i]) ** 2 for i in range(d))
-            for z1, z2 in zip(batch_z, batch_z_prime)
+            for z1, z2 in zip(batch_z, batch_z_prime, strict=True)
         ) / n
 
         # 2. Variance criterion (per-dimension standard deviation hinge)
@@ -301,7 +306,9 @@ class ContinuousWorldModel:
         """Continuous derivative f_theta(z, u) = dz/dt."""
         wz_z = _mat_vec_mul(self.w_z, z)
         wu_u = _mat_vec_mul(self.w_u, u)
-        return [math.tanh(a + b) for a, b in zip(wz_z, wu_u)]
+        # strict: both terms are latent_dim by construction; a mismatch means a
+        # weight matrix and a state vector disagree about the state space.
+        return [math.tanh(a + b) for a, b in zip(wz_z, wu_u, strict=True)]
 
     def rk4_step(self, z: List[float], u: List[float], dt: float = 0.1) -> List[float]:
         """4th-order Runge-Kutta numerical integration step."""
@@ -315,7 +322,7 @@ class ContinuousWorldModel:
 
         dz = [
             (dt / 6.0) * (a + 2.0 * b + 2.0 * c + d)
-            for a, b, c, d in zip(k1, k2, k3, k4)
+            for a, b, c, d in zip(k1, k2, k3, k4, strict=True)
         ]
         return _vec_add(z, dz)
 
@@ -383,7 +390,9 @@ class ContinuousWorldModel:
                 pert_energy = _vec_dot(pert_diff, pert_diff) + action_regularizer * _vec_dot(pert_action, pert_action)
                 grad.append((pert_energy - energy) / eps)
 
-            action = [a - lr * g for a, g in zip(action, grad)]
+            # strict: grad is built one entry per action_dim, so a mismatch here would
+            # silently update only a prefix of the action vector.
+            action = [a - lr * g for a, g in zip(action, grad, strict=True)]
 
         return best_action, best_energy
 

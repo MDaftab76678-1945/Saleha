@@ -72,7 +72,9 @@ class PlanTests(unittest.TestCase):
         rel = self._file(src)
         for c, data in repair_search.plan(self.root, [_s(rel, 2)]):
             compile(data, "m.py", "exec")
-            changed = [i for i, (x, y) in enumerate(zip(src.split("\n"), data.decode().split("\n"))) if x != y]
+            # strict: this test exists to prove no line was silently dropped. Truncating
+            # the comparison would let a patch that deletes trailing lines pass.
+            changed = [i for i, (x, y) in enumerate(zip(src.split("\n"), data.decode().split("\n"), strict=True)) if x != y]
             self.assertEqual(changed, [1], c)
 
     def test_a_file_with_a_bom_keeps_it_and_its_first_line_is_edited_right(self) -> None:

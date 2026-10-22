@@ -182,7 +182,6 @@ def _pip_outdated() -> List[Dict[str, str]]:
 def _proposals_from(market: Dict[str, Any], health: Dict[str, Any]) -> List[Dict[str, str]]:
     proposals = []
     for f in market.get("findings", []) + health.get("findings", []):
-        kind = f.get("kind", "")
         title = f.get("title", "")
         if "gone" in title or "broken" in title or "failing" in title or "down" in title or "low" in title:
             proposals.append({"title": title, "why": f.get("detail", ""),

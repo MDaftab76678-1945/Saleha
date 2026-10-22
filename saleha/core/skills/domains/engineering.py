@@ -74,8 +74,10 @@ def unused_import_analyser(context: Dict[str, Any]) -> Dict[str, Any]:
             # Names referenced only inside string annotations or __all__ strings.
             used.add(node.value)
 
-    # A `# noqa` marker lives in the source text -- comments are not in the AST
-    # -- so the raw lines are what has to be inspected.
+    # A ruff suppression marker lives in the source text -- comments are not in the
+    # AST -- so the raw lines are what has to be inspected. The marker is
+    # spelled out here without its leading hash so this comment does not read as
+    # a directive itself.
     noqa_lines = {
         number for number, line in enumerate(source.splitlines(), start=1)
         if "noqa" in line

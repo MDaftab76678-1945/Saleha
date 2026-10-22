@@ -29,7 +29,9 @@ def user_create(username, is_admin, password):
         created = user_store.create_user(username, password, ROLE_ADMIN if is_admin else ROLE_USER)
     except UserStoreError as err:
         console.print(f'[bold red]Could not create user:[/] {err}')
-        raise SystemExit(1)
+        # from None: the message above is the user-facing error. Re-raising the
+        # domain exception underneath would add a traceback a CLI user cannot act on.
+        raise SystemExit(1) from None
     console.print(f'[bold green]Created[/] {created.username} with role [cyan]{created.role}[/]')
 
 @user.command(name='list')
@@ -57,7 +59,7 @@ def user_passwd(username, password):
         user_store.set_password(username, password)
     except UserStoreError as err:
         console.print(f'[bold red]Could not change password:[/] {err}')
-        raise SystemExit(1)
+        raise SystemExit(1) from None
     console.print(f'[bold green]Password updated[/] for {username}; existing sessions revoked.')
 
 @user.command(name='delete')
@@ -70,6 +72,6 @@ def user_delete(username):
         user_store.delete_user(username)
     except UserStoreError as err:
         console.print(f'[bold red]Could not delete user:[/] {err}')
-        raise SystemExit(1)
+        raise SystemExit(1) from None
     console.print(f'[bold green]Deleted[/] {username}')
 

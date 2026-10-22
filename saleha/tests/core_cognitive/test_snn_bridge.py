@@ -93,7 +93,7 @@ def test_parity_between_native_and_fallback() -> None:
         fallback_rates = fallback_snn.forward(seq, timesteps=timesteps)
 
     assert len(native_rates) == len(fallback_rates)
-    for n_rate, f_rate in zip(native_rates, fallback_rates):
+    for n_rate, f_rate in zip(native_rates, fallback_rates, strict=True):
         assert abs(n_rate - f_rate) < 1e-4, f"Parity mismatch: native={n_rate}, fallback={f_rate}"
 
 

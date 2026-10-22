@@ -77,7 +77,7 @@ class RankingBeatsWordCountTests(unittest.TestCase):
         """Pins the failure mode this module exists to fix."""
         counts = {
             doc_id: sum(terms.get(t, 0) for t in ("parse", "config"))
-            for doc_id, terms in zip(self.index.doc_ids, self.index.doc_terms)
+            for doc_id, terms in zip(self.index.doc_ids, self.index.doc_terms, strict=True)
         }
         self.assertGreater(counts["long_noise"], counts["short_answer"])
 
@@ -98,7 +98,10 @@ class SaturationTests(unittest.TestCase):
             value = index.score("term", n - 1)
             gains.append(value - previous)
             previous = value
-        for earlier, later in zip(gains, gains[1:]):
+        # strict=False on purpose: this walks consecutive gains, so the last
+        # element has no successor to pair with. The length difference is the
+        # iteration, not a bug.
+        for earlier, later in zip(gains, gains[1:], strict=False):
             self.assertLess(later, earlier)
 
     def test_score_is_bounded_by_k1_plus_one_times_idf(self) -> None:

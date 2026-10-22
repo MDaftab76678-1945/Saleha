@@ -152,10 +152,12 @@ class _StdioConnection:
                 try:
                     return q.get(timeout=0.25)
                 except queue.Empty:
+                    # from None: the empty queue is a polling artefact, not the
+                    # cause. The cause is the server exiting or the deadline.
                     if self.proc.poll() is not None:
-                        raise MCPError(f"The server exited (code {self.proc.returncode}). {self.last_error()}")
+                        raise MCPError(f"The server exited (code {self.proc.returncode}). {self.last_error()}") from None
                     if time.time() > deadline:
-                        raise MCPError(f"No answer to `{method}` within {int(timeout or self.timeout)}s. {self.last_error()}")
+                        raise MCPError(f"No answer to `{method}` within {int(timeout or self.timeout)}s. {self.last_error()}") from None
         finally:
             self._pending.pop(rid, None)
 
@@ -411,7 +413,9 @@ class MCPManager:
         try:
             new = reg.build_config(entry, cfg.registry_option, name, values)
         except (MCPError, IndexError):
-            raise MCPError("The latest version changed how this server starts; remove and install it again.")
+            # from None: the actionable message is the one below. The underlying
+            # build error names an internal detail the user cannot act on.
+            raise MCPError("The latest version changed how this server starts; remove and install it again.") from None
         new.source = cfg.source
         new.registry_version = str(entry.get("version") or "")
         new.registry_option = cfg.registry_option

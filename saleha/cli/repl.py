@@ -600,8 +600,11 @@ class SalehaREPL:
                 console.print(f"\n[bold yellow]{self.role_title}[/]:", end="")
                 streamed_parts = []
 
-                def _on_token(token: str):
-                    streamed_parts.append(token)
+                def _on_token(token: str, sink: List[str] = streamed_parts):
+                    # `sink` binds the list from this iteration. Without it the
+                    # closure captures the loop variable itself, which happens to
+                    # be correct only because both are rebound per turn.
+                    sink.append(token)
                     console.print(token, end="")
 
                 resp = self.agent.think_stream(context_prompt, on_token=_on_token)

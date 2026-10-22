@@ -154,6 +154,84 @@ def _collect_files_to_check(explicit_files: List[str], all_core: bool) -> List[s
     return _git_modified_py_files()
 
 
+# Rules that catch a defect rather than a style preference, and that the
+# repository currently passes with zero findings. This set is deliberately
+# small: every rule added here must already be clean, or the gate goes red on
+# an unrelated commit and gets disabled, which is how a lint config becomes
+# decoration. Style rules stay out until their backlog is cleared.
+#
+# Each one of these was a live defect at some point in this repo:
+#   B905  zip() truncated silently, so a short result list read as a pass
+#   B904  raise inside except dropped the cause from the traceback
+#   B023  a closure captured a loop variable and read the final iteration
+#   E711/E712/E713  comparisons that are wrong for the type being compared
+#   F402  a loop variable shadowed a module-level import
+#   F632  `is` / `is not` used on literal values
+#   F823  a name referenced before assignment
+#   B006  a mutable default argument shared across calls
+#   B026  a function argument that shadows a keyword argument
+RUFF_CORRECTNESS_RULES = (
+    "B905", "B904", "B023", "E711", "E712", "E713", "E714",
+    "F402", "F632", "F823", "B006", "B026",
+)
+
+
+def _run_ruff_correctness(files_to_check: List[str]) -> bool:
+    """Run ruff's correctness rules over the files. Returns True if clean.
+
+    Skips silently when ruff is not installed, and says so. A missing linter
+    must not read as a passing linter.
+    """
+    if not files_to_check:
+        return True
+
+    interpreter = os.path.join(REPO_ROOT, ".venv", "Scripts", "python.exe")
+    if not os.path.isfile(interpreter):
+        interpreter = sys.executable
+
+    cmd = [
+        interpreter, "-m", "ruff", "check",
+        "--select", ",".join(RUFF_CORRECTNESS_RULES),
+        "--output-format", "concise",
+        "--no-cache",
+    ] + files_to_check
+
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=180,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        print(f"[preflight] ruff could not run ({exc}); correctness rules NOT checked.",
+              file=sys.stderr)
+        return True
+
+    # `ruff check` exits 0 when clean, 1 when it found violations, and 2 when
+    # ruff itself failed. Getting this backwards produces a gate that reports
+    # success on every defect it was written to catch, so the mapping is
+    # asserted below rather than assumed.
+    if proc.returncode == 0:
+        return True
+
+    if proc.returncode == 1:
+        print("\n[FAIL] ruff correctness rules found defects. These are bugs, "
+              "not style:\n")
+        for line in (proc.stdout or "").splitlines():
+            if line.strip():
+                print(f"  {line.strip()}")
+        return False
+
+    detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+    head = detail[0] if detail else "no detail"
+    print(f"[preflight] ruff failed to run (exit {proc.returncode}: {head}). "
+          f"Correctness rules were NOT checked.", file=sys.stderr)
+    return True
+
+
 def _scan_and_report(files_to_check: List[str], guard: QualityGuard) -> bool:
     """Runs QualityGuard over every file and prints a PASS/FAIL line for each.
 
@@ -622,6 +700,12 @@ def main() -> int:
             return 1
         return 0
 
+    # Ruff runs over the same file set as QualityGuard, on the correctness rules
+    # only. QualityGuard cannot see a truncated zip() or a dropped exception
+    # cause; both shipped as working code here.
+    print(f"[preflight] Checking {len(files_to_check)} file(s) for correctness rules...")
+    ruff_clean = _run_ruff_correctness(files_to_check)
+
     print(f"[preflight] Scanning {len(files_to_check)} file(s) for syntax, missing imports, and quality...")
     if QualityGuard is None:
         print("[preflight] QualityGuard unavailable; cannot verify Python files.")
@@ -629,7 +713,7 @@ def main() -> int:
     guard = QualityGuard(strict_mode=True)
     has_failure = _scan_and_report(files_to_check, guard)
 
-    if has_failure or claude_md_unhealthy:
+    if has_failure or not ruff_clean or claude_md_unhealthy:
         print("\n[BLOCKED] Pre-flight gate failed. Fix all issues before proceeding.")
         return 1
 

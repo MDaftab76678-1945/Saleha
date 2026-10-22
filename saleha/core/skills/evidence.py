@@ -130,17 +130,19 @@ def evidence_from_result(result: Dict[str, Any], mode: str = "handler",
         # A handler states its own gaps when it has any -- refusing a dose over a
         # ceiling, refusing a disconnected graph -- and those show up as an
         # explicit refusal below. Nothing is inferred here.
-        for field, value in sorted(result.items()):
-            if field in ("skill", "domain", "success", "execution_mode", "status"):
+        # `key`, not `field`: `field` is dataclasses.field at module scope and a
+        # loop variable of that name shadows it for the rest of the function.
+        for key, value in sorted(result.items()):
+            if key in ("skill", "domain", "success", "execution_mode", "status"):
                 continue
-            if value is True and str(field).startswith(("refused", "exceeds", "all_clean")):
-                evidence.note_gap(f"the handler reported {field}", GAP_REFUSED)
-            if value is False and str(field).startswith(("clean", "safe_harbor", "reconciles",
+            if value is True and str(key).startswith(("refused", "exceeds", "all_clean")):
+                evidence.note_gap(f"the handler reported {key}", GAP_REFUSED)
+            if value is False and str(key).startswith(("clean", "safe_harbor", "reconciles",
                                                          "compliant", "verified")):
                 # A False here is a finding, not a gap: the handler checked and
                 # the check did not pass. Saying "nothing determined" would be
                 # wrong, because something was determined and it was negative.
-                evidence.note_found(f"the handler reported {field} is False")
+                evidence.note_found(f"the handler reported {key} is False")
         return evidence
 
     output = str(result.get("output", "") or "").strip()
@@ -170,9 +172,9 @@ def evidence_from_result(result: Dict[str, Any], mode: str = "handler",
 
 def _describe_handler_output(result: Dict[str, Any]) -> str:
     """The one-line summary of what a handler produced."""
-    for field in ("total", "distance", "percentage", "gpa", "balance", "result", "output"):
-        if field in result and result[field] not in (None, "", [], {}):
-            return f"{field} = {result[field]}"
+    for key in ("total", "distance", "percentage", "gpa", "balance", "result", "output"):
+        if key in result and result[key] not in (None, "", [], {}):
+            return f"{key} = {result[key]}"
     counted = [f"{k}={len(v)}" for k, v in sorted(result.items())
                if isinstance(v, list) and v]
     if counted:

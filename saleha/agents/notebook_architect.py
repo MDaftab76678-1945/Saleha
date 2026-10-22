@@ -71,7 +71,10 @@ def run_cells(cells: List[NotebookCell], timeout: float = 60.0) -> ac.Check:
     if _MARK not in out:
         return check if check.status != ac.PASS else ac.Check("cells run", ac.FAIL, "no results came back")
     results = json.loads(out.split(_MARK, 1)[1].splitlines()[0])
-    for n, (cell, res) in enumerate(zip(code_cells, results), 1):
+    # strict: the runner appends one result per cell, so a short list means a
+    # cell escaped the `except Exception` (SystemExit, KeyboardInterrupt). That
+    # used to be swallowed here and then reported below as every cell running.
+    for n, (cell, res) in enumerate(zip(code_cells, results, strict=True), 1):
         cell.execution_count, cell.output_text = n, res["out"]
         cell.has_error, cell.error_diagnostic = bool(res["err"]), res["err"]
     failed = [f"{c.cell_id}: {c.error_diagnostic}" for c in code_cells if c.has_error]

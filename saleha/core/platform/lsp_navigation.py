@@ -540,7 +540,6 @@ class _LSPASTVisitor(ast.NodeVisitor):
         self._scope_stack.append(f"class {node.name}")
 
         # Visit body
-        old_doc_len = len(doc_sym.children)
         for item in node.body:
             if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 child_sym = self._handle_function(item, parent_class=node.name)

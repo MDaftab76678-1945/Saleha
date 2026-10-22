@@ -224,7 +224,10 @@ class _Source:
             p = self.parent.get(n)
             if isinstance(n, ast.Compare):
                 left = n.left
-                for op, right in zip(n.ops, n.comparators):
+                # strict: CPython guarantees len(ops) == len(comparators), so a
+                # mismatch means the tree is not what we parsed, and skipping an
+                # operand would rewrite a chained comparison into a wrong one.
+                for op, right in zip(n.ops, n.comparators, strict=True):
                     old = _TOKEN[type(op)]
                     for rep in _CMP_FIX[type(op)]:
                         add(1, f"'{old}' -> '{rep}'",

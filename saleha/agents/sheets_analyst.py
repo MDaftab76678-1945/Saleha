@@ -145,10 +145,29 @@ def column_metrics(rows: List[Dict[str, Any]]) -> Tuple[List[ColumnMetric], List
 def to_sqlite(rows: List[Dict[str, Any]], types: Dict[str, str]) -> sqlite3.Connection:
     con = sqlite3.connect(":memory:")
     cols = list(types)
-    con.execute("CREATE TABLE data (" + ", ".join(f'"{c}" {types[c]}' for c in cols) + ")")
+    # Column names come from a file's header row, so they are untrusted input.
+    # Quoting them here is the only thing between a header like
+    # `x" , "y TEXT); DROP TABLE data; --` and an injected statement.
+    quoted = ", ".join('"' + c.replace('"', '""') + '" ' + types[c] for c in cols)
+    con.execute("CREATE TABLE data (" + quoted + ")")
     con.executemany(f"INSERT INTO data VALUES ({', '.join('?' for _ in cols)})",
                     [tuple((_number(r.get(c)) if types[c] == "REAL" else r.get(c)) for c in cols) for r in rows])
     return con
+
+
+def _unique_names(names: List[str]) -> List[str]:
+    """Disambiguate repeated column names the way a spreadsheet does.
+
+    `dict(zip(names, row))` drops all but the last value when a query returns
+    the same column twice, so the caller silently analyses the wrong value.
+    """
+    seen: Dict[str, int] = {}
+    out: List[str] = []
+    for i, name in enumerate(names):
+        key = f"{name}_{i + 1}" if name in seen else name
+        seen[key] = seen.get(key, 0) + 1
+        out.append(key)
+    return out
 
 
 def run_sql(con: sqlite3.Connection, sql: str, limit: int = 50) -> Tuple[ac.Check, List[Dict[str, Any]]]:
@@ -157,8 +176,8 @@ def run_sql(con: sqlite3.Connection, sql: str, limit: int = 50) -> Tuple[ac.Chec
         return ac.Check("SQL runs on the data", ac.FAIL, "only a single SELECT is run"), []
     try:
         cur = con.execute(stmt)
-        names = [d[0] for d in cur.description or []]
-        rows = [dict(zip(names, r)) for r in cur.fetchmany(limit)]
+        names = _unique_names([d[0] for d in cur.description or []])
+        rows = [dict(zip(names, r, strict=True)) for r in cur.fetchmany(limit)]
     except sqlite3.Error as exc:
         return ac.Check("SQL runs on the data", ac.FAIL, f"{type(exc).__name__}: {exc}"), []
     return ac.Check("SQL runs on the data", ac.PASS, f"{len(rows)} row(s)"), rows

@@ -71,7 +71,7 @@ def _shift_year(match: "re.Match[str]", today: date) -> str:
         return "[DATE]"
     from datetime import date as _date
     new_date = _date.fromordinal(shifted)
-    if match.re is _DATE_NUMERIC and "-" in text and not "/" in text:
+    if match.re is _DATE_NUMERIC and "-" in text and "/" not in text:
         return new_date.isoformat()
     return new_date.strftime("%m/%d/%Y")
 
@@ -112,18 +112,21 @@ def hipaa_safe_harbor_deidentify(context: Dict[str, Any]) -> Dict[str, Any]:
             whole = match.group(0)
             groups = [g for g in match.groups() if g]
             token = f"[{_kind.upper()}]"
-            if groups and kind in ("mrn", "license", "account", "device"):
+            # _kind, not kind: the default argument is what binds the loop
+            # variable into this closure. Reading the outer `kind` here worked
+            # only because pattern.sub calls back before the loop advances.
+            if groups and _kind in ("mrn", "license", "account", "device"):
                 return whole.replace(groups[0], token)
-            if kind == "age_over_89":
+            if _kind == "age_over_89":
                 try:
                     if int(match.group(1)) > 89:
                         return "[AGE_OVER_89]"
                 except (TypeError, ValueError):
                     return whole
                 return whole
-            if kind == "phone" and whole.count("("):
+            if _kind == "phone" and whole.count("("):
                 return token
-            return whole if kind == "person" and " " not in whole.strip() else token
+            return whole if _kind == "person" and " " not in whole.strip() else token
 
         redacted = pattern.sub(_replace, redacted)
 

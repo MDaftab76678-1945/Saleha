@@ -152,7 +152,7 @@ class TestNeuroSymbolicSubstrate(unittest.TestCase):
 
             # Assert identical forward output
             y_after = restored.compute_forward(eval_probe)
-            for v1, v2 in zip(y_before, y_after):
+            for v1, v2 in zip(y_before, y_after, strict=True):
                 self.assertAlmostEqual(v1, v2, places=6)
 
             # Assert mathematical zero-forgetting invariant is preserved across reload

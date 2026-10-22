@@ -142,7 +142,7 @@ def design_model_cmd(name: str, d_model: int, n_layers: int, n_heads: int,
         rep = neural_designer.design_transformer(spec)
     except InvalidArchitectureError as exc:
         console.print(f'[red]{exc}[/red]')
-        raise SystemExit(1)
+        raise SystemExit(1) from None
     body = (
         f'{rep.summary}\n'
         f'Parameters      : {rep.total_parameters:,}\n'

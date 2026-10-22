@@ -70,7 +70,7 @@ def _engine(payloads: Any) -> Any:
 
     def batch(reqs: Any, **kw: Any) -> Any:
         out = []
-        for pl, r in zip(payloads, reqs):
+        for pl, r in zip(payloads, reqs, strict=True):
             out.append(InferenceResult(
                 success=pl is not None,
                 content=_json.dumps(pl) if pl is not None else "",

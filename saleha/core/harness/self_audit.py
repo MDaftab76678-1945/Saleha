@@ -184,7 +184,9 @@ def _probe_domain_skills() -> Any:
         ("gpa-credit-weighted-calculator", "gpa", 4.0),
         ("gc-content-codon-composition", "gc_percent", 100.0),
     ]
-    for name, field, expected in checks:
+    # `key`, not `field`: `field` is dataclasses.field at module scope, and a
+    # loop variable of the same name shadows it for the rest of the function.
+    for name, key, expected in checks:
         params = {
             "order-total-discount-tax-calculator": {
                 "items": [{"quantity": 2, "unit_price": 10}], "tax_rate": 10},
@@ -193,8 +195,8 @@ def _probe_domain_skills() -> Any:
             "gc-content-codon-composition": {"sequence": "GCGC"},
         }[name]
         result = catalog.execute_skill(name, {"task": "x", "context": params})
-        if result.get(field) != expected:
-            raise AssertionError(f"{name}: expected {field}={expected}, got {result}")
+        if result.get(key) != expected:
+            raise AssertionError(f"{name}: expected {key}={expected}, got {result}")
     return f"{len(checks)} domain skills compute the right answer"
 
 
@@ -304,10 +306,13 @@ def _probe_sandbox() -> Any:
 
     try:
         outcome = run_bounded("print(1)")
-    except TypeError:
-        raise EnvironmentError("run_bounded does not take a bare string")
+    except TypeError as exc:
+        # from exc: these probes exist to diagnose, so the original cause has to
+        # survive. Dropping it would make the probe less useful than the error
+        # it replaced.
+        raise EnvironmentError("run_bounded does not take a bare string") from exc
     except Exception as exc:
-        raise EnvironmentError(f"no usable sandbox here: {type(exc).__name__}")
+        raise EnvironmentError(f"no usable sandbox here: {type(exc).__name__}") from exc
     if not getattr(outcome, "success", False) and "1" not in str(getattr(outcome, "stdout", "")):
         raise AssertionError(f"known-good code did not run: {outcome}")
     return "known-good code executed in the bounded sandbox"
@@ -326,7 +331,7 @@ def _probe_model_provider() -> Any:
         with urllib.request.urlopen(f"{host}/api/tags", timeout=8) as response:
             data = json.loads(response.read().decode("utf-8"))
     except Exception as exc:
-        raise EnvironmentError(f"no model server reachable: {type(exc).__name__}")
+        raise EnvironmentError(f"no model server reachable: {type(exc).__name__}") from exc
     names = [entry.get("name", "") for entry in data.get("models", [])]
     if not names:
         raise AssertionError("a model server answered with no models")

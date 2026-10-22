@@ -12,11 +12,11 @@ def test_focus_environment_state():
         notifications_muted=True,
     )
     
-    assert state.is_deep_focus_active == True
+    assert state.is_deep_focus_active is True
     assert state.ambient_color_hex == "#38bdf8"
     assert state.brightness_percent == 35
     assert state.audio_preset == "LO_FI_SYNTHWAVE"
-    assert state.notifications_muted == True
+    assert state.notifications_muted is True
 
 
 def test_trigger_cyberpunk_focus_mode():
@@ -25,11 +25,11 @@ def test_trigger_cyberpunk_focus_mode():
     
     result = iot_engine.trigger_cyberpunk_focus_mode(active=True)
     
-    assert result.is_deep_focus_active == True
+    assert result.is_deep_focus_active is True
     assert result.ambient_color_hex == "#38bdf8"
     assert result.brightness_percent == 35
     assert result.audio_preset == "LO_FI_SYNTHWAVE"
-    assert result.notifications_muted == True
+    assert result.notifications_muted is True
 
 
 def test_set_device_state():

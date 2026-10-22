@@ -221,7 +221,9 @@ class AgentCouncil:
         results = engine.run_batch(reqs, use_cache=False)
 
         proposals: List[CouncilProposal] = []
-        for (name, perspective, focus), res in zip(self.PERSONAS, results):
+        # strict: a short results list would silently drop personas, and the
+        # council would report a full-strength vote it never held.
+        for (name, perspective, focus), res in zip(self.PERSONAS, results, strict=True):
             data = self._parse_json(res.content) if res.success else {}
             code = self._strip_code_fence(str(data.get("code") or ""))
             if not code:
@@ -313,7 +315,9 @@ class AgentCouncil:
             return critiques
 
         results = engine.run_batch([r for _n, r in pending], use_cache=False)
-        for (name, _req), res in zip(pending, results):
+        # strict: without this a short batch leaves a critic with no entry at
+        # all, and the synthesis step treats "no critique" as agreement.
+        for (name, _req), res in zip(pending, results, strict=True):
             data = self._parse_json(res.content) if res.success else {}
             items = [str(c).strip() for c in (data.get("critiques") or [])]
             critiques[name] = [c for c in items if c][:4]
