@@ -10,7 +10,34 @@ readme = "README.md"
 authors = [{ name = "Aftab Alam", email = "alamaftab76678@gmail.com" }]
 license = { text = "MIT" }
 requires-python = ">=3.12"
-keywords = ["ai", "agents", "multi-agent", "ollama", "mcp", "sast", "code-generator"]
+keywords = [
+      "ai",
+      "agents",
+      "ai-agent",
+      "coding-agent",
+      "ai-coding-agent",
+      "code-agent",
+      "multi-agent",
+      "autonomous-agent",
+      "ollama",
+      "local-llm",
+      "local-first",
+      "offline",
+      "air-gapped",
+      "self-hosted",
+      "on-premises",
+      "privacy",
+      "code-privacy",
+      "mcp",
+      "model-context-protocol",
+      "sast",
+      "code-generator",
+      "code-review",
+      "static-analysis",
+      "developer-tools",
+      "llm",
+      "saleha",
+  ]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -153,6 +180,12 @@ exclude = [
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "SIM"]
 ignore = ["E501", "B008", "SIM108"]
+
+[tool.ruff.lint.per-file-ignores]
+# A test that calls a constructor for its side effect and never binds the result
+# is normal, not dead code. Dropping the binding everywhere would also hide the
+# real F841 cases in tests, so the rule stays on and only this is relaxed.
+"saleha/tests/**" = ["F841"]
 
 [tool.pyright]
 include = ["saleha"]

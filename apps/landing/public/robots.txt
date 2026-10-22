@@ -1,0 +1,8 @@
+# Saleha - local-first open-source AI coding agent.
+# The agent runs on your machine; this site is crawlable so the project can be
+# found by developers searching for a private, self-hosted coding assistant.
+
+User-agent: *
+Allow: /
+
+Sitemap: /sitemap.xml

@@ -9,14 +9,86 @@ import { AGENT_COUNT } from "@saleha/core";
 
 const REPO = "https://github.com/MDaftab76678-1945/Saleha";
 const INSTALL = `pip install "git+${REPO}"`;
+// Canonical origin comes from PUBLIC_SITE_URL (set it in CI / .env) and falls
+// back to the repository, which is always correct. A hardcoded invented domain
+// would point canonical, sitemap and robots at somebody else's host.
+const SITE = (import.meta.env.PUBLIC_SITE_URL || REPO).replace(/\/+$/, "");
+const PAGE = `${SITE}/`;
+const OG_IMAGE = `${SITE}/app-home.png`;
+
+const DESCRIPTION =
+  "Saleha is a local-first open-source AI coding agent. It runs on your own machine " +
+  "with Ollama or any local model, keeps your source code private, and keeps a change " +
+  "only when your tests prove it.";
+
+const KEYWORDS = [
+  "ai coding agent",
+  "local first ai",
+  "ollama",
+  "offline ai coding assistant",
+  "open source ai agent",
+  "self-hosted coding assistant",
+  "private code assistant",
+  "multi-agent ai",
+  "code privacy",
+  "saleha",
+].join(", ");
+
+// SoftwareApplication structured data. This is what makes Saleha eligible for
+// a rich result instead of a bare blue link. Numbers here are deliberately
+// absent rather than invented: aggregateRating and review fields are only
+// emitted when a real, verifiable value exists.
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Saleha",
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "Windows, macOS, Linux",
+  description: DESCRIPTION,
+  url: PAGE,
+  softwareVersion: "2.6.0",
+  license: "https://opensource.org/licenses/MIT",
+  codeRepository: REPO,
+  programmingLanguage: ["Python", "Rust", "TypeScript"],
+  keywords: KEYWORDS,
+  isAccessibleForFree: true,
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "USD",
+  },
+};
 ---
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Saleha — fixes you can prove</title>
-  <meta name="description" content="Saleha is an open-source coding agent that runs on your machine. It keeps a change only when your tests prove it; otherwise your code stays exactly as it was." />
+
+  <title>Saleha — local-first open-source AI coding agent for Ollama</title>
+  <meta name="description" content={DESCRIPTION} />
+  <meta name="keywords" content={KEYWORDS} />
+  <meta name="author" content="Aftab Alam" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <link rel="canonical" href={PAGE} />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Saleha" />
+  <meta property="og:title" content="Saleha — local-first open-source AI coding agent for Ollama" />
+  <meta property="og:description" content={DESCRIPTION} />
+  <meta property="og:url" content={PAGE} />
+  <meta property="og:image" content={OG_IMAGE} />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="The Saleha desktop app" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Saleha — local-first open-source AI coding agent for Ollama" />
+  <meta name="twitter:description" content={DESCRIPTION} />
+  <meta name="twitter:image" content={OG_IMAGE} />
+
+  <script type="application/ld+json" set:html={JSON.stringify(JSON_LD)} />
+
   <meta name="theme-color" content="#fbfaf7" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -247,6 +319,8 @@ const INSTALL = `pip install "git+${REPO}"`;
         <a href="#how">How it works</a>
         <a href="#proof">Proof</a>
         <a href="#everywhere">Where it runs</a>
+        <a href="/compare/">Compare</a>
+        <a href="/privacy/">Privacy</a>
         <a href="#faq">FAQ</a>
       </nav>
       <div class="nav-cta">
@@ -459,16 +533,25 @@ $ saleha fix --no-model</pre></div>
           <a href="#how">How it works</a>
           <a href="#proof">Proof receipt</a>
           <a href="#everywhere">Where it runs</a>
+          <a href="/compare/">Compare tools</a>
+        </div>
+        <div>
+          <h4>Privacy</h4>
+          <a href="/privacy/">What leaves your machine</a>
+          <a href="/privacy/">Local-first controls</a>
+          <a href={`${REPO}/blob/main/SECURITY.md`}>Security policy</a>
         </div>
         <div>
           <h4>Open source</h4>
           <a href={REPO}>GitHub</a>
           <a href={`${REPO}/issues`}>Issues</a>
           <a href={`${REPO}/blob/main/action.yml`}>GitHub Action</a>
+          <a href={`${REPO}/blob/main/CHANGELOG.md`}>Changelog</a>
         </div>
         <div>
           <h4>More</h4>
           <a href="#faq">FAQ</a>
+          <a href={`${REPO}/blob/main/CONTRIBUTING.md`}>Contributing</a>
           <a href={REPO}>MIT License</a>
         </div>
       </div>

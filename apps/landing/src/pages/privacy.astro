@@ -1,0 +1,221 @@
+---
+// The privacy page is the actual pitch for a local-first agent. Every claim
+// below names the mechanism in the code rather than asserting a policy.
+const REPO = "https://github.com/MDaftab76678-1945/Saleha";
+const SITE = (import.meta.env.PUBLIC_SITE_URL || REPO).replace(/\/+$/, "");
+const PAGE = `${SITE}/privacy/`;
+
+const DESCRIPTION =
+  "What Saleha sends over the network and what it does not: local models by default, " +
+  "cloud calls that refuse instead of falling back when disabled, no telemetry, and a " +
+  "full audit log of what the agent did to your code.";
+
+const CONTROLS: { name: string; effect: string }[] = [
+  {
+    name: "SALEHA_LOCAL_ONLY=1",
+    effect: "Every cloud provider call raises instead of quietly retrying. There is no silent fallback path: if the local model is unavailable, the run fails and says so.",
+  },
+  {
+    name: "Local models by default",
+    effect: "Model resolution goes through Ollama first. Cloud is only reached when a command names it explicitly, such as the claude-code:<model> form.",
+  },
+  {
+    name: "No telemetry",
+    effect: "The project does not ship an analytics or usage-reporting client. Nothing about your codebase is reported anywhere.",
+  },
+  {
+    name: "Auditable by construction",
+    effect: "MIT licensed, and every edit the loop makes is a real file change you can read with git diff. Nothing is applied opaquely.",
+  },
+  {
+    name: "Verified edits",
+    effect: "The loop runs your own test command. A change is only kept when that command passes; otherwise your tree is left as it was and the failure is reported.",
+  },
+  {
+    name: "Local audit log",
+    effect: "Execution and sandbox activity is written to a log on your machine, not to a vendor endpoint.",
+  },
+];
+---
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Privacy - Saleha local-first AI coding agent, no telemetry, no cloud fallback</title>
+  <meta name="description" content={DESCRIPTION} />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href={PAGE} />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Saleha" />
+  <meta property="og:title" content="Privacy - Saleha local-first AI coding agent" />
+  <meta property="og:description" content={DESCRIPTION} />
+  <meta property="og:url" content={PAGE} />
+  <meta property="og:image" content={`${SITE}/app-home.png`} />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Privacy - Saleha local-first AI coding agent" />
+  <meta name="twitter:description" content={DESCRIPTION} />
+
+  <meta name="theme-color" content="#fbfaf7" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,500&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #fbfaf7;
+      --panel: #ffffff;
+      --ink: #0f0f0e;
+      --ink-2: #3a3a37;
+      --muted: #6b6a65;
+      --line: #ebe9e3;
+      --line-2: #dcd9d0;
+      --ok: #157a52;
+      --ok-soft: #e6f2ec;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Inter, -apple-system, "Segoe UI", sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 52rem; margin: 0 auto; padding: 3rem 1.5rem 5rem; }
+    nav.top {
+      display: flex; gap: 1.25rem; align-items: baseline;
+      font-size: 0.9rem; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--line);
+      max-width: 52rem; margin: 0 auto;
+    }
+    nav.top .brand { font-weight: 700; letter-spacing: -0.01em; }
+    nav.top a { color: var(--ink-2); text-decoration: none; }
+    nav.top a:hover { color: var(--ink); }
+    h1 {
+      font-family: Newsreader, Georgia, serif; font-weight: 500;
+      font-size: clamp(2rem, 5vw, 2.8rem); line-height: 1.15;
+      letter-spacing: -0.02em; margin: 2.5rem 0 1rem;
+    }
+    .lede { font-size: 1.1rem; color: var(--ink-2); margin: 0 0 2rem; }
+    h2 {
+      font-family: Newsreader, Georgia, serif; font-weight: 500;
+      font-size: 1.5rem; letter-spacing: -0.01em;
+      margin: 2.75rem 0 0.75rem; padding-top: 1.5rem; border-top: 1px solid var(--line);
+    }
+    p { margin: 0 0 1rem; }
+    ul { margin: 0 0 1rem; padding-left: 1.25rem; }
+    li { margin-bottom: 0.4rem; }
+    .controls { list-style: none; padding: 0; }
+    .controls li {
+      background: var(--panel); border: 1px solid var(--line);
+      padding: 1rem 1.15rem; margin-bottom: 0.75rem;
+    }
+    .controls b { display: block; margin-bottom: 0.25rem; }
+    code, .mono {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9em;
+    }
+    code { background: var(--ok-soft); color: var(--ok); padding: 0.12rem 0.35rem; border-radius: 3px; }
+    .cta { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 2.5rem; }
+    .btn {
+      display: inline-block; padding: 0.6rem 1.1rem; border-radius: 6px;
+      text-decoration: none; font-weight: 500; font-size: 0.95rem; border: 1px solid var(--line-2);
+    }
+    .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .btn:hover { border-color: var(--ink); }
+    footer {
+      margin-top: 4rem; padding-top: 1.5rem; border-top: 1px solid var(--line);
+      font-size: 0.85rem; color: var(--muted);
+    }
+    footer a { color: var(--ink-2); }
+  </style>
+</head>
+<body>
+  <nav class="top">
+    <span class="brand">Saleha</span>
+    <a href="/">Home</a>
+    <a href="/compare/">Compare</a>
+    <a href="/privacy/">Privacy</a>
+    <a href={REPO}>GitHub</a>
+  </nav>
+
+  <div class="wrap">
+    <h1>Your code stays on your machine</h1>
+    <p class="lede">{DESCRIPTION}</p>
+
+    <p>
+      Most commercial coding assistants send your source files and prompts to a
+      vendor's servers on every request. That is fine for public code and
+      unacceptable for a private repository, a client engagement, or anything
+      under a legal obligation about where data travels. Saleha is built for the
+      second case.
+    </p>
+
+    <h2>What actually happens</h2>
+    <ul>
+      <li>
+        A normal run resolves a <strong>local model</strong> through Ollama. Your
+        files are read from disk, passed to that process, and never transmitted.
+      </li>
+      <li>
+        A cloud provider is contacted only when the command <em>explicitly asks</em>
+        for it, for example the <code>claude-code:&lt;model&gt;</code> form. There is
+        no automatic upgrade path that quietly promotes a local run to a hosted one.
+      </li>
+      <li>
+        With <code>SALEHA_LOCAL_ONLY=1</code> a cloud call raises. It does not fall
+        back to a different provider, because a silent fallback is how code ends up
+        somewhere you did not agree to.
+      </li>
+    </ul>
+
+    <h2>The controls, and what each one does</h2>
+    <ul class="controls">
+      {CONTROLS.map((control) => (
+        <li>
+          <b class="mono">{control.name}</b>
+          {control.effect}
+        </li>
+      ))}
+    </ul>
+
+    <h2>What Saleha does not do</h2>
+    <ul>
+      <li>No telemetry, no analytics client, no crash reporting to a vendor.</li>
+      <li>No account required, no login, no usage quota tied to a subscription.</li>
+      <li>No phone-home on startup. If Ollama is not running, the run fails visibly.</li>
+    </ul>
+
+    <h2>How to check rather than trust</h2>
+    <p>
+      This project has a history of components claiming behaviour they did not
+      have, so the claims above are written to be falsifiable. Set
+      <code>SALEHA_LOCAL_ONLY=1</code> with no network and run any command; the tests
+      in the suite assert that cloud providers refuse rather than degrade. To see
+      what the agent did to your repository, read <code>git diff</code>: the loop
+      only writes real file changes, and keeps one only when your test command
+      passed.
+    </p>
+
+    <div class="cta">
+      <a class="btn primary" href={REPO}>Read the source</a>
+      <a class="btn" href="/compare/">See how it compares</a>
+    </div>
+
+    <footer>
+      <p>
+        Self-hosting, air-gapped deployment and inference placement across the
+        market are summarised in
+        <a href="https://vdf.ai/blog/best-tools-agentic-coding-on-prem-code-assistants/">this 2026 on-prem comparison</a>.
+        Saleha's own behaviour is verifiable in its source and tests.
+      </p>
+    </footer>
+  </div>
+</body>
+</html>

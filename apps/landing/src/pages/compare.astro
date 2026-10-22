@@ -1,0 +1,347 @@
+---
+// Saleha vs the tools developers actually search for.
+//
+// Every claim below is either (a) something Saleha's code does, (b) something
+// Saleha deliberately does not do, or (c) a published figure with the source
+// named. Nothing here is a speed or accuracy number, because Saleha has no
+// benchmark backing one and an unverified number is the exact failure mode
+// this project exists to fight.
+const REPO = "https://github.com/MDaftab76678-1945/Saleha";
+const SITE = (import.meta.env.PUBLIC_SITE_URL || REPO).replace(/\/+$/, "");
+const PAGE = `${SITE}/compare/`;
+
+const DESCRIPTION =
+  "How Saleha compares to Claude Code, GitHub Copilot and Cursor on the one axis " +
+  "that separates them: where your source code and prompts are sent. Saleha runs " +
+  "the model on your own machine and keeps a change only when your tests prove it.";
+
+const TITLE = "Saleha vs Claude Code vs Cursor vs GitHub Copilot - local-first AI coding agent";
+
+interface Tool {
+  name: string;
+  inference: string;
+  data: string;
+  license: string;
+  note: string;
+}
+
+const TOOLS: Tool[] = [
+  {
+    name: "Saleha",
+    inference: "Your machine (Ollama, or any OpenAI-compatible local endpoint)",
+    data: "Stays on your machine",
+    license: "MIT",
+    note: "Cloud is opt-in and off by default; `SALEHA_LOCAL_ONLY=1` makes every cloud call refuse rather than fall back.",
+  },
+  {
+    name: "Claude Code",
+    inference: "Anthropic's cloud (also available on Bedrock / Vertex)",
+    data: "Sent to Anthropic, or to your cloud account",
+    license: "Proprietary",
+    note: "No supported fully-local inference path. Strongest general-purpose coding agent in current surveys.",
+  },
+  {
+    name: "Cursor",
+    inference: "Cursor's servers, even with your own API key",
+    data: "Passes through Cursor's servers",
+    license: "Proprietary",
+    note: "Self-hosted machines run the tools locally, but the model call still leaves your network.",
+  },
+  {
+    name: "GitHub Copilot",
+    inference: "GitHub-hosted services",
+    data: "Processed in GitHub's cloud",
+    license: "Proprietary",
+    note: "The default for GitHub-native teams. Lowest satisfaction of the major tools in published surveys.",
+  },
+  {
+    name: "OpenCode / Continue / Cline",
+    inference: "Whichever endpoint you configure",
+    data: "Stays local only if you point it at a local model",
+    license: "MIT / Apache-2.0",
+    note: "Genuinely local-capable. Saleha's difference is the agent loop itself, not the privacy story.",
+  },
+];
+
+const ROWS: { label: string; saleha: string; others: string }[] = [
+  {
+    label: "Where the model runs",
+    saleha: "Your machine. Ollama or any local OpenAI-compatible endpoint.",
+    others: "Vendor cloud, unless you self-host a separate inference server.",
+  },
+  {
+    label: "Source code leaves the machine",
+    saleha: "No, for local runs.",
+    others: "Yes for Cursor and Copilot on every plan. Only with a self-hosted endpoint for OpenCode/Continue/Cline.",
+  },
+  {
+    label: "Works with no internet at all",
+    saleha: "Yes, once the model is pulled.",
+    others: "Not for cloud-only tools. Yes for local-model harnesses.",
+  },
+  {
+    label: "Verifies its own edits",
+    saleha: "The loop runs your test command and keeps a change only when it passes.",
+    others: "Varies. Most agents will report a fix without executing your suite.",
+  },
+  {
+    label: "Multi-agent orchestration",
+    saleha: "Role-based agents (planner, coder, tester, debugger) plus a swarm.",
+    others: "Sub-agents and MCP are now broadly available elsewhere.",
+  },
+  {
+    label: "Strongest at frontier-level multi-file reasoning",
+    saleha: "Not this, today. Local 3B-9B models are weaker at long multi-step edits.",
+    others: "Claude Code. This is the honest trade-off.",
+  },
+  {
+    label: "Cost",
+    saleha: "Free, MIT. You already own the hardware.",
+    others: "Roughly $20-$100 per seat per month, usage-based on top for heavy users.",
+  },
+];
+---
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>{TITLE}</title>
+  <meta name="description" content={DESCRIPTION} />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href={PAGE} />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Saleha" />
+  <meta property="og:title" content={TITLE} />
+  <meta property="og:description" content={DESCRIPTION} />
+  <meta property="og:url" content={PAGE} />
+  <meta property="og:image" content={`${SITE}/app-home.png`} />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={TITLE} />
+  <meta name="twitter:description" content={DESCRIPTION} />
+
+  <script
+    type="application/ld+json"
+    set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: [
+        {
+          "@type": "Question",
+          name: "Does Saleha send my code to a cloud provider?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "No. Saleha runs against local models through Ollama by default. Cloud is used only when a command explicitly asks for it, and setting SALEHA_LOCAL_ONLY=1 makes every cloud call refuse instead of falling back silently.",
+          },
+        },
+        {
+          "@type": "Question",
+          name: "Is Saleha better than Claude Code?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Not at frontier-level multi-file reasoning: Claude Code is stronger there today, and published developer surveys rate it highest for satisfaction. Saleha is for the different requirement where the model must run inside your own perimeter.",
+          },
+        },
+        {
+          "@type": "Question",
+          name: "Does Saleha work fully offline?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Yes, once the model has been pulled. Saleha needs no network connection for local runs.",
+          },
+        },
+      ],
+    })}
+  />
+
+  <meta name="theme-color" content="#fbfaf7" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,500&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #fbfaf7;
+      --panel: #ffffff;
+      --ink: #0f0f0e;
+      --ink-2: #3a3a37;
+      --muted: #6b6a65;
+      --line: #ebe9e3;
+      --line-2: #dcd9d0;
+      --ok: #157a52;
+      --ok-soft: #e6f2ec;
+      --bad: #c4513a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Inter, -apple-system, "Segoe UI", sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 60rem; margin: 0 auto; padding: 3rem 1.5rem 5rem; }
+    nav.top {
+      display: flex; gap: 1.25rem; align-items: baseline;
+      font-size: 0.9rem; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--line);
+      max-width: 60rem; margin: 0 auto;
+    }
+    nav.top .brand { font-weight: 700; letter-spacing: -0.01em; }
+    nav.top a { color: var(--ink-2); text-decoration: none; }
+    nav.top a:hover { color: var(--ink); }
+    h1 {
+      font-family: Newsreader, Georgia, serif; font-weight: 500;
+      font-size: clamp(2rem, 5vw, 2.9rem); line-height: 1.15;
+      letter-spacing: -0.02em; margin: 2.5rem 0 1rem;
+    }
+    .lede { font-size: 1.1rem; color: var(--ink-2); max-width: 46rem; margin: 0 0 2rem; }
+    h2 {
+      font-family: Newsreader, Georgia, serif; font-weight: 500;
+      font-size: 1.55rem; letter-spacing: -0.01em;
+      margin: 3rem 0 0.75rem; padding-top: 1.5rem; border-top: 1px solid var(--line);
+    }
+    .scroll { overflow-x: auto; margin: 1.25rem 0 1rem; }
+    table { border-collapse: collapse; width: 100%; min-width: 34rem; background: var(--panel); }
+    th, td {
+      text-align: left; padding: 0.7rem 0.85rem;
+      border: 1px solid var(--line); vertical-align: top; font-size: 0.92rem;
+    }
+    th { background: var(--bg); font-weight: 600; }
+    td.ax { font-weight: 600; width: 13rem; }
+    td.us { background: var(--ok-soft); }
+    code, .mono {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88em;
+    }
+    code { background: var(--line); padding: 0.1rem 0.3rem; border-radius: 3px; }
+    .honest {
+      background: var(--panel); border: 1px solid var(--line);
+      border-left: 3px solid var(--bad);
+      padding: 1rem 1.15rem; margin: 1.5rem 0; font-size: 0.95rem;
+    }
+    .honest strong { color: var(--bad); }
+    .cta { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 2.5rem; }
+    .btn {
+      display: inline-block; padding: 0.6rem 1.1rem; border-radius: 6px;
+      text-decoration: none; font-weight: 500; font-size: 0.95rem; border: 1px solid var(--line-2);
+    }
+    .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .btn:hover { border-color: var(--ink); }
+    footer {
+      margin-top: 4rem; padding-top: 1.5rem; border-top: 1px solid var(--line);
+      font-size: 0.85rem; color: var(--muted);
+    }
+    footer a { color: var(--ink-2); }
+  </style>
+</head>
+<body>
+  <nav class="top">
+    <span class="brand">Saleha</span>
+    <a href="/">Home</a>
+    <a href="/compare/">Compare</a>
+    <a href="/privacy/">Privacy</a>
+    <a href={REPO}>GitHub</a>
+  </nav>
+
+  <div class="wrap">
+    <h1>Where the model runs is the whole difference</h1>
+    <p class="lede">{DESCRIPTION}</p>
+
+    <p>
+      Most developers now use an AI coding agent weekly, and the category is now
+      about <em>where inference happens</em> rather than whether it happens. Claude
+      Code and Copilot run the model in a vendor cloud. Cursor routes through its own
+      servers even when you supply your own key. Local-first harnesses such as OpenCode,
+      Continue and Cline can point at a local model, but they are clients: they defer
+      the agent loop to whatever model you attach.
+    </p>
+    <p>
+      Saleha is the opposite trade. The model runs on the machine you already own,
+      and the loop that plans, edits and verifies is part of the project rather than
+      something you assemble from separate pieces.
+    </p>
+
+    <h2>Where inference happens</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Tool</th><th>Where the model runs</th><th>Where your code goes</th><th>License</th></tr>
+        </thead>
+        <tbody>
+          {TOOLS.map((tool) => (
+            <tr>
+              <td class="ax">{tool.name}</td>
+              <td class={tool.name === "Saleha" ? "us" : ""}>{tool.inference}</td>
+              <td class={tool.name === "Saleha" ? "us" : ""}>{tool.data}</td>
+              <td>{tool.license}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Side by side</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>What matters</th><th>Saleha</th><th>Everything else</th></tr>
+        </thead>
+        <tbody>
+          {ROWS.map((row) => (
+            <tr>
+              <td class="ax">{row.label}</td>
+              <td class="us">{row.saleha}</td>
+              <td>{row.others}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="honest">
+      <p><strong>The honest part.</strong></p>
+      <p>
+        Saleha is <em>not</em> better than Claude Code at frontier multi-file
+        reasoning, and pretending otherwise would be the exact kind of fabricated
+        claim this project is built to avoid. Small local models are genuinely
+        weaker at long editing chains. Developer surveys consistently rate Claude
+        Code highest for satisfaction, and published work on agent benchmarks has
+        found that a meaningful share of "solved" patches pass a benchmark's tests
+        while failing the project's own suite.
+      </p>
+      <p>
+        What Saleha offers is a different property: the whole thing runs inside your
+        perimeter, it is free and auditable, and the loop only keeps an edit when
+        your tests say it worked. If you need the strongest model and can send code
+        to a vendor, use the stronger model. If the code cannot leave, this is built
+        for that.
+      </p>
+    </div>
+
+    <div class="cta">
+      <a class="btn primary" href={REPO}>Install from source</a>
+      <a class="btn" href="/">See what it does</a>
+    </div>
+
+    <footer>
+      <p>
+        Figures quoted as survey results are attributed in the
+        <a href="https://blog.jetbrains.com/research/2026/08/ai-coding-agent-adoption-2026/">JetBrains 2026 developer survey</a>
+        and the
+        <a href="https://survey.stackoverflow.co/2026/ai/data/ai-code-agent">Stack Overflow 2026 survey</a>.
+        Where inference placement is described, it follows each vendor's own
+        published documentation as of writing. Saleha's own behaviour is verifiable
+        in its source: <code>SALEHA_LOCAL_ONLY=1</code> makes every cloud call refuse
+        instead of falling back silently.
+      </p>
+    </footer>
+  </div>
+</body>
+</html>
