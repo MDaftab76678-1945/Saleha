@@ -12652,3 +12652,53 @@ a full evaluation infrastructure -- SWE-bench harness, real-task bench,
 evaluator, leaderboard -- and the harness's own docstring says no model is ever
 invoked by it. So the models in `ollama list` have, by the harness's own account,
 never been scored. That is a larger honesty gap than anything this pass touched.
+
+## Pass -- NotebookLM chat sources: what was extracted, what was rejected
+
+Source: the user's NotebookLM account, notebook "Core Engineering & Technical
+Implementation" (6 sources). Sources 5 and 6 are Gemini chat transcripts
+("Revolutionary AI Architecture Blueprint Plan", 35K chars; "UNIMAX-ABSOLUTE
+Multi-Language Containment Subsystem Workspace", 106K chars). Sources 1-4 are
+the design docs that chat generated; this pass read the chats themselves to
+see whether anything useful sat only there.
+
+### Landed
+
+| Landed at | From (source 6 Rust listing) | What it is |
+| --- | --- | --- |
+| `saleha/core/swarm/crdt_state.py` | `BareMetalStateConvergenceMatrix` / `inject_local_mutation` | LWW CRDT register store. Swarm nodes converge without a coordinator: strictly-greater timestamp wins, merges are commutative and idempotent. |
+| `saleha/core/security/rns_ntt.py` | `montgomery_reduce` / `forward_ntt_channel` | Montgomery + twisted negacyclic NTT polynomial multiply (Ring-LWE kernel). |
+| `saleha/core/security/sec_ded.py` | `hamming72_64_encode` / `hamming72_64_decode` | Hamming (72,64) SEC-DED: corrects 1-bit flips in flight, flags 2-bit flips. |
+
+Tests pin behaviour against independent references, not against the modules'
+own output: CRDT merges against manual LWW ordering; NTT against schoolbook
+negacyclic multiply; SEC-DED against brute force over all 72 single-bit flips
+and all 2556 double-bit flips. 28 + 10 tests, preflight gate green.
+
+### Rejected (deliberately)
+
+- Hyperbolic Poincare engine (source 6) -- `saleha/core/research/hyperbolic_engine.py`
+  already exists and is more complete (16-D, Mobius addition, geodesic
+  distance, attractor landscape). A duplicate would be worse than none.
+- IPC shared-memory bridge (source 6) -- `saleha/core/ipc/native_ring_buffer.py`
+  already covers the slot (Rust DLL + fallback).
+- RTL / STT-MRAM / RevALU / TSMC 2nm sections (source 5 and 6) -- aspirational
+  hardware spec, no toolchain here, not runnable. The chat never compiled it.
+- Chat-log bulk (sources 5 and 6, most of the 141K chars) -- meta-discussion
+  and "would you like to add...?" turns, not code.
+
+### Two bugs found in the notebook's own listings
+
+1. `montgomery_reduce(high, low, ...)` in the design doc never reads `high` --
+   a dead parameter that computes the wrong quotient for any product wider
+   than 64 bits. The standard reduction is in `rns_ntt.py` and pinned by test.
+2. The SystemVerilog `calc_ecc` "Hamming (72,64) SEC-DED" is not Hamming at
+   all: it XOR-folds data bits into 8 parity bits with no
+   position-to-syndrome mapping, so the syndrome cannot identify an errored
+   bit. The Rust listing in the same chat *is* genuine positioned parity;
+   `sec_ded.py` ports that one, and the module docstring says so.
+
+Also noted for the record: `rtl/check_drc.py` in the same chat hardcodes the
+DRC "actual" values (`"actual": 62.5` etc.) instead of reading them from the
+netlist, so it always passes. That is the rubber-stamp pattern this repo's
+history is full of; it was not copied.
