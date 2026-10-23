@@ -12881,3 +12881,81 @@ balances are honest plaintext u64, as are `saleha-l1-core`'s); the
 `agent-fhe-core`, `agent-zk-core`, `agent-mpc-core`, `agent-pqc-identity`
 crates have not been reviewed at all; `saleha-l1-core-draft` is archived
 and not a workspace member.
+
+
+## Pass -- Phase E1: the fabrication-prone six audited, one live lie fixed
+
+Audited the six modules AGENTS.md names as historic fabrication sites:
+`core/loop/self_correction.py`, `core/workflow/self_healing_node.py`,
+`core/db/migration_safety_verifier.py`, `core/platform/lora_adapter_hot_swapper.py`,
+`core/alignment/verifiable_rewards.py`, `core/swarm/swarm_cluster_node.py`.
+Five were already fixed in earlier passes and carry catch-tests that fail on
+the old behaviour (completion marker rejects `sys.exit(0)`; noop `down()` is
+not reversible; a rejected `ollama create` is not a swap; a KeyError with no
+close match fails instead of inventing `None`; self-correction reports
+ATTRACTOR_TRAPPED_ABORTED instead of masking crashes).
+
+One live fabrication remained: `swarm_cluster_node.dispatch_job` executed
+nothing yet returned `success=True`, `output="Executed <type> successfully in
+sandbox."`, and `execution_time_ms = duration + 14.2` (an invented offset).
+Fixed: the call is bookkeeping only and says NOT EXECUTED with
+`success=False`, reports the real elapsed time, raises ValueError on empty
+task_type/payload, and the module/class docstrings no longer claim heartbeats,
+job distribution or a parallel compute engine. The pinning test
+`test_frontier_suite.py::test_dispatch_job` (asserted `success is True`) was
+replaced by `test_dispatch_job_reports_not_executed` (NOT EXECUTED output,
+real time < the old synthetic 14.2 ms floor) and
+`test_dispatch_job_rejects_empty_inputs`.
+
+Also removed pre-existing ruff diagnostics in the touched files (E402, E741,
+two I001, SIM117) -- they existed at HEAD, but the rule is zero diagnostics
+left behind.
+
+Evidence: `saleha/tests/agents/test_frontier_suite.py` 13 passed; full suite
+`PYTHONIOENCODING=utf-8 python -m pytest saleha/tests/ -q` -- 3533 passed,
+18 skipped, 0 failed, 321 subtests, 953.54s. Note on reading that command:
+piping `-q` progress through a shell delivers dots in bursts and looks stuck;
+run it detached with `-u` to a file to watch real progress.
+
+## Pass -- REA connected to Saleha as a real MCP client, first evidence in
+
+`morluto/rea` (Reverse Engineer Anything, rea-agents@6.7.0, MIT) is
+registered in `~/.saleha/mcp_servers.json` as a stdio server
+(`npx -y rea-agents@6.7.0 mcp`); Node 24.22.1 meets REA's >=24.22.1 floor.
+Saleha's own `mcp_runtime` client completed the real `initialize` handshake
+(`server_info: rea 6.7.0`) and listed 207 tools; our client still refuses to
+report a server as connected without that handshake.
+
+First analysis, through Saleha's MCP client, of our own shipped artifact:
+`inspect_pe_resources` on `rust/target/release/agent_substrate.dll` returned
+an evidence record -- sha256
+`87d7df1e49384c531650f73d79d69da7d47c09c88e0e5f0dc4875791b28a908c`,
+143360 bytes, format pe32-plus, x86_64, coverage complete, 0 resources,
+with its limitations stated. `inspect_binary_layout` on the same file came
+back `capability_unavailable` ("pwntools artifact profile supports Linux x64
+only") -- REA refused instead of fabricating, which is the behaviour we want
+from our own tools.
+
+Wiring so agents can use these tools: `MCPManager.start_auto()` reads
+`SALEHA_MCP_AUTOSTART` (comma-separated server names, or `all`; unset is off
+so tests and plain runs never spawn a server), attempts each name at most
+once per process, keeps a failed server's real error instead of retrying
+forever, and turns an unknown name into a visible `status()` entry instead of
+a silent no-op (`status()` now appends error rows for names outside the
+config). `AgentLoop.__init__` calls it, so any process that builds a loop can
+start REA in-process -- the tool registry is per-process, so this is the only
+place that actually gives the agent the tools.
+
+Evidence: `AutoStartTests` (5 new) in `saleha/tests/core_platform/test_mcp_runtime.py`
+cover unset=nop, named start + registry tools, no restart on the second call,
+unknown name visible, failed start non-raising, plus a mock-pinned
+AgentLoop wiring test; `test_mcp_runtime.py + test_mcp_api.py` 19 passed;
+ruff clean; full suite 3533 passed / 18 skipped / 0 failed.
+
+Open here: the `/clone <target>` workflow (REA evidence -> feature spec ->
+swarm build -> tests) is designed but not built; REA's skill instructions
+(`npx skills add morluto/rea --skill reverse-engineer-anything`) are not
+installed; the REST server process has no autostart (its mcp_api start
+endpoint exists and is per-request); deep native analysis still needs
+Ghidra/Hopper (not installed -- built-in static PE/JS/.NET/website tools
+work without one).
