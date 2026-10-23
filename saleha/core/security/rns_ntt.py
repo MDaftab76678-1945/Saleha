@@ -23,6 +23,13 @@ CRDT". Two deliberate differences from that listing:
 All arithmetic is pure CPython ints (no numpy): local-first, no native build.
 The prime ``q`` and transform length ``N`` are caller-chosen; ``NTTPlan``
 validates N | (q - 1) / 2 requirements at construction and fails loudly.
+
+Status: reference kernel, no in-repo caller (checked 2026-10-23, see the
+D3 entry in NOTEBOOK_IMPORT.md). Nothing here was wired in for appearances:
+``pqc_guard`` is honest symmetric SHA3 with no lattice math, and
+``merkle_provenance`` is a pure SHA-256 chain, so neither has a
+Z_q[X]/(X^N + 1) multiply to perform. A future consumer must arrive with
+that real computation, not the other way round.
 """
 
 from __future__ import annotations
@@ -87,11 +94,8 @@ def _prime_factors(n: int) -> List[int]:
 
 def _is_primitive_root(g: int, q: int) -> bool:
     """True if g generates the multiplicative group modulo prime q."""
-    factors = _prime_factors(q - 1)
-    for p_factor in factors:
-        if pow(g, (q - 1) // p_factor, q) == 1:
-            return False
-    return True
+    return all(pow(g, (q - 1) // p_factor, q) != 1
+               for p_factor in _prime_factors(q - 1))
 
 
 def _find_primitive_root(q: int) -> int:
