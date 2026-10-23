@@ -35,9 +35,10 @@ from collections import deque
 from dataclasses import asdict, dataclass, field
 from typing import Any, Deque, Dict, List, Optional
 
+from saleha.core.platform.path_utils import get_saleha_home
+
 PROTOCOL_VERSION = "2025-06-18"
 CLIENT_INFO = {"name": "saleha", "version": "2.6.0"}
-from saleha.core.platform.path_utils import get_saleha_home
 
 DEFAULT_CONFIG_PATH = str(get_saleha_home() / "mcp_servers.json")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
@@ -165,7 +166,7 @@ class _StdioConnection:
         self._send({"jsonrpc": "2.0", "method": method, "params": params or {}})
 
     def last_error(self) -> str:
-        lines = [l for l in self.stderr_tail if l.strip()]
+        lines = [ln for ln in self.stderr_tail if ln.strip()]
         return ("Last output: " + " | ".join(lines[-3:])) if lines else ""
 
     def alive(self) -> bool:
@@ -339,6 +340,7 @@ class MCPManager:
         self._lock = threading.RLock()
         self._sessions: Dict[str, MCPSession] = {}
         self._errors: Dict[str, str] = {}
+        self._auto_attempted = False
 
     # ---- stored servers
     def _load(self) -> Dict[str, ServerConfig]:
@@ -428,6 +430,48 @@ class MCPManager:
         return new
 
     # ---- running
+    def start_auto(self) -> List[str]:
+        """Start the servers named in `SALEHA_MCP_AUTOSTART`, at most once per process.
+
+        The variable holds comma-separated server names, or `all` for every
+        configured server. Unset or empty means off (the default, so plain
+        runs and tests never spawn a server). With the variable set, the
+        attempt happens on the first call only; a server that fails to start
+        keeps its real error in `status()` and is not retried, and an unknown
+        name becomes a visible error entry instead of a silent no-op. Returns
+        the names that are actually running -- never what was merely asked for.
+        """
+        raw = os.environ.get("SALEHA_MCP_AUTOSTART", "").strip()
+        if not raw:
+            return []
+        with self._lock:
+            if self._auto_attempted:
+                return [n for n, s in self._sessions.items() if s.conn.alive()]
+            self._auto_attempted = True
+            servers = self._load()
+        if raw.lower() in ("1", "all"):
+            names = list(servers)
+        else:
+            names = [n.strip() for n in raw.split(",") if n.strip()]
+        started: List[str] = []
+        for name in names:
+            session = self._sessions.get(name)
+            if session is not None and session.conn.alive():
+                started.append(name)
+                continue
+            if name not in servers:
+                with self._lock:
+                    self._errors[name] = (
+                        "SALEHA_MCP_AUTOSTART names a server that is not in the config."
+                    )
+                continue
+            try:
+                self.start(name)
+            except MCPError:
+                continue  # start() already recorded the real error
+            started.append(name)
+        return started
+
     def start(self, name: str) -> MCPSession:
         with self._lock:
             cfg = self._load().get(name)
@@ -472,7 +516,9 @@ class MCPManager:
 
     def status(self) -> List[Dict[str, Any]]:
         out = []
+        seen = set()
         for name, cfg in sorted(self._load().items()):
+            seen.add(name)
             s = self._sessions.get(name)
             live = s if (s is not None and s.conn.alive()) else None
             running = live is not None
@@ -485,6 +531,18 @@ class MCPManager:
                 "error": self._errors.get(name, "") if not running else "",
                 "log": list(s.conn.stderr_tail)[-10:] if s else [],
             })
+        # Errors recorded for names that are not in the config (for example a
+        # typo in SALEHA_MCP_AUTOSTART) must be visible here, not swallowed.
+        for name in sorted(self._errors):
+            if name in seen:
+                continue
+            out.append({
+                "name": name, "transport": "", "command": "", "args": [], "env": {},
+                "url": "", "headers": {}, "description": "", "source": "",
+                "registry_version": "", "registry_option": 0, "registry_values": {},
+                "running": False, "server_info": None, "tools": [],
+                "error": self._errors[name], "log": [],
+            })
         return out
 
     # ---- tool registry
@@ -493,7 +551,11 @@ class MCPManager:
         return f"mcp__{server}__{tool}"
 
     def _register_tools(self, server: str, session: MCPSession) -> None:
-        from saleha.core.skills.tool_calling import ToolDefinition, ToolParameter, global_tool_registry
+        from saleha.core.skills.tool_calling import (
+            ToolDefinition,
+            ToolParameter,
+            global_tool_registry,
+        )
         for tool in session.tools:
             tname = tool.get("name") or ""
             schema = tool.get("inputSchema") or {}

@@ -11,7 +11,13 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from saleha.core.platform.mcp_runtime import MCPError, MCPManager, MCPSession, ServerConfig, result_text
+from saleha.core.platform.mcp_runtime import (
+    MCPError,
+    MCPManager,
+    MCPSession,
+    ServerConfig,
+    result_text,
+)
 from saleha.core.skills.tool_calling import global_tool_registry
 
 FIXTURE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "fixtures", "mini_mcp_server.py")
@@ -183,9 +189,9 @@ class ManagerTests(unittest.TestCase):
             self.mgr.update("hand")  # custom servers update by hand
         entry = {"name": "io.github.example/files-server", "version": "1.2.0", "description": "Files"}
         new_cfg = stdio_cfg("mini")
-        with mock.patch("saleha.core.platform.mcp_registry.latest", return_value=None):
-            with self.assertRaises(MCPError):
-                self.mgr.update("mini")  # registry unreachable
+        with mock.patch("saleha.core.platform.mcp_registry.latest", return_value=None), \
+                self.assertRaises(MCPError):
+            self.mgr.update("mini")  # registry unreachable
         with mock.patch("saleha.core.platform.mcp_registry.latest", return_value=entry), \
                 mock.patch("saleha.core.platform.mcp_registry.build_config", return_value=new_cfg) as build:
             self.mgr.update("mini")
@@ -194,6 +200,70 @@ class ManagerTests(unittest.TestCase):
         self.assertEqual((stored["registry_version"], stored["source"]),
                          ("1.2.0", "registry:io.github.example/files-server"))
         self.assertNotIn("t0k", json.dumps(self.mgr.status()))  # answers stay masked
+
+
+class AutoStartTests(unittest.TestCase):
+    """SALEHA_MCP_AUTOSTART: opt-in, once per process, honest about failures."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.mgr = MCPManager(os.path.join(self.tmp.name, "mcp.json"))
+        self._old_env = os.environ.pop("SALEHA_MCP_AUTOSTART", None)
+
+    def tearDown(self) -> None:
+        self.mgr.stop_all()
+        if self._old_env is None:
+            os.environ.pop("SALEHA_MCP_AUTOSTART", None)
+        else:
+            os.environ["SALEHA_MCP_AUTOSTART"] = self._old_env
+        self.tmp.cleanup()
+
+    def test_unset_variable_starts_nothing(self) -> None:
+        self.mgr.add(stdio_cfg("mini"))
+        self.assertEqual(self.mgr.start_auto(), [])
+        rows = {s["name"]: s for s in self.mgr.status()}
+        self.assertFalse(rows["mini"]["running"])
+        self.assertIsNone(self.mgr._sessions.get("mini"))
+
+    def test_named_server_starts_and_registers_tools(self) -> None:
+        self.mgr.add(stdio_cfg("mini"))
+        os.environ["SALEHA_MCP_AUTOSTART"] = "mini"
+        self.assertEqual(self.mgr.start_auto(), ["mini"])
+        rows = {s["name"]: s for s in self.mgr.status()}
+        self.assertTrue(rows["mini"]["running"])
+        self.assertIsNotNone(global_tool_registry.get("mcp__mini__add"))
+        # A second call must not restart the process; it reports the truth.
+        sess = self.mgr.session("mini")
+        self.assertEqual(self.mgr.start_auto(), ["mini"])
+        self.assertIs(self.mgr.session("mini"), sess)
+
+    def test_unknown_name_is_a_visible_error_not_a_silent_noop(self) -> None:
+        self.mgr.add(stdio_cfg("mini"))
+        os.environ["SALEHA_MCP_AUTOSTART"] = "ghost"
+        self.assertEqual(self.mgr.start_auto(), [])
+        rows = {s["name"]: s for s in self.mgr.status()}
+        self.assertIn("ghost", rows)
+        self.assertFalse(rows["ghost"]["running"])
+        self.assertIn("not in the config", rows["ghost"]["error"])
+
+    def test_failed_start_keeps_its_error_and_does_not_raise(self) -> None:
+        self.mgr.add(ServerConfig(name="broken", transport="stdio",
+                                  command=sys.executable, args=["-c", "pass"]))
+        os.environ["SALEHA_MCP_AUTOSTART"] = "broken"
+        self.assertEqual(self.mgr.start_auto(), [])
+        rows = {s["name"]: s for s in self.mgr.status()}
+        self.assertFalse(rows["broken"]["running"])
+        self.assertTrue(rows["broken"]["error"])
+
+    def test_agent_loop_construction_calls_start_auto(self) -> None:
+        from unittest import mock
+
+        from saleha.core.loop.agentic_loop import AgentLoop
+
+        with mock.patch("saleha.core.platform.mcp_runtime.mcp_manager") as mgr:
+            AgentLoop(agent=mock.Mock(), root_dir=self.tmp.name,
+                      enable_cognitive_substrate=False, enable_snn_encoding=False)
+        mgr.start_auto.assert_called_once_with()
 
 
 if __name__ == "__main__":

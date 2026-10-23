@@ -685,6 +685,11 @@ Never invent tool outputs. One block per reply. Be efficient."""
                  snn_engine: Optional[Any] = None) -> None:
         self.agent = agent
         self.root_dir = os.path.abspath(root_dir)
+        # Opt-in MCP wiring: when SALEHA_MCP_AUTOSTART names configured
+        # servers (e.g. "rea"), start them once per process so their tools
+        # are in the registry before the first step. Unset = no-op.
+        from saleha.core.platform.mcp_runtime import mcp_manager
+        mcp_manager.start_auto()
         self.auto_rollback_on_rejection = auto_rollback_on_rejection
         self.enable_cognitive_substrate = enable_cognitive_substrate
         self.cognitive_substrate = cognitive_substrate
