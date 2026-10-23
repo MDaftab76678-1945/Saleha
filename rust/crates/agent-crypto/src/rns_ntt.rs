@@ -111,11 +111,7 @@ pub fn forward_ntt_channel(poly_channel: &mut [u64; N], ctx: &RnsChannelContext)
                 } else {
                     u + v
                 };
-                poly_channel[b_idx] = if u < v {
-                    u + ctx.modulus - v
-                } else {
-                    u - v
-                };
+                poly_channel[b_idx] = if u < v { u + ctx.modulus - v } else { u - v };
             }
         }
         m <<= 1;
@@ -142,9 +138,13 @@ mod tests {
     #[test]
     fn test_montgomery_reduce_bounded() {
         let modulus: u64 = 65537; // Fermat prime F4
-        let q_inv: u64 = 65535;   // Precomputed inverse
+        let q_inv: u64 = 65535; // Precomputed inverse
         let val = montgomery_reduce(0, 1000, modulus, q_inv);
-        assert!(val < modulus, "Montgomery reduction must be < modulus: {}", val);
+        assert!(
+            val < modulus,
+            "Montgomery reduction must be < modulus: {}",
+            val
+        );
     }
 
     #[test]

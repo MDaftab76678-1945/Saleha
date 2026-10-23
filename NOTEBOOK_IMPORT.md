@@ -12732,3 +12732,152 @@ trips on both backends, brute force over every single-bit flip in the
 codeword chain, double-bit flips raise and consume the packet, truncation
 bounds, drain skip-and-count. `saleha/tests/agents/test_agentic_loop_substrate.py`
 stays green. Preflight gate green.
+
+## Pass -- CRDT state engine wired into the swarm checkpoint store (D2)
+
+`saleha/core/swarm/swarm_checkpoint_store.py` stopped overwriting the whole
+checkpoint file and now merges on save, resolving `state_payload` per key
+through the ported LWW CRDT (`saleha.core.swarm.crdt_state`), unioning
+`completed_stages` by `stage_id`, and persisting the winning stamps as
+`state_versions` in the checkpoint JSON.
+
+What this fixes and what it found:
+
+- Before, a save replaced the file wholesale: a writer that updated part of
+  the state erased every key it did not mention. Disjoint writers now
+  converge to the union regardless of order (both orders pinned by a test).
+- The integration test caught a design flaw before commit: the store
+  refreshed `state_versions` onto the caller's checkpoint after saving, so
+  the next save of that same object carried the stamp it had just written,
+  the equal-stamp incumbent rule kept the old value, and only the first
+  save's payload ever reached disk -- `resume_swarm` recomputed success
+  from those stale flags and reported failure for a run whose in-memory
+  result said success. The rule is now: caller stamp equal to disk means a
+  fresh write event (re-stamped), strictly older means a stale copy (loses),
+  strictly newer is honoured. Pinned by
+  `test_same_object_saved_twice_writes_the_second_payload`.
+- Two silent failures became loud: a non-JSON-serialisable payload and an
+  IO failure during write both used to be swallowed by a blanket
+  `contextlib.suppress`, so the caller saw a "saved" run that never hit
+  disk. Both now raise; a failed write also removes its partial tmp file.
+- A checkpoint file written before `state_versions` existed loses to any
+  fresh write (missing stamps are treated as (0, 0)) instead of the
+  reverse, and resume of such a file still works.
+
+Scope honesty: this narrows lost updates for read-modify-write sequences;
+it is not a cross-process file lock, and scalar fields (goal, status,
+`created_at`) stay whole-field last-writer-wins.
+
+Evidence: `saleha/tests/core_swarm/test_checkpoint_lww_merge.py` (9 tests:
+partial update, stale writer loses, order independence, stage union, legacy
+file, reload-resave, loud unserialisable payload, loud failed replace, the
+re-stamp regression), plus `saleha/tests/core_swarm/`,
+`saleha/tests/core_plugins/` checkpoint/resume/pipeline/swarm selection --
+142 passed, 1 skipped. Full suite after the change: 3527 passed, 18
+skipped, 0 failed. Ruff and the preflight gate green on both changed
+files.
+
+## Pass -- RNS-NTT has no consumer, and it stays a reference (D3)
+
+The ported Montgomery + negacyclic NTT kernel
+(`saleha/core/security/rns_ntt.py`) was searched for a real consumer
+before wiring it anywhere:
+
+- `pqc_guard.py` read in full: it is honest symmetric SHA3/SHAKE-256
+  (the earlier pass already stripped its false Kyber/Dilithium claims) --
+  there is no lattice math in it, so giving it an NTT would be decoration.
+- `merkle_provenance.py` read in full: a pure SHA-256 hash chain, no
+  modular arithmetic at all.
+- Repo-wide greps (polynomial / Kyber / lattice / schoolbook / modular /
+  ring-lwe) touch nothing else in `saleha/` that multiplies in
+  Z_q[X]/(X^N + 1).
+
+Conclusion recorded instead of a fake wiring: the module's docstring now
+says outright that it is a reference kernel with no in-repo caller, and
+that a consumer must arrive with a real negacyclic multiply to perform.
+No code path was given an NTT it does not use.
+
+Evidence gathered along the way:
+
+- The Rust toolchain is installed (cargo 1.98.1, rustc 1.98.1, verified
+  2026-10-23) -- earlier session notes saying it was absent are stale.
+  `cargo test -p agent-crypto` ran for the first time: 9 passed, 0 failed.
+  The Rust `rns_ntt.rs` kernel's 4 tests pass; note they only assert
+  output ranges, unlike the Python port which pins every product against
+  `schoolbook_negacyclic`.
+- New fabrication findings in the same crate, reported, NOT fixed in this
+  pass (outside D3's scope): `fhe_machine.rs` "encrypts" by returning the
+  plaintext bytes and its "homomorphic add" decrypts both sides and adds;
+  `agent-saleha-l1/synapse_channel.rs` builds its entire "encrypted
+  balance" payment channel on it; `zkml_prover.rs` produces a "STARK
+  proof" that is one SHA3-256 hash verified by equality; `verkle_tree.rs`
+  is a single concatenated hash with `generate_witness` returning
+  `vec![0u8; 150]`. All four modules' tests pass because they pin the
+  fabricated behaviour -- exactly the shape this ledger exists to record.
+
+## Pass -- the agent-crypto fabrication trio replaced with honest, tested code (D3 fix)
+
+The three fabrications reported by D3 were fixed rather than relabelled
+(`rust/crates/agent-crypto/`), and the one consumer was fixed with them.
+The Rust toolchain (cargo/rustc 1.98.1) verified every step -- the first
+time these crates were ever compiled and tested on this machine.
+
+- `fhe_machine.rs` -> `channel_cipher.rs`: `SharedKeyCipher` is a real
+  keyed cipher (SHAKE-256 counter-nonce stream + SHA3-256 encrypt-then-MAC
+  tag checked in constant time, OS-random key via `getrandom`). `add` /
+  `subtract` open both operands with the key, combine, and re-seal --
+  documented as NOT homomorphic. The old "encrypt" returned the plaintext
+  bytes unchanged; its tests asserted decrypt-add-encrypt as "homomorphic
+  addition" and were deleted with the module. New tests pin: round trip,
+  blob never repeats for the same value, wrong key rejected, flipped byte
+  at any of three positions rejected by the MAC, wrong-length blob
+  rejected, arithmetic through seal/open, and counter exhaustion failing
+  loudly instead of wrapping to nonce 0.
+- `zkml_prover.rs` -> `output_commitment.rs`: `ModelOutputCommitment` is
+  SHA3-256 over a domain-separation prefix -- an integrity commitment,
+  documented as NOT zero-knowledge and NOT a STARK (the old type claimed
+  to be a "STARK zkML prover" whose proof was one hash compared for
+  equality, with a test asserting `verify(proof, proof)`). Tests pin
+  determinism, tamper rejection, output binding, and that a bare SHA3 of
+  the same bytes does NOT collide with the commitment.
+- `verkle_tree.rs` -> `merkle_commitment.rs`: `MerkleRegistry` is a plain
+  SHA3-256 Merkle tree with real inclusion proofs, documented as NOT a
+  verkle tree. Leaf and node hashes are length- and tag-domain-separated,
+  which fixes a real collision the old concatenated hash had: root
+  `{"ab", "c"}` == root `{"a", "bc"}` (a regression test pins they now
+  differ). The old `generate_witness` returned `vec![0u8; 150]`; now
+  `prove` returns the actual sibling path and `verify` fails on a wrong
+  value, a wrong root, or a truncated path. The empty registry gets its
+  own domain-separated root instead of a fabricated zero.
+- `agent-saleha-l1/synapse_channel.rs` (the only consumer of the old
+  engine): balances are now genuinely sealed blobs (`sealed_balance_*`)
+under a fresh per-engine key, `new()` returns `Result` (key
+  generation can fail; a silent fallback key would be a lie), tampered
+  balances error, and the decorative emoji log strings were removed
+  (console rule). Five tests pin deposits, both payment directions, that
+  stored bytes do not contain the deposit plaintext, tamper rejection,
+  and unknown-channel errors.
+
+Correction made during the pass: the counter-exhaustion test first
+asserted the wrong half of the contract (that the final nonce was usable);
+the implementation refuses before any nonce would be reused, and the test
+now pins that safe side.
+
+Evidence: `cargo test -p agent-crypto -p agent-saleha-l1` -- 24 passed
+(agent-crypto; the 4 rns_ntt tests carried over) and 8 passed
+(agent-saleha-l1; 3 pre-existing povc + 5 new channel tests), 0 failed.
+`cargo check --workspace` finishes clean (no consumer of the removed
+names remains). `cargo clippy --all-targets` on both crates: zero
+warnings. `rustfmt --check` clean on the five touched files. agent-crypto
+gained `getrandom = "0.2"`, already present in Cargo.lock via rand.
+
+Open items found while fixing, NOT touched here: `saleha-l1-genesis`'s
+`omega_genesis.rs` still has a "VerkleTree" that is one concatenated
+SHA256, a "VRF" that is plain keyed SHA256, and a genesis block whose
+`vrf_topology_root` / `stark_params_hash` are hardcoded zeros;
+`saleha-l1-economics` prices operations with a `delta_fhe` "FHE operations
+are memory intensive" constant over a channel that does no FHE (its
+balances are honest plaintext u64, as are `saleha-l1-core`'s); the
+`agent-fhe-core`, `agent-zk-core`, `agent-mpc-core`, `agent-pqc-identity`
+crates have not been reviewed at all; `saleha-l1-core-draft` is archived
+and not a workspace member.
