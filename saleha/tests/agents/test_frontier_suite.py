@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from saleha.agents.chaos_resilience import (
     ChaosResilienceAgent,
     chaos_resilience,
@@ -79,11 +81,27 @@ class TestSwarmClusterNode:
         assert status["total_nodes"] == 2
         assert status["total_cluster_cores"] == 24
 
-    def test_dispatch_job(self) -> None:
+    def test_dispatch_job_reports_not_executed(self) -> None:
+        # This used to assert `res.success is True` while dispatch_job ran
+        # nothing -- a fabricated pass -- and reported `duration + 14.2` as
+        # execution time. It must now say so and report real elapsed time.
         cluster = SwarmClusterNode()
         res = cluster.dispatch_job("test_suite", "pytest saleha/tests/")
-        assert res.success is True
+        assert res.success is False
+        assert "NOT EXECUTED" in res.output
+        assert "no execution backend" in res.output
         assert "job-" in res.job_id
+        assert res.target_node_id == cluster.node_id
+        # Real elapsed time of pure bookkeeping: well under the old synthetic
+        # +14.2 ms offset, which used to make the value >= 14.2 every time.
+        assert 0 <= res.execution_time_ms < 14.2
+
+    def test_dispatch_job_rejects_empty_inputs(self) -> None:
+        cluster = SwarmClusterNode()
+        with pytest.raises(ValueError):
+            cluster.dispatch_job("", "payload")
+        with pytest.raises(ValueError):
+            cluster.dispatch_job("test_suite", "   ")
 
 
 class TestChaosResilienceAgent:

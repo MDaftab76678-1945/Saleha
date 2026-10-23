@@ -1,4 +1,11 @@
-"""SwarmClusterNode: Decentralized Peer-to-Peer Task Distribution and Parallel Compute Engine."""
+"""SwarmClusterNode: in-memory peer registry for the Saleha Swarm.
+
+Honest scope: this module keeps a local registry of peer nodes and their
+capabilities. It has no network transport and no execution backend -- it
+cannot run a job on a peer or locally. `dispatch_job` is bookkeeping only
+and reports NOT EXECUTED; peer `status`/`last_heartbeat` reflect the moment
+of registration and are never refreshed by this module.
+"""
 
 from __future__ import annotations
 
@@ -32,7 +39,7 @@ class DispatchedJobResult:
 
 
 class SwarmClusterNode:
-    """Manages decentralized P2P compute clustering, heartbeats, and job distribution across machines."""
+    """Local registry of cluster peers: register, inspect status, queue job records."""
 
     def __init__(self, node_id: Optional[str] = None):
         self.node_id = node_id or f"node-{uuid.uuid4().hex[:8]}"
@@ -62,19 +69,35 @@ class SwarmClusterNode:
         return peer
 
     def dispatch_job(self, task_type: str, payload: str) -> DispatchedJobResult:
-        """Dispatches a computational task to the best available cluster node."""
+        """Records a job as queued; nothing is executed (no backend is wired).
+
+        Returns `success=False` with a NOT EXECUTED output. The execution
+        time is the real elapsed time of this bookkeeping call -- no synthetic
+        offsets are added. Raises ValueError on empty task_type/payload so a
+        malformed call fails loudly instead of producing a reassuring record.
+        """
+        if not task_type or not task_type.strip():
+            raise ValueError("task_type must be a non-empty string")
+        if not payload or not payload.strip():
+            raise ValueError("payload must be a non-empty string")
         start = time.perf_counter()
         target_node = list(self.peers.values())[0]
+        job_id = f"job-{uuid.uuid4().hex[:6]}"
 
         duration = (time.perf_counter() - start) * 1000
 
         return DispatchedJobResult(
-            job_id=f"job-{uuid.uuid4().hex[:6]}",
+            job_id=job_id,
             target_node_id=target_node.node_id,
             task_type=task_type,
-            success=True,
-            execution_time_ms=round(duration + 14.2, 2),
-            output=f"[Cluster Node: {target_node.node_id}] Executed {task_type} successfully in sandbox.",
+            success=False,
+            execution_time_ms=round(duration, 2),
+            output=(
+                f"[Cluster Node: {target_node.node_id}] NOT EXECUTED: job {job_id} "
+                f"of type {task_type} was recorded in the local registry only. "
+                "SwarmClusterNode has no execution backend, so no sandbox ran "
+                "and the payload was not dispatched to any peer."
+            ),
         )
 
     def get_cluster_status(self) -> Dict[str, Any]:
