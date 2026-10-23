@@ -28,44 +28,44 @@ if sys.platform == "win32":
 
 console = Console(safe_box=True)
 
-from saleha.cli.dashboard import render_dashboard
+from saleha.cli.dashboard import render_dashboard  # noqa: E402, F401
 
 if TYPE_CHECKING:
-    from saleha.agents.base_agent import BaseAgent
-    from saleha.agents.coder import CoderAgent
-    from saleha.agents.debugger import DebuggerAgent
-    from saleha.agents.planner import PlannerAgent
-    from saleha.agents.tester import TesterAgent
-    from saleha.ci.bot import PRReviewBot
-    from saleha.cli.dashboard import run_live_dashboard
-    from saleha.cli.repl import start_repl
-    from saleha.cli.tui_canvas import start_tui_canvas
-    from saleha.core.db.db_optimizer import db_optimizer
-    from saleha.core.devops.cloud_deployer import cloud_deployer
-    from saleha.core.github.pr_generator import PRGenerator
-    from saleha.core.graph.codebase_indexer import CodebaseIndexer, SmartPatcher
-    from saleha.core.harness.sandbox_runner import SandboxRunner
-    from saleha.core.harness.swe_bench_harness import sandbox_self_check
-    from saleha.core.loop.agentic_loop import AgentLoop
-    from saleha.core.loop.deliberation_engine import DeliberationEngine
-    from saleha.core.memory.memory_store import memory_store
-    from saleha.core.platform.agent_profile_loader import profile_registry
-    from saleha.core.platform.hybrid_gateway import gateway as hybrid_gateway
-    from saleha.core.platform.lsp_engine import lsp_engine
-    from saleha.core.platform.mcp_engine import MCPServer
-    from saleha.core.platform.smart_router import SmartRouter
-    from saleha.core.polyglot.polyglot_indexer import PolyglotIndexer
-    from saleha.core.project.project_builder import ProjectBuilder
-    from saleha.core.sandbox.docker_sandbox import DockerSandboxRunner
-    from saleha.core.skills.skill_registry import load_builtin_skills
-    from saleha.core.skills.skill_registry import registry as skill_registry
-    from saleha.core.skills.tool_calling import global_tool_registry
-    from saleha.core.swarm.team_orchestrator import TeamOrchestrator
-    from saleha.core.ui.repo_watcher import repo_watcher
-    from saleha.core.verification.security_scanner import ASTSecurityScanner
-    from saleha.core.workflow.dag_engine import TaskDAG, TaskNode
-    from saleha.orchestrator import SalehaOrchestrator
-    from saleha.server.web_server import run_web_studio
+    from saleha.agents.base_agent import BaseAgent as BaseAgent
+    from saleha.agents.coder import CoderAgent as CoderAgent
+    from saleha.agents.debugger import DebuggerAgent as DebuggerAgent
+    from saleha.agents.planner import PlannerAgent as PlannerAgent
+    from saleha.agents.tester import TesterAgent as TesterAgent
+    from saleha.ci.bot import PRReviewBot as PRReviewBot
+    from saleha.cli.dashboard import run_live_dashboard as run_live_dashboard
+    from saleha.cli.repl import start_repl as start_repl
+    from saleha.cli.tui_canvas import start_tui_canvas as start_tui_canvas
+    from saleha.core.db.db_optimizer import db_optimizer as db_optimizer
+    from saleha.core.devops.cloud_deployer import cloud_deployer as cloud_deployer
+    from saleha.core.github.pr_generator import PRGenerator as PRGenerator
+    from saleha.core.graph.codebase_indexer import CodebaseIndexer, SmartPatcher  # noqa: F401
+    from saleha.core.harness.sandbox_runner import SandboxRunner as SandboxRunner
+    from saleha.core.harness.swe_bench_harness import sandbox_self_check as sandbox_self_check
+    from saleha.core.loop.agentic_loop import AgentLoop as AgentLoop
+    from saleha.core.loop.deliberation_engine import DeliberationEngine as DeliberationEngine
+    from saleha.core.memory.memory_store import memory_store as memory_store
+    from saleha.core.platform.agent_profile_loader import profile_registry as profile_registry
+    from saleha.core.platform.hybrid_gateway import gateway as hybrid_gateway  # noqa: F401
+    from saleha.core.platform.lsp_engine import lsp_engine as lsp_engine
+    from saleha.core.platform.mcp_engine import MCPServer as MCPServer
+    from saleha.core.platform.smart_router import SmartRouter as SmartRouter
+    from saleha.core.polyglot.polyglot_indexer import PolyglotIndexer as PolyglotIndexer
+    from saleha.core.project.project_builder import ProjectBuilder as ProjectBuilder
+    from saleha.core.sandbox.docker_sandbox import DockerSandboxRunner as DockerSandboxRunner
+    from saleha.core.skills.skill_registry import load_builtin_skills as load_builtin_skills
+    from saleha.core.skills.skill_registry import registry as skill_registry  # noqa: F401
+    from saleha.core.skills.tool_calling import global_tool_registry as global_tool_registry
+    from saleha.core.swarm.team_orchestrator import TeamOrchestrator as TeamOrchestrator
+    from saleha.core.ui.repo_watcher import repo_watcher as repo_watcher
+    from saleha.core.verification.security_scanner import ASTSecurityScanner as ASTSecurityScanner
+    from saleha.core.workflow.dag_engine import TaskDAG, TaskNode  # noqa: F401
+    from saleha.orchestrator import SalehaOrchestrator as SalehaOrchestrator
+    from saleha.server.web_server import run_web_studio as run_web_studio
 
 # ==============================================================================
 # LAZY IMPORTS (PEP 562)
@@ -406,7 +406,7 @@ def _one_line(text: str) -> str:
 # ==============================================================================
 
 
-from saleha.cli.benchmark_cli import benchmark_cmd
+from saleha.cli.benchmark_cli import benchmark_cmd  # noqa: E402
 
 # ==============================================================================
 # Category modules: each import below runs that file's top-level
@@ -417,10 +417,11 @@ from saleha.cli.benchmark_cli import benchmark_cmd
 # (not via the generic `from saleha.cli.commands import doom_group` used for
 # the others, which would bind this name to the submodule, not the group).
 # ==============================================================================
-from saleha.cli.commands import (
+from saleha.cli.commands import (  # noqa: E402
     agent_pc_cmd,  # noqa: F401
     alignment_cmd,  # noqa: F401
     autonomous_cmd,  # noqa: F401
+    clone_cmd,  # noqa: F401
     core_agentic,  # noqa: F401
     deploy_infra,  # noqa: F401
     desktop_web,  # noqa: F401
@@ -453,13 +454,13 @@ from saleha.cli.commands import (
     voice_vision,  # noqa: F401
     workflow_cmd,  # noqa: F401
 )
-from saleha.cli.commands.doom_group import doom_group
-from saleha.cli.demo_cli import dogfood_cmd
-from saleha.cli.info_cli import info_cmd
-from saleha.cli.monorepo_cli import monorepo_group
-from saleha.cli.release_cli import release_cmd
-from saleha.cli.soul_cli import soul_group
-from saleha.cli.start_cli import start_cmd
+from saleha.cli.commands.doom_group import doom_group  # noqa: E402
+from saleha.cli.demo_cli import dogfood_cmd  # noqa: E402
+from saleha.cli.info_cli import info_cmd  # noqa: E402
+from saleha.cli.monorepo_cli import monorepo_group  # noqa: E402
+from saleha.cli.release_cli import release_cmd  # noqa: E402
+from saleha.cli.soul_cli import soul_group  # noqa: E402
+from saleha.cli.start_cli import start_cmd  # noqa: E402
 
 cli.add_command(monorepo_group)
 cli.add_command(dogfood_cmd)

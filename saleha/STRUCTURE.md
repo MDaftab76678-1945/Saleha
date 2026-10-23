@@ -47,6 +47,7 @@ whole repo (~450 real references) was rewritten to the new dotted path.
 | Category | Modules |
 | --- | --- |
 | `cognitive/` | `causal_world_model`, `cpg_context_slicer`, `neuro_symbolic_engine`, `padic_ultrametric`, `persona_debate`, `soul_engine` |
+| `clone/` | `clone_pipeline` |
 | `graph/` | `codebase_indexer`, `dependency_graph`, `graph_memory`, `hypergraph_indexer`, `multi_repo_graph`, `system1_scout` |
 | `harness/` | `approval_gate`, `benchmark_harness`, `code_executor`, `sandbox_runner`, `swebench_runner`, `test_runner` |
 | `loop/` | `agentic_loop`, `deliberation_engine`, `recursive_solver`, `tot_orchestrator` |
