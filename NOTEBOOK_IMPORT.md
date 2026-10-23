@@ -12959,3 +12959,71 @@ installed; the REST server process has no autostart (its mcp_api start
 endpoint exists and is per-request); deep native analysis still needs
 Ghidra/Hopper (not installed -- built-in static PE/JS/.NET/website tools
 work without one).
+
+
+## Pass -- `saleha clone`: evidence -> spec -> diff -> build, proven on a real artifact
+
+Built the `/clone` pipeline that AGENTS.md's direction called for (REA
+evidence -> feature spec -> gap diff -> swarm build), as
+`saleha/core/clone/clone_pipeline.py` + `saleha/cli/commands/clone_cmd.py`
+(registered in the shared Click group; STRUCTURE.md gained the `clone/`
+row).
+
+Stage contract, each returning done/failed/unavailable/skipped with a real
+reason and `success` true only when evidence, spec and diff all finished:
+
+- evidence: starts the `rea` server if configured, picks an analyzer by
+  target type. Two constraints found by running it, not by reading:
+  (a) REA's JavaScript analyzer accepts only a directory or .asar -- a
+  loose .js came back `unsupported_target`; a single JS file is now copied
+  byte-for-byte into a temp extracted-app dir (original sha256 recorded in
+  the stage data, copy deleted in a finally); (b) a full application graph
+  for a 1.9 MB bundle exceeds REA's own 10 MB stdio budget --
+  `resource_constraint` -- so analysis runs with `detail: summary` +
+  `max_semantic_nodes: 2000` (12.5k chars, coverage + limitations
+  included), and if a tool still overflows, the same session's
+  `get_evidence_bundle` summary is used (verified cross-session: retained
+  evidence is session-scoped, a restarted server reports 0 records, so the
+  fallback must run before the session drops).
+- spec: local model only; provider down, model call failure, unparseable
+  output and an empty feature list are four distinct failures -- no
+  invented inventory, diff is skipped when spec did not finish.
+- diff: pure Python against the registered Click commands; name heuristic
+  is stated in the stage detail (plural-stem word overlap >= 0.5 or a
+  whole >=5-char command name inside the feature). Two real Saleha
+  commands (`agents`, `plan`) matched test fixtures, which is how the
+  ratio rule got its floor: one word out of four is not coverage.
+- build (opt-in --build): the real AgentLoop with allow_write, its own
+  test gate; skipped and labelled when not requested.
+
+Evidence, first real run on REA's own bundle
+(`dist/cli-runtime/cli.js`, sha256 d1f277ab046fb00c2c9a788db67877c85d30097f0510fb51f698e606b37ad9d0):
+exit 0, `success: true`; evidence 12505 chars (repackaged, single file
+copied unchanged); spec 36 features from qwen2.5-coder:3b; diff 36 vs 176
+Saleha commands, 4 matched, 32 gaps; build skipped. The first real run
+failed honestly (unsupported_target, exit 1) before the repackaging fix --
+both the failure and the fix were observed, not assumed.
+
+While touching `cli/commands/__init__.py` (one registration line), its 48
+ruff diagnostics were proven identical at HEAD (`git show HEAD:... |
+ruff check --stdin-filename`) and then cleared: E402 per-line noqa (the
+registration imports MUST run after the `cli` group exists -- the file
+documents this), F401 in the TYPE_CHECKING surface as explicit `X as X`
+re-exports, four renamed/multi-name imports kept as-is with noqa so no
+module attribute changes. Command sweep (every registered command's
+callback resolution) green afterwards -- that sweep is the proof the
+registration block still works.
+
+Evidence: `saleha/tests/cli/test_clone_cmd.py` 21 passed (stage honesty,
+repackage lifecycle incl. temp-dir deletion and sha256, both budget
+fallback paths, refused/empty/unavailable spec cases, command rendering
+and --json); sweep + self-building 29 passed; ruff clean on all touched
+files; preflight green (5 files, docs 32 checked); full suite run
+recorded below.
+
+Open: `--build` has not been exercised end-to-end against real gaps (its
+test mocks the loop; a real run writes code and needs the repo's own test
+gate); feature quality leans on the local 3B model (the real run's
+inventory was technical and honest but internal); the diff heuristic
+under-reports gaps when feature wording differs wildly from command
+names.

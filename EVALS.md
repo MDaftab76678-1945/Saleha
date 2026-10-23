@@ -8,9 +8,12 @@ memory, or another machine. Re-running a command replaces its row.
 
 - Windows, `.venv` (Python 3.14), Ollama at the normalized base URL
   `http://127.0.0.1:11434` (`saleha.core.platform.ollama_endpoint`).
-- Hardware: 16 GB RAM, Intel UHD graphics (no CUDA). Anything above ~4B
-  parameters offloads to CPU and runs slowly; that is reflected in the
-  durations.
+- Hardware: 16 GB RAM, RTX 3050 laptop GPU with 6 GB VRAM (nvidia-smi:
+  6144 MiB) plus Intel UHD integrated graphics. An earlier version of this
+  line recorded only the UHD device and said "no CUDA" -- WMI lists the
+  integrated adapter first and that reading was taken from it. The
+  durations below are what those runs actually took and are unchanged;
+  nothing here has been re-measured against the correction.
 - Sampling: temperature 0, seed 7 (`real_task_bench.generate` defaults).
 - Per-call timeout: 180 s -- a per-read socket timeout, not a total deadline
   (see caveats).
