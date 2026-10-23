@@ -12702,3 +12702,33 @@ Also noted for the record: `rtl/check_drc.py` in the same chat hardcodes the
 DRC "actual" values (`"actual": 62.5` etc.) instead of reading them from the
 netlist, so it always passes. That is the rubber-stamp pattern this repo's
 history is full of; it was not copied.
+
+## Pass -- SEC-DED wired into the IPC ring buffer (D1)
+
+The ported code moved from reference library to live data path:
+`saleha/core/ipc/native_ring_buffer.py` now stores every packet as a
+marker byte plus a Hamming (72,64) SEC-DED codeword chain (codeword 0
+carries the payload length, the rest carry data), encoded on push and
+decoded on pop, above both the native Rust DLL backend and the Python
+fallback.
+
+- A single flipped bit anywhere in the codeword chain is corrected; a
+  double flip raises `CorruptPacketError` -- loudly, never a silent wrong
+  payload and never a fake "buffer empty".
+- The first draft kept the length in a raw 2-byte header, where one
+  header-bit flip silently truncated the payload. The brute-force
+  single-bit test caught it before commit; the length now lives inside
+  codeword 0 and every bit of it corrects.
+- Largest protected payload is 216 bytes (1 marker byte + 28 codewords of
+  9 fit the 256-byte hardware frame; one of those codewords is the
+  length).
+- Consumer `AgentLoop.drain_telemetry_events` skips a corrupt frame and
+  increments `telemetry_corrupt_packets`: telemetry is best-effort, but
+  wedging the drain or dropping the corruption silently would both be
+  lies.
+
+Evidence: `saleha/tests/core_ipc/test_native_ring_buffer.py` -- round
+trips on both backends, brute force over every single-bit flip in the
+codeword chain, double-bit flips raise and consume the packet, truncation
+bounds, drain skip-and-count. `saleha/tests/agents/test_agentic_loop_substrate.py`
+stays green. Preflight gate green.

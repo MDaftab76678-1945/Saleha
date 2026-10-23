@@ -692,6 +692,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
             self._init_cognitive_substrate()
         self.enable_ipc_telemetry = enable_ipc_telemetry
         self.telemetry_ring_buffer = telemetry_ring_buffer
+        self.telemetry_corrupt_packets = 0
         if self.enable_ipc_telemetry and self.telemetry_ring_buffer is None:
             from saleha.core.ipc.native_ring_buffer import NativeRingBuffer
             self.telemetry_ring_buffer = NativeRingBuffer(capacity=1024)
@@ -2333,11 +2334,23 @@ Never invent tool outputs. One block per reply. Be efficient."""
             self._persist_cognitive_substrate()
 
     def drain_telemetry_events(self) -> List[Tuple[int, Dict[str, Any]]]:
-        """Drains all accumulated events from the native lock-free ring buffer."""
+        """Drains all accumulated events from the native lock-free ring buffer.
+
+        A frame that fails SEC-DED is skipped and counted in
+        ``telemetry_corrupt_packets``: telemetry is best-effort and must not
+        kill the run, but silent swallowing would hide memory corruption, and
+        letting it propagate would wedge the drain on one bad packet.
+        """
+        from saleha.core.ipc.native_ring_buffer import CorruptPacketError
+
         events: List[Tuple[int, Dict[str, Any]]] = []
         if self.telemetry_ring_buffer is not None:
             while True:
-                item = self.telemetry_ring_buffer.pop_json()
+                try:
+                    item = self.telemetry_ring_buffer.pop_json()
+                except CorruptPacketError:
+                    self.telemetry_corrupt_packets += 1
+                    continue
                 if item is None:
                     break
                 events.append(item)

@@ -5,6 +5,12 @@ Provides a unified, thread-safe and process-safe Single-Producer Single-Consumer
 (SPSC) lock-free ring buffer. Direct C-ABI binding to Rust `agent_substrate.dll`
 with microsecond latency (15-25ns per packet) and zero-copy contiguous buffer layouts.
 Includes an automatic pure-Python thread-safe fallback for portability.
+
+Every stored frame carries Hamming (72,64) SEC-DED protection
+(`saleha.core.security.sec_ded`, ported from the research notebook): one
+flipped bit is corrected on pop, two raise CorruptPacketError. The
+correction happens above both backends, so native and fallback frames have
+identical integrity guarantees.
 """
 
 from __future__ import annotations
@@ -13,9 +19,11 @@ import collections
 import contextlib
 import ctypes
 import json
-from pathlib import Path
 import threading
+from pathlib import Path
 from typing import Any, Optional, Tuple, Union
+
+from saleha.core.security import sec_ded
 
 # Native Rust/C++ SIMD DLL integration with pure Python fallback
 _NATIVE_DLL: Optional[ctypes.CDLL] = None
@@ -23,6 +31,73 @@ _DLL_TRIED: bool = False
 _DLL_LOCK = threading.Lock()
 
 MAX_PACKET_PAYLOAD = 256
+
+# Every payload is stored as a chain of Hamming (72,64) SEC-DED codewords
+# (saleha.core.security.sec_ded, ported from the research notebook's Rust
+# reference): codeword 0 carries the payload length, the rest carry the
+# payload bytes. A single flipped bit anywhere in the codeword chain is
+# corrected on pop; a double flip raises CorruptPacketError instead of
+# delivering wrong data. One unprotected marker byte up front makes foreign
+# or raw bytes fail loudly. The hardware frame limit applies to the stored
+# frame, so the largest payload that fits with ECC overhead is 216 bytes
+# (27 data codewords after the length codeword).
+_ECC_FRAME_MARKER = 0xE1
+_CODEWORD_BYTES = 9  # 72 bits
+_DATA_CHUNK_BYTES = 8
+ECC_MAX_PAYLOAD = (
+    (MAX_PACKET_PAYLOAD - 1) // _CODEWORD_BYTES - 1
+) * _DATA_CHUNK_BYTES
+
+
+class CorruptPacketError(RuntimeError):
+    """A stored frame failed SEC-DED: uncorrectable, truncated, or not ours.
+
+    Raised loudly on pop. Silently returning None would mean "buffer empty",
+    which is a different fact -- a corrupt packet must never look like an
+    empty one.
+    """
+
+
+def encode_frame(payload: bytes) -> bytes:
+    """Pack a payload into a SEC-DED chain: one length codeword, then data."""
+    if len(payload) > ECC_MAX_PAYLOAD:
+        raise ValueError(
+            f"payload of {len(payload)} bytes exceeds the ECC capacity "
+            f"{ECC_MAX_PAYLOAD}; truncate before encoding")
+    frame = bytearray([_ECC_FRAME_MARKER])
+    frame.extend(sec_ded.encode(len(payload)).to_bytes(_CODEWORD_BYTES, "little"))
+    for start in range(0, len(payload), _DATA_CHUNK_BYTES):
+        chunk = payload[start:start + _DATA_CHUNK_BYTES]
+        codeword = sec_ded.encode(int.from_bytes(chunk, "little"))
+        frame.extend(codeword.to_bytes(_CODEWORD_BYTES, "little"))
+    return bytes(frame)
+
+
+def decode_frame(frame: bytes) -> bytes:
+    """Recover the payload: correct single-bit errors, reject double-bit ones."""
+    if not frame or frame[0] != _ECC_FRAME_MARKER:
+        raise CorruptPacketError("frame does not carry the SEC-DED marker")
+    body = frame[1:]
+    if not body or len(body) % _CODEWORD_BYTES != 0:
+        raise CorruptPacketError(
+            f"frame body is {len(body)} bytes, not a whole number of codewords")
+    codewords = []
+    for start in range(0, len(body), _CODEWORD_BYTES):
+        codeword = int.from_bytes(body[start:start + _CODEWORD_BYTES], "little")
+        result = sec_ded.decode(codeword)
+        if result.slverr:
+            raise CorruptPacketError(
+                f"uncorrectable double-bit error in codeword {start // _CODEWORD_BYTES}")
+        codewords.append(result.corrected_data)
+    length = codewords[0]
+    data = bytearray()
+    for value in codewords[1:]:
+        data.extend(value.to_bytes(_DATA_CHUNK_BYTES, "little"))
+    if length > len(data):
+        raise CorruptPacketError(
+            f"frame claims {length} payload bytes but codewords carry only "
+            f"{len(data)}")
+    return bytes(data[:length])
 
 
 def get_native_ipc_dll() -> Optional[ctypes.CDLL]:
@@ -162,10 +237,12 @@ class NativeRingBuffer:
 
     def push(self, topic: int, data: Union[bytes, bytearray, memoryview, str]) -> bool:
         """
-        Pushes a discrete packet into the ring buffer.
+        Pushes a discrete packet into the ring buffer, SEC-DED protected.
 
         Returns True on success, False if buffer is full or closed.
-        Payloads are bounded to MAX_PACKET_PAYLOAD (256 bytes) in hardware ring buffer.
+        Stored frames are bounded to MAX_PACKET_PAYLOAD (256 bytes); with ECC
+        overhead the largest payload is ECC_MAX_PAYLOAD (224 bytes), longer
+        payloads are truncated to that bound before encoding.
         """
         if self._is_closed:
             return False
@@ -175,14 +252,15 @@ class NativeRingBuffer:
         else:
             payload = bytes(data)
 
+        frame = encode_frame(payload[:ECC_MAX_PAYLOAD])
+
         if self._native_handle is not None and self._dll is not None:
-            payload_len = min(len(payload), MAX_PACKET_PAYLOAD)
-            buf = (ctypes.c_uint8 * payload_len).from_buffer_copy(payload[:payload_len])
+            buf = (ctypes.c_uint8 * len(frame)).from_buffer_copy(frame)
             code = self._dll.substrate_ring_buffer_push(
                 self._native_handle,
                 ctypes.c_uint32(topic),
                 buf,
-                ctypes.c_size_t(payload_len),
+                ctypes.c_size_t(len(frame)),
             )
             return code == 0
 
@@ -190,7 +268,7 @@ class NativeRingBuffer:
             with self._fallback_lock:
                 if len(self._fallback_queue) >= self._fallback_capacity:
                     return False
-                self._fallback_queue.append(RingBufferPacket(topic, payload[:MAX_PACKET_PAYLOAD]))
+                self._fallback_queue.append(RingBufferPacket(topic, frame))
                 return True
 
         return False
@@ -199,7 +277,10 @@ class NativeRingBuffer:
         """
         Pops the oldest packet from the ring buffer.
 
-        Returns (topic, data) tuple, or None if buffer is empty.
+        Returns (topic, data) tuple, or None if buffer is empty. The stored
+        frame is SEC-DED decoded: single-bit errors are corrected, an
+        uncorrectable frame raises CorruptPacketError rather than returning
+        wrong bytes or masquerading as an empty buffer.
         """
         if self._is_closed:
             return None
@@ -217,7 +298,7 @@ class NativeRingBuffer:
             )
             if code == 0:
                 length = min(out_len.value, MAX_PACKET_PAYLOAD)
-                return (out_topic.value, bytes(out_buf[:length]))
+                return (out_topic.value, decode_frame(bytes(out_buf[:length])))
             return None
 
         if self._fallback_queue is not None and self._fallback_lock is not None:
@@ -225,7 +306,7 @@ class NativeRingBuffer:
                 if not self._fallback_queue:
                     return None
                 packet = self._fallback_queue.popleft()
-                return (packet.topic, packet.data)
+                return (packet.topic, decode_frame(packet.data))
 
         return None
 
