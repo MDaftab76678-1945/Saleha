@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Saleha Marketplace (`@saleha/marketplace`)
 
-## Getting Started
+A Next.js storefront for production-ready autonomous agents: browse listings
+that are manifest-verified, risk-scored and sandbox-tested, try each agent in
+a sandbox before buying, and pay by card (Stripe) or x402.
 
-First, run the development server:
+Untrusted agent code never runs on the web server. Real runs execute in
+Docker (network-restricted, read-only bind mount, cap-drop, pids/memory
+limits -- see `src/lib/sandbox-exec.ts`). When Docker is unavailable the run
+is labelled SIMULATED with deterministic output and is never graded as a
+real result.
+
+## Requirements
+
+- Node.js 22+, pnpm (install from the repo root workspace)
+- PostgreSQL (schema: `prisma/schema.prisma`, migrations: `prisma/migrations/`)
+- Docker -- optional; needed only for REAL sandbox runs
+
+## Setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install                # from the repo root
+cp .env.example .env        # then fill in the values (see below)
+pnpm db:migrate
+pnpm db:seed
+pnpm dev                    # http://localhost:3002
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Environment variables
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Name | What it is for |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `AUTH_SECRET` | Session/token signing secret (jose) |
+| `APP_URL` | Base URL the app is served on (callbacks, webhooks) |
+| `DEV_SHOW_RESET_LINK` | Dev-only: show the password-reset link instead of emailing |
+| `NEXT_PUBLIC_APP_NAME` | Display name in the UI |
+| `STRIPE_SECRET_KEY` | Stripe card payments (server side) |
+| `STRIPE_WEBHOOK_SECRET` | Verifies Stripe webhooks |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe checkout (browser side) |
+| `X402_PAY_TO` | x402 (crypto) payment destination address |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`.env` is gitignored; only `.env.example` (names, no secrets) is committed.
 
-## Learn More
+## Tests
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test:e2e               # Playwright
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Note: `pnpm dev` serves on port 3002, while the e2e suite builds and starts a
+production server on port 3000 (`playwright.config.ts`). Different ports on
+purpose -- do not "fix" one to match the other without checking both.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Local artifacts (gitignored, safe to delete)
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `.env` -- real secrets
+- `sandbox/out/` -- per-run sandbox output directories
+- `run-server.log` -- dev-server log
