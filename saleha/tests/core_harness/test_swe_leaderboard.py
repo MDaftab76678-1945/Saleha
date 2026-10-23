@@ -109,14 +109,56 @@ class RealScoringTests(unittest.TestCase):
         self.assertEqual(report.passed, 1)
         self.assertEqual(report.pass_rate, 100.0)
 
-    def test_unreachable_model_is_a_failure_not_a_default(self) -> None:
+    def test_unreachable_model_is_a_refusal_not_a_score(self) -> None:
+        # Every call failed at the transport layer, so nothing was measured.
+        # The report must refuse (did_run=False + reason) rather than publish
+        # "0/1 passed" as if the model had tried and failed at coding -- that
+        # misread is exactly how a budget timeout becomes a fake capability
+        # number. This test previously pinned the opposite: did_run=True with
+        # a 0/N score for a model that never answered.
         task = next(t for t in TASKS if t.task_id == "safe_divide")
         with mock.patch("saleha.core.harness.real_task_bench.generate",
                         side_effect=OSError("connection refused")):
             report = run_benchmark(model="fake", tasks=[task])
-        self.assertTrue(report.did_run)
+        self.assertFalse(report.did_run)
         self.assertEqual(report.passed, 0)
+        self.assertEqual(report.pass_rate, 0.0)
+        self.assertIn("no call reached the model", report.refused_reason)
+        self.assertIn("connection refused", report.refused_reason)
         self.assertIn("model call failed", report.outcomes[0].error)
+        self.assertIn("Did not run", report.summary_line())
+
+    def test_partial_transport_failure_still_measures_what_answered(self) -> None:
+        # Mixed case: one call reached the model, one did not. The run did
+        # measure something, so did_run stays True and the unanswered task
+        # is a failure carrying its transport error.
+        task = next(t for t in TASKS if t.task_id == "safe_divide")
+        good = "```python\ndef safe_divide(a, b):\n    return None if b == 0 else a / b\n```"
+        with mock.patch("saleha.core.harness.real_task_bench.generate",
+                        side_effect=[OSError("connection refused"), good]):
+            report = run_benchmark(model="fake", tasks=[task, task])
+        self.assertTrue(report.did_run)
+        self.assertEqual(report.passed, 1)
+        self.assertIn("model call failed", report.outcomes[0].error)
+        self.assertEqual(report.outcomes[1].error, "")
+
+    def test_think_flag_reaches_the_generate_call(self) -> None:
+        # A reasoning model with its default thinking phase burns the whole
+        # budget and every call times out; the knob must reach the API.
+        task = next(t for t in TASKS if t.task_id == "safe_divide")
+        good = "```python\ndef safe_divide(a, b):\n    return None if b == 0 else a / b\n```"
+        with mock.patch("saleha.core.harness.real_task_bench.generate",
+                        return_value=good) as gen:
+            run_benchmark(model="fake", tasks=[task], think=False)
+        self.assertEqual(gen.call_args.kwargs.get("think"), False)
+
+    def test_default_think_is_left_to_the_model(self) -> None:
+        task = next(t for t in TASKS if t.task_id == "safe_divide")
+        good = "```python\ndef safe_divide(a, b):\n    return None if b == 0 else a / b\n```"
+        with mock.patch("saleha.core.harness.real_task_bench.generate",
+                        return_value=good) as gen:
+            run_benchmark(model="fake", tasks=[task])
+        self.assertIsNone(gen.call_args.kwargs.get("think"))
 
     def test_model_own_demo_code_is_stripped_before_execution(self) -> None:
         # A model appending its own (wrong) test used to fail a correct answer.
@@ -163,6 +205,16 @@ class LocalTaskBenchmarkTests(unittest.TestCase):
         # not: "saleha local_tasks (not SWE-bench)".
         self.assertIn("local_tasks", run.metadata["benchmark"])
         self.assertIn("not SWE-bench", run.metadata["benchmark"])
+
+    def test_refused_run_is_recorded_as_refused_not_as_zero(self) -> None:
+        task = next(t for t in TASKS if t.task_id == "safe_divide")
+        with mock.patch("saleha.core.harness.real_task_bench.TASKS", [task]), \
+             mock.patch("saleha.core.harness.real_task_bench.generate",
+                        side_effect=OSError("connection refused")):
+            run = self.bench.run_suite(model="fake")
+        self.assertFalse(run.metadata["did_run"])
+        self.assertIn("REFUSED", run.notes)
+        self.assertIn("no call reached the model", run.notes)
 
     def test_task_results_carry_the_real_generated_code(self) -> None:
         task = next(t for t in TASKS if t.task_id == "safe_divide")

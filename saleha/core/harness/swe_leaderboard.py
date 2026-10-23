@@ -20,8 +20,10 @@ submission format** as "Pass@1 Rate: 100.00%".
 Calls `real_task_bench.run_benchmark()`, which sends each task's prompt to a
 real local model, strips the model's own demo code, executes the result in a
 subprocess against a test that has been verified to fail on wrong code, and
-reports what actually passed. A model that is unreachable produces a failure
-with its transport error, not a default.
+reports what actually passed. A model that never answers (no call reaches it)
+is recorded as a refusal with its transport error; a partially reachable one
+carries the transport error on each unanswered task. Neither becomes a
+default.
 
 The name is kept for its callers but the module no longer claims any relation
 to SWE-bench: it runs twelve small self-contained problems, and says so.
@@ -62,15 +64,24 @@ class LocalTaskBenchmark:
 
     def run_suite(self, model: str = DEFAULT_MODEL,
                   limit: Optional[int] = None,
-                  on_task: Optional[Callable[..., Any]] = None) -> BenchmarkRun:
+                  on_task: Optional[Callable[..., Any]] = None,
+                  think: Optional[bool] = None,
+                  tasks: Optional[List[Any]] = None,
+                  suite: str = "local_tasks") -> BenchmarkRun:
         """Run every task against a real model and record the result.
 
-        A run that refuses to start (because a test cannot fail) or whose
-        model was unreachable is recorded with its real solved count -- zero
-        -- never with a default.
+        A run that refuses to start (a test that cannot fail) or in which no
+        call reached the model is recorded with ``did_run=False`` and its
+        refusal reason as the note -- never with a score.
+
+        ``tasks`` selects the task list (default: the local suite; pass
+        ``HARD_TASKS`` for the harder train/held-out suite) and ``suite`` is
+        the name recorded with the run -- the two must be kept in step by
+        the caller.
         """
         report: BenchRunReport = run_benchmark(model=model, limit=limit,
-                                               on_task=on_task)
+                                               on_task=on_task, think=think,
+                                               tasks=tasks)
 
         notes = report.summary_line()
         if not report.did_run:
@@ -78,14 +89,14 @@ class LocalTaskBenchmark:
 
         return self.reporter.record_run(
             model=model,
-            suite="local_tasks",
+            suite=suite,
             total=report.total,
             solved=report.passed,
             avg_time_sec=(report.total_sec / report.total) if report.total else 0.0,
             notes=notes,
             metadata={
                 "did_run": report.did_run,
-                "benchmark": "saleha local_tasks (not SWE-bench)",
+                "benchmark": f"saleha {suite} (not SWE-bench)",
                 "results": [
                     {
                         "task_id": o.task_id,
@@ -112,12 +123,13 @@ class LocalTaskBenchmark:
             ))
         return out
 
-    def preflight(self) -> Dict[str, Any]:
+    def preflight(self, tasks: Optional[List[Any]] = None) -> Dict[str, Any]:
         """Which tests cannot fail, if any. A benchmark whose tests always
         pass measures nothing, so this is checked before every run."""
-        broken = verify_tests_can_fail()
+        task_list = list(tasks) if tasks is not None else list(TASKS)
+        broken = verify_tests_can_fail(task_list)
         return {
-            "total_tasks": len(TASKS),
+            "total_tasks": len(task_list),
             "tests_that_cannot_fail": broken,
             "usable": not broken,
         }

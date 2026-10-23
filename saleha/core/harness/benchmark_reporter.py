@@ -50,7 +50,7 @@ class BenchmarkRun:
     run_id: str
     timestamp: str
     model: str
-    suite: str              # "swe_bench" | "humaneval" | "custom"
+    suite: str              # "local_tasks" | "hard_tasks" (see best_score)
     total_tasks: int
     solved: int
     score_pct: float
@@ -114,12 +114,51 @@ class BenchmarkReporter:
                     runs.append(run)
         return runs
 
+    @staticmethod
+    def _full_suite_size(suite: str) -> Optional[int]:
+        """Task count a complete run of this suite must have, if known."""
+        from saleha.core.harness.hard_task_bench import HARD_TASKS
+        from saleha.core.harness.real_task_bench import TASKS
+        if suite == "local_tasks":
+            return len(TASKS)
+        if suite == "hard_tasks":
+            return len(HARD_TASKS)
+        return None
+
+    def qualifying_runs(self, suite: str = "local_tasks") -> List[BenchmarkRun]:
+        """Runs whose score may back a claim.
+
+        Excluded on purpose:
+
+        - partial runs -- a 3/3 `--limit` run must not out-rank (or replace)
+          a full suite; before this check, `benchmark-public` headlined
+          "Best recorded local pass rate: 100.00%" straight from a 3-task
+          limit run while the caption under it promised twelve problems;
+        - runs without execution provenance -- entries recorded before the
+          engine started writing ``metadata.did_run``, which cannot show
+          whether a model was ever called. The raw history stays in the
+          file; only the headline refuses to be sourced from it.
+        """
+        size = self._full_suite_size(suite)
+        good = []
+        for run in self.load_runs(suite=suite):
+            if run.metadata.get("did_run") is not True:
+                continue
+            if size is not None and run.total_tasks != size:
+                continue
+            good.append(run)
+        return good
+
     def best_score(self, suite: str = "local_tasks") -> Optional[float]:
-        """Return the best score ever achieved on a suite."""
-        runs = self.load_runs(suite=suite)
+        """Best score among runs that can actually support the claim."""
+        runs = self.qualifying_runs(suite=suite)
         if not runs:
             return None
         return max(r.score_pct for r in runs)
+
+    def excluded_run_count(self, suite: str = "local_tasks") -> int:
+        """How many recorded runs are kept in the file but not in the number."""
+        return len(self.load_runs(suite=suite)) - len(self.qualifying_runs(suite))
 
     def generate_leaderboard_report(self, saleha_score: Optional[float] = None) -> str:
         """Report Saleha's own best local score, then the published SWE-bench
@@ -130,12 +169,19 @@ class BenchmarkReporter:
         project has not earned.
         """
         best = saleha_score if saleha_score is not None else self.best_score()
+        excluded = 0 if saleha_score is not None else self.excluded_run_count()
         lines = ["\nSaleha local task benchmark (real_task_bench.py)",
                  "=" * 58]
         if best is None:
             lines.append("  No run recorded yet. Run `saleha benchmark-local` first.")
         else:
             lines.append(f"  Best recorded local pass rate: {best:.2f}%")
+            if excluded:
+                lines.append(
+                    f"  ({excluded} older entr{'y' if excluded == 1 else 'ies'} "
+                    f"kept in the history file but not in this number: partial "
+                    f"runs, or recorded before the engine tracked whether a "
+                    f"model was called)")
         lines += [
             "  Twelve small self-contained problems on one machine.",
             "",
@@ -154,14 +200,19 @@ class BenchmarkReporter:
         return "\n".join(lines)
 
     def generate_badge_markdown(self, suite: str = "local_tasks") -> str:
-        """Generate a README badge for best benchmark score."""
+        """Generate a README badge for best benchmark score.
+
+        The badge is labelled with the suite it actually measured. It used
+        to say "SWE-bench" regardless of suite -- a local-suite number
+        wearing the name of a benchmark this project has never run.
+        """
         best = self.best_score(suite=suite)
         if best is None:
-            return "![SWE-bench](https://img.shields.io/badge/SWE--bench-Not%20Run-lightgrey.svg)"
+            return f"![benchmark](https://img.shields.io/badge/{suite.replace('_', '--')}-Not%20Run-lightgrey.svg)"
         color = "brightgreen" if best >= 20 else "yellow" if best >= 10 else "red"
         score_str = f"{best:.1f}%25"
-        label = f"SWE--bench%20{suite.replace('_', '--')}"
-        return f"![SWE-bench](https://img.shields.io/badge/{label}-{score_str}-{color}.svg)"
+        label = suite.replace("_", "--")
+        return f"![benchmark](https://img.shields.io/badge/{label}-{score_str}-{color}.svg)"
 
 
 # Global instance

@@ -167,19 +167,37 @@ def sandbox_selfcheck_cmd(limit: int, list_only: bool, as_json: bool) -> None:
 @click.option('--model', '-m', default=None, help='Ollama model to benchmark')
 @click.option('--limit', '-l', default=None, type=int, help='Limit number of tasks')
 @click.option('--preflight', is_flag=True, help='Only check that every test can fail')
-def benchmark_local_cmd(model: str, limit: int, preflight: bool) -> None:
+@click.option('--suite', type=click.Choice(['local', 'hard']), default='local',
+              help='local = 12 easy tasks; hard = 24 train/held-out tasks')
+@click.option('--think/--no-think', 'think', default=None,
+              help='Reasoning models: --no-think disables the thinking phase. '
+                   'Default is the model default; a thinking model with a tight '
+                   'budget can time out on every task and that is reported as '
+                   'a refusal, not a score.')
+def benchmark_local_cmd(model: str, limit: int, preflight: bool,
+                        suite: str, think: Optional[bool]) -> None:
     """Run Saleha's local task benchmark against a real model.
 
     Twelve small self-contained problems, each with a test verified to fail
     on wrong code before the run starts. Not SWE-bench, not a leaderboard.
+    Measured scores: EVALS.md.
 
     Example: saleha benchmark-local -m qwen2.5-coder:3b
+    Example: saleha benchmark-local -m qwen3.5:4b --no-think
+    Example: saleha benchmark-local -m qwen2.5-coder:3b --suite hard
     """
     from saleha.core.harness.real_task_bench import DEFAULT_MODEL
     from saleha.core.harness.swe_leaderboard import local_benchmark
 
+    tasks = None
+    suite_name = 'local_tasks'
+    if suite == 'hard':
+        from saleha.core.harness.hard_task_bench import HARD_TASKS
+        tasks = list(HARD_TASKS)
+        suite_name = 'hard_tasks'
+
     if preflight:
-        pre = local_benchmark.preflight()
+        pre = local_benchmark.preflight(tasks)
         if pre['usable']:
             console.print(f"[green]All {pre['total_tasks']} tests fail on wrong code, as they must.[/]")
         else:
@@ -188,14 +206,15 @@ def benchmark_local_cmd(model: str, limit: int, preflight: bool) -> None:
         return
 
     chosen = model or DEFAULT_MODEL
-    console.print(f'[cyan]Running local task benchmark against[/] [yellow]{chosen}[/][cyan]...[/]')
+    console.print(f'[cyan]Running {suite} benchmark against[/] [yellow]{chosen}[/][cyan]...[/]')
 
     def _report(outcome):
         mark = '[green]PASS[/]' if outcome.passed else '[red]FAIL[/]'
         detail = f'  {outcome.error}' if outcome.error else ''
         console.print(f'  {outcome.task_id:<24} {mark}  ({outcome.duration_sec}s){detail}')
 
-    run = local_benchmark.run_suite(model=chosen, limit=limit, on_task=_report)
+    run = local_benchmark.run_suite(model=chosen, limit=limit, on_task=_report,
+                                    think=think, tasks=tasks, suite=suite_name)
 
     if not run.metadata.get('did_run', True):
         console.print(Panel(f'[yellow]Benchmark did not run.[/]\n{run.notes}', border_style='yellow'))
@@ -205,8 +224,9 @@ def benchmark_local_cmd(model: str, limit: int, preflight: bool) -> None:
         f'[bold cyan]Passed:[/] {run.solved}/{run.total_tasks}  '
         f'([bold]{run.score_pct:.1f}%[/])\n'
         f'[bold cyan]Model:[/] {run.model}\n'
-        f'[dim]Twelve small self-contained problems on one machine. '
-        f'Not SWE-bench, not a leaderboard position.[/]',
+        f'[dim]Self-contained problems on one machine, each test verified '
+        f'to fail on wrong code. Not SWE-bench, not a leaderboard '
+        f'position. Scores: EVALS.md[/]',
         border_style='cyan'))
 
 

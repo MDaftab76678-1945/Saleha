@@ -119,6 +119,7 @@ Never quote a pass/fail count from memory or from a doc. Run the suite.
 | `saleha/tests/` | The suite |
 | `.agents/scripts/preflight_lint.py` | The commit gate |
 | `NOTEBOOK_IMPORT.md` | Audit ledger -- one section per pass, with evidence |
+| `EVALS.md` | Measured model benchmark scores, each with its reproduce command |
 | `SALEHA.md` | Read by Saleha's own agent loop into its LLM prompt; keep short, it is truncated |
 | `ORCHESTRATOR.md` | Architecture; section 8 indexes unaudited files |
 | `COORDINATION.md` | Multi-agent notes (gitignored) |

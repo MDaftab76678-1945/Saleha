@@ -1,10 +1,11 @@
 """
 Saleha Core: harder task benchmark with a train / held-out split.
 
-`real_task_bench` is too easy to measure improvement on: qwen2.5-coder:3b
-already scores 11/12 there, so a model that got better could not show it.
-These tasks are chosen to sit in the 3B model's failure range (parsing,
-dynamic programming, graphs, stateful classes, edge-heavy string work).
+`real_task_bench` is too easy to measure improvement on: the small local
+models already saturate it, so a model that got better could not show it.
+These tasks are chosen to sit in their failure range (parsing, dynamic
+programming, graphs, stateful classes, edge-heavy string work). Current
+measured scores live in EVALS.md -- do not put counts here; they rot.
 
 Same rules as real_task_bench, plus one:
 

@@ -393,11 +393,23 @@ def verify_tests_can_fail(tasks: Optional[List[Task]] = None) -> List[str]:
 def run_benchmark(model: str = DEFAULT_MODEL,
                   tasks: Optional[List[Task]] = None,
                   limit: Optional[int] = None,
-                  on_task: Optional[Callable[[TaskOutcome], Any]] = None) -> BenchRunReport:
+                  on_task: Optional[Callable[[TaskOutcome], Any]] = None,
+                  think: Optional[bool] = None) -> BenchRunReport:
     """Run every task against a real model and report what actually passed.
 
     Refuses to run -- rather than reporting a score -- if any test passes
-    against its own deliberately wrong implementation.
+    against its own deliberately wrong implementation, or if not one call
+    reached the model at all. A run where every call failed at the transport
+    layer measured nothing, so it reports ``did_run=False`` with the reason;
+    only the mixed case (some calls reached the model) counts unanswered
+    tasks as failures.
+
+    ``think`` is passed straight to the Ollama API: ``False`` disables the
+    thinking phase of reasoning models (qwen3, qwen3.5, deepseek-r1), None
+    leaves the model's default alone. Without this knob a thinking model
+    burns its whole budget thinking and every call times out -- which is a
+    fact about the budget, not about coding ability, and must not be
+    reported as 0/N.
     """
     task_list = list(tasks or TASKS)
     if limit:
@@ -416,7 +428,7 @@ def run_benchmark(model: str = DEFAULT_MODEL,
     for task in task_list:
         started = time.time()
         try:
-            reply = generate(task.prompt, model)
+            reply = generate(task.prompt, model, think=think)
         except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
             elapsed = round(time.time() - started, 1)
             outcome = TaskOutcome(task.task_id, False, elapsed,
@@ -435,6 +447,14 @@ def run_benchmark(model: str = DEFAULT_MODEL,
             on_task(outcome)
 
     report.total_sec = round(time.time() - run_start, 1)
+
+    if report.outcomes and all(
+            o.error.startswith("model call failed") for o in report.outcomes):
+        report.did_run = False
+        first = report.outcomes[0].error
+        report.refused_reason = (
+            f"no call reached the model -- all {len(report.outcomes)} failed "
+            f"at the transport layer (first: {first})")
     return report
 
 
