@@ -10,6 +10,10 @@ Provides pluggable model provider backends:
    GeminiProvider: Google Gemini API with a GEMINI_API_KEY (free AI Studio
    key). Selected by model names starting with "gemini" (e.g. "gemini",
    "gemini:gemini-3.8-flash", "gemini-3.1-pro-preview").
+   SalehaCloudProvider: Saleha's own subscription endpoint (PLAN.md P1).
+   Bearer-key HTTP against SALEHA_CLOUD_URL; selected by model names
+   "saleha-cloud" / "saleha-cloud:<model>". Never in the silent fallback
+   list -- only an explicit model name reaches it.
 4. FallbackChainProvider: Tries primary local provider, then gracefully falls back to cloud API or heuristic safe generator.
 5. MockProvider: Deterministic zero-latency provider for unit and integration testing.
 
@@ -17,6 +21,7 @@ Cloud is never used for a run with SALEHA_LOCAL_ONLY=1: the provider refuses
 and says so rather than falling back silently.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -39,6 +44,7 @@ from saleha.core.platform.circuit_breaker import (
     shared_breaker,
 )
 from saleha.core.platform.ollama_endpoint import ollama_base_url
+from saleha.core.platform.path_utils import get_saleha_home
 
 
 @dataclass
@@ -156,6 +162,14 @@ def _health_of(exc: Exception) -> Health:
     if isinstance(exc, (ValueError, OSError)):  # a malformed body, or the transport
         return Health.UNHEALTHY
     return Health.UNKNOWN
+
+
+def _safe_on_thinking(on_thinking: Optional[Callable[[str], None]], think: str) -> None:
+    """Hand a thinking chunk to a display hook; a broken hook never stops generation."""
+    if on_thinking is None:
+        return
+    with contextlib.suppress(Exception):
+        on_thinking(think)
 
 
 class OllamaProvider(ModelProvider):
@@ -431,10 +445,7 @@ class OllamaProvider(ModelProvider):
                     chunk = json.loads(line)
                     think = chunk.get("thinking", "")
                     if think and on_thinking is not None:
-                        try:
-                            on_thinking(think)
-                        except Exception:
-                            pass  # a display hook must never break generation
+                        _safe_on_thinking(on_thinking, think)
                     piece = chunk.get("response", "")
                     if piece:
                         accumulated.append(piece)
@@ -693,10 +704,10 @@ def _gemini_retry_delay(resp: Any) -> Optional[float]:
     except (ValueError, AttributeError):
         return None
     for d in details:
-        if isinstance(d, dict) and str(d.get("@type", "")).endswith("QuotaFailure"):
-            if any("PerDay" in str(v.get("quotaId", "")) for v in d.get("violations") or []
-                   if isinstance(v, dict)):
-                return float("inf")
+        if (isinstance(d, dict) and str(d.get("@type", "")).endswith("QuotaFailure")
+                and any("PerDay" in str(v.get("quotaId", "")) for v in d.get("violations") or []
+                        if isinstance(v, dict))):
+            return float("inf")
     for d in details:
         if isinstance(d, dict) and str(d.get("@type", "")).endswith("RetryInfo"):
             m = re.match(r"\s*([\d.]+)s\s*$", str(d.get("retryDelay", "")))
@@ -789,6 +800,156 @@ class GeminiProvider(ModelProvider):
         return bool(self.api_key) and not local_only()
 
 
+SALEHA_CLOUD_PREFIX = "saleha-cloud"
+SALEHA_CLOUD_URL_ENV = "SALEHA_CLOUD_URL"
+SALEHA_CLOUD_KEY_ENV = "SALEHA_API_KEY"
+SALEHA_CLOUD_MODEL_ENV = "SALEHA_CLOUD_MODEL"
+
+
+class SalehaCloudProvider(ModelProvider):
+    """Saleha's own cloud: the subscription endpoint (PLAN.md P1, server in P2).
+
+    Auth is a Bearer key (`SALEHA_API_KEY`) against the base URL
+    (`SALEHA_CLOUD_URL`). Model names: "saleha-cloud:<model>" (e.g.
+    "saleha-cloud:saleha:4b") or bare "saleha-cloud", which resolves to
+    `SALEHA_CLOUD_MODEL` or "" (the server's default).
+
+    Wire contract with the P2 server, kept deliberately small:
+    POST {base}/v1/generate with {"model", "prompt", "options"} expects
+    JSON {"content", "model_used"?, "tokens_used"?, "cost_usd"?}. Every
+    deviation -- wrong status, non-JSON body, missing content -- is a
+    failure carrying the real reason, never a fabricated answer.
+
+    Reachable only by an explicit "saleha-cloud" model name. It is not
+    part of the local-failure fallback list: a run that never asked for
+    the cloud never gets it.
+    """
+
+    provider_name = "saleha_cloud"
+
+    def __init__(self, timeout: int = DEFAULT_GENERATE_TIMEOUT,
+                 base_url: Optional[str] = None, api_key: Optional[str] = None,
+                 default_model: str = ""):
+        self.timeout = timeout
+        # None means "read the environment"; a string (possibly empty) is
+        # taken as given, so tests can pin both without touching env.
+        self._base_url = base_url
+        self._api_key = api_key
+        self.default_model = default_model
+
+    def base_url(self) -> str:
+        raw = (self._base_url if self._base_url is not None
+               else os.environ.get(SALEHA_CLOUD_URL_ENV, ""))
+        return (raw or "").strip().rstrip("/")
+
+    def api_key(self) -> str:
+        raw = (self._api_key if self._api_key is not None
+               else os.environ.get(SALEHA_CLOUD_KEY_ENV, ""))
+        return (raw or "").strip()
+
+    @staticmethod
+    def cloud_model(model: str) -> str:
+        """"saleha-cloud" -> ""; "saleha-cloud:x" -> "x"; "x" -> "x"."""
+        name = (model or "").strip()
+        if name == SALEHA_CLOUD_PREFIX:
+            return ""
+        if name.startswith(f"{SALEHA_CLOUD_PREFIX}:"):
+            return name[len(SALEHA_CLOUD_PREFIX) + 1:]
+        return name
+
+    def _missing_env(self) -> List[str]:
+        return [env for env, present in (
+            (SALEHA_CLOUD_URL_ENV, bool(self.base_url())),
+            (SALEHA_CLOUD_KEY_ENV, bool(self.api_key())),
+        ) if not present]
+
+    def generate(self, model: str, prompt: str, options: Optional[dict] = None,
+                 response_format: Optional[dict] = None,
+                 disable_reasoning: bool = False) -> ProviderResponse:
+        if local_only():
+            return ProviderResponse(False, "", "cloud disabled: SALEHA_LOCAL_ONLY=1",
+                                    provider_name=self.provider_name)
+        missing = self._missing_env()
+        if missing:
+            return ProviderResponse(
+                False, "", f"Saleha Cloud is not configured: set {', '.join(missing)}",
+                provider_name=self.provider_name)
+        base = self.base_url()
+        resolved = (self.cloud_model(model) or self.default_model
+                    or os.environ.get(SALEHA_CLOUD_MODEL_ENV, "").strip())
+        body: Dict[str, Any] = {"model": resolved, "prompt": prompt, "stream": False}
+        if options:
+            body["options"] = options
+        start = time.time()
+        try:
+            resp = requests.post(f"{base}/v1/generate", json=body,
+                                 headers={"Authorization": f"Bearer {self.api_key()}"},
+                                 timeout=self.timeout)
+        except requests.RequestException as exc:
+            return ProviderResponse(False, "", f"Saleha Cloud request failed: {type(exc).__name__}",
+                                    response_time=time.time() - start,
+                                    provider_name=self.provider_name)
+        elapsed = time.time() - start
+        if resp.status_code != 200:
+            detail = ""
+            try:
+                payload = resp.json()
+                if isinstance(payload, dict):
+                    detail = str(payload.get("error") or payload.get("message") or "")[:300]
+            except ValueError:
+                detail = (resp.text or "")[:300]
+            if resp.status_code in (401, 403):
+                msg = f"Saleha Cloud rejected the key (HTTP {resp.status_code})"
+            elif resp.status_code == 402:
+                msg = "Saleha Cloud: payment required / quota exhausted (HTTP 402)"
+            elif resp.status_code == 404:
+                msg = (f"Saleha Cloud: no /v1/generate at {base} (HTTP 404) -- "
+                       "is the Saleha Cloud server deployed there?")
+            else:
+                msg = f"Saleha Cloud HTTP {resp.status_code}"
+            if detail:
+                msg = f"{msg}: {detail}"
+            return ProviderResponse(False, "", msg, response_time=elapsed,
+                                    provider_name=self.provider_name)
+        try:
+            data = resp.json()
+        except ValueError:
+            return ProviderResponse(False, "", "Saleha Cloud returned a non-JSON body",
+                                    response_time=elapsed, provider_name=self.provider_name)
+        if not isinstance(data, dict) or "content" not in data:
+            return ProviderResponse(False, "",
+                                    "Saleha Cloud response JSON has no 'content' field",
+                                    response_time=elapsed, provider_name=self.provider_name)
+        text = str(data.get("content") or "")
+        if not text.strip():
+            return ProviderResponse(False, "", "Saleha Cloud returned empty content",
+                                    response_time=elapsed, provider_name=self.provider_name)
+        try:
+            tokens = int(data.get("tokens_used") or 0)
+        except (TypeError, ValueError):
+            tokens = 0
+        try:
+            cost = float(data.get("cost_usd") or 0.0)
+        except (TypeError, ValueError):
+            cost = 0.0
+        return ProviderResponse(
+            True, text.strip(), response_time=elapsed, tokens_used=tokens,
+            provider_name=self.provider_name,
+            model_used=str(data.get("model_used") or resolved or model),
+            cost_usd=cost)
+
+    def is_available(self) -> bool:
+        return not self._missing_env() and not local_only()
+
+    def unavailable_reason(self) -> str:
+        if local_only():
+            return "cloud disabled: SALEHA_LOCAL_ONLY=1"
+        missing = self._missing_env()
+        if missing:
+            return f"set {', '.join(missing)} to use Saleha Cloud"
+        return super().unavailable_reason()
+
+
 def cloud_provider_for(model: str) -> Optional[ModelProvider]:
     """The provider a cloud model name belongs to, or None for local models."""
     name = model or ""
@@ -796,6 +957,8 @@ def cloud_provider_for(model: str) -> Optional[ModelProvider]:
         return ClaudeCodeProvider()
     if name.startswith(GEMINI_PREFIX):
         return GeminiProvider()
+    if name == SALEHA_CLOUD_PREFIX or name.startswith(f"{SALEHA_CLOUD_PREFIX}:"):
+        return SalehaCloudProvider()
     return None
 
 
@@ -822,8 +985,6 @@ CLOUD_PROVIDERS: List[Dict[str, str]] = [
     {"id": "gemini", "env": "GEMINI_API_KEY", "kind": "gemini",
      "model": "gemini-3.8-flash", "model_env": "SALEHA_GEMINI_MODEL"},
 ]
-
-from saleha.core.platform.path_utils import get_saleha_home
 
 CLOUD_SETTINGS_PATH = str(get_saleha_home() / "cloud.json")
 
@@ -973,6 +1134,15 @@ class FallbackChainProvider(ModelProvider):
         degrades honestly (one chunk) via the base class rather than breaking
         the caller. Thinking chunks go to `on_thinking` where supported.
         """
+        # A cloud model name skips the local chain here exactly as it does
+        # in generate() -- previously it fell into Ollama "model not found"
+        # and only ever reached the user's own key clouds.
+        cloud = cloud_provider_for(model)
+        if cloud is not None:
+            res = self._stream_one(cloud, model, prompt, callback, options, on_thinking)
+            if not res.model_used:
+                res.model_used = model
+            return res
         errors = []
         for p in self.providers:
             if p.is_available():

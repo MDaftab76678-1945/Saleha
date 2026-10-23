@@ -21,14 +21,20 @@ proof.
 Goal: one Saleha, two modes. Saleha Cloud (subscription) and local (own
 Ollama model). Local stays the default; cloud is always explicit.
 
-- [ ] `saleha-cloud:` provider: reads `SALEHA_API_KEY` + `SALEHA_CLOUD_URL`;
+- [x] `saleha-cloud:` provider: reads `SALEHA_API_KEY` + `SALEHA_CLOUD_URL`;
   honest error when unset; `SALEHA_LOCAL_ONLY=1` refuses it like every
-  other cloud call.
-- [ ] Every command's `-m` flag accepts local and cloud model names the
-  same way (already true for `claude-code:` / `gemini:`; extend the same
-  path).
+  other cloud call. (Landed: SalehaCloudProvider, wire contract
+  POST /v1/generate documented in its docstring; the "call works with a
+  key" half of the proof lands with the P2 server.)
+- [x] Every command's `-m` flag accepts local and cloud model names the
+  same way -- both generate() and stream_generate() now route
+  `saleha-cloud:` / `claude-code:` / `gemini:` prefixes straight to their
+  provider (stream used to drop them into Ollama's "model not found").
 - [ ] Before a cloud call: show the estimated cost/latency and require
-  explicit confirmation. Never a silent local->cloud fallback.
+  explicit confirmation. Never a silent local->cloud fallback. (No-silent-
+  fallback holds by construction: the provider is not in the fallback
+  list; cost_usd is carried back from the server. The confirmation UX is
+  still open.)
 
 Proof: with a key a cloud call works; without a key it fails with the real
 reason; `SALEHA_LOCAL_ONLY=1` refuses it; no command falls back silently.

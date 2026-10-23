@@ -22,7 +22,9 @@ _STAGE_MARKS = {
 
 @cli.command(name="clone")
 @click.argument("target")
-@click.option("--model", "-m", default=None, help="Local model for the spec stage (default: auto-detect)")
+@click.option("--model", "-m", default=None,
+              help="Model for the spec stage: a local Ollama name, or a cloud name "
+                   "(claude-code:<model>, gemini:<model>, saleha-cloud:<model>)")
 @click.option("--build", is_flag=True, help="Hand the reported gaps to the agent loop (writes files, runs tests)")
 @click.option("--dir", "root_dir", default=".", type=click.Path(exists=True, file_okay=False), help="Repository root for --build")
 @click.option("--json", "as_json", is_flag=True, help="Machine-readable stage report")
