@@ -460,6 +460,11 @@ class LoopResult:
     rollbacks_executed: int = 0
     observations_folded: int = 0
     tokens_saved: int = 0
+    prompt_cache_hits: int = 0
+    synthesized_skill_path: Optional[str] = None
+    grammar_repairs_count: int = 0
+    sbfl_hints_injected: int = 0
+    shadow_promoted: bool = False
 
     @property
     def transcript(self) -> str:
@@ -656,6 +661,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
         "scout_symbols": '{"query": "<symbol name or search phrase>"}',
         "find_importers": '{"path": "<source file whose dependants you want>"}',
         "rollback_to_checkpoint": '{"step": <optional int step number, 0 for clean baseline>}',
+        "diagnose_causal_fault": '{"file": "<.py file>", "function": "<func name>", "test_code": "<optional reproducer>"}',
+        "disassemble_bytecode": '{"path": "<.py file path>", "function": "<optional function name>"}',
+        "scale_test_time_search": '{"file": "<.py file path>", "function": "<func name>", "error_feedback": "<optional error trace>"}',
     }
 
     def __init__(self, agent: Any, root_dir: str = ".",
@@ -682,9 +690,56 @@ Never invent tool outputs. One block per reply. Be efficient."""
                  enable_ipc_telemetry: bool = False,
                  telemetry_ring_buffer: Optional[Any] = None,
                  enable_snn_encoding: bool = True,
-                 snn_engine: Optional[Any] = None) -> None:
+                 snn_engine: Optional[Any] = None,
+                 enable_prompt_cache_hierarchy: bool = True,
+                 enable_experiential_learning: bool = True,
+                 enable_grammar_guard: bool = True,
+                 enable_sbfl_localization: bool = True,
+                 enable_shadow_isolation: bool = False,
+                 enable_test_time_compute: bool = True) -> None:
         self.agent = agent
         self.root_dir = os.path.abspath(root_dir)
+        self.enable_prompt_cache_hierarchy = enable_prompt_cache_hierarchy
+        self.enable_experiential_learning = enable_experiential_learning
+        self.enable_grammar_guard = enable_grammar_guard
+        self.enable_sbfl_localization = enable_sbfl_localization
+        self.enable_shadow_isolation = enable_shadow_isolation
+        self.grammar_repairs_count = 0
+        self.sbfl_hints_injected = 0
+        self.grammar_engine = None
+        self.sbfl_localizer = None
+        self.shadow_worktree = None
+
+        if self.enable_grammar_guard:
+            try:
+                from saleha.core.cognitive.grammar_constrained_engine import ASTGrammarStateMachine
+                self.grammar_engine = ASTGrammarStateMachine()
+            except Exception:
+                self.grammar_engine = None
+
+        if self.enable_sbfl_localization:
+            try:
+                from saleha.core.verification.sbfl_fault_localizer import SBFLFaultLocalizer
+                self.sbfl_localizer = SBFLFaultLocalizer(workspace_root=self.root_dir)
+            except Exception:
+                self.sbfl_localizer = None
+
+        self.enable_test_time_compute = enable_test_time_compute
+        self.test_time_engine = None
+
+        if self.enable_shadow_isolation:
+            try:
+                from saleha.core.platform.shadow_worktree import ShadowWorkspaceManager
+                self.shadow_worktree = ShadowWorkspaceManager(base_repo_path=self.root_dir)
+            except Exception:
+                self.shadow_worktree = None
+
+        if self.enable_test_time_compute:
+            try:
+                from saleha.core.loop.test_time_compute_engine import TestTimeComputeEngine
+                self.test_time_engine = TestTimeComputeEngine(workspace_root=self.root_dir)
+            except Exception:
+                self.test_time_engine = None
         # Opt-in MCP wiring: when SALEHA_MCP_AUTOSTART names configured
         # servers (e.g. "rea"), start them once per process so their tools
         # are in the registry before the first step. Unset = no-op.
@@ -1247,6 +1302,15 @@ Never invent tool outputs. One block per reply. Be efficient."""
         verdict = "PASSED" if proc.returncode == 0 else "FAILED"
         head = (f"{verdict} (exit {proc.returncode}) -- ran `{' '.join(argv)}` "
                 f"in {self.root_dir} [{why}]")
+        if proc.returncode != 0 and getattr(self, "enable_sbfl_localization", False) and getattr(self, "sbfl_localizer", None):
+            try:
+                self.sbfl_localizer.ingest_traceback(output)
+                hint = self.sbfl_localizer.format_prompt_context(top_k=3)
+                if hint:
+                    self.sbfl_hints_injected = getattr(self, "sbfl_hints_injected", 0) + 1
+                    output = f"{output}\n\n{hint}"
+            except Exception:
+                pass
         if hasattr(self, "observation_folder"):
             folded = self.observation_folder.fold_test_output(
                 output, argv=argv, exit_code=proc.returncode, why=why, max_chars=self.max_observation_chars
@@ -1499,6 +1563,101 @@ Never invent tool outputs. One block per reply. Be efficient."""
             return (False, detail + " -- UNREACHED: " + ", ".join(unreached))
         return (True, detail)
 
+    def _tool_diagnose_causal_fault(self, file: str, function: str, test_code: str = "") -> str:
+        """Perform Pearl do-calculus counterfactual intervention to isolate causal variables controlling faults."""
+        abs_p = self._safe_path(file)
+        if not abs_p or not os.path.isfile(abs_p):
+            return f"file not found or blocked: {file}"
+        try:
+            from saleha.core.verification.causal_debugger import CausalInterventionalDebugger
+            import ast
+            debugger = CausalInterventionalDebugger()
+            source = open(abs_p, "r", encoding="utf-8", errors="replace").read()
+            tree = ast.parse(source)
+            target_func = None
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == function:
+                    target_func = node
+                    break
+            if not target_func:
+                return f"function '{function}' not found in {file}"
+
+            bool_expr = None
+            for subnode in ast.walk(target_func):
+                if isinstance(subnode, (ast.Compare, ast.BoolOp)):
+                    bool_expr = ast.unparse(subnode)
+                    break
+            if not bool_expr:
+                bool_expr = "True"
+
+            failing_state = {arg.arg: 0 for arg in target_func.args.args}
+            diagnosis = debugger.diagnose_expression_failure(bool_expr, failing_state)
+            if diagnosis.is_causally_proven:
+                return (f"Causal fault localized in {function}(): "
+                        f"Variable '{diagnosis.root_cause_variable}' controls outcome (ACE score {diagnosis.causal_effect_score:.2f}). "
+                        f"Suggestion: {diagnosis.suggested_patch_concept}")
+            return f"Causal diagnosis completed for {function}(): {diagnosis.details}"
+        except Exception as e:
+            return f"causal diagnosis error: {e}"
+
+    def _tool_disassemble_bytecode(self, path: str, function: str = "") -> str:
+        """Disassemble machine bytecode to inspect peephole optimizer actions and eliminate dead code."""
+        abs_p = self._safe_path(path)
+        if not abs_p or not os.path.isfile(abs_p):
+            return f"file not found or blocked: {path}"
+        try:
+            from saleha.core.platform.bytecode_execution_engine import BytecodeExecutionEngine
+            engine = BytecodeExecutionEngine()
+            source = open(abs_p, "r", encoding="utf-8", errors="replace").read()
+            analysis = engine.analyze_source(source)
+            dead_lines = analysis.dead_code_lines
+            instr_count = len(analysis.instructions)
+            out = f"Bytecode analyzed for {path}: {instr_count} instructions emitted."
+            if dead_lines:
+                out += f" Warning: {len(dead_lines)} dead code lines detected by compiler: {dead_lines}."
+            else:
+                out += " Zero dead code lines detected."
+            return out
+        except Exception as e:
+            return f"bytecode disassembly error: {e}"
+
+    def _tool_scale_test_time_search(self, file: str, function: str, error_feedback: str = "") -> str:
+        """Scale test-time compute by slicing AST context, generating parallel candidate rollouts, and selecting the verified passing winner."""
+        abs_p = self._safe_path(file)
+        if not abs_p or not os.path.isfile(abs_p):
+            return f"file not found or blocked: {file}"
+        if not getattr(self, "enable_test_time_compute", False) or not getattr(self, "test_time_engine", None):
+            return "test-time compute engine unavailable"
+        try:
+            with open(abs_p, "r", encoding="utf-8", errors="replace") as f:
+                source = f.read()
+
+            def _runner(cand_code: str) -> Tuple[bool, int, str]:
+                _write_text(abs_p, cand_code)
+                try:
+                    res_raw = self._tool_run_tests()
+                    passed = res_raw.startswith("PASSED")
+                    return (passed, 0 if passed else 1, res_raw)
+                finally:
+                    _write_text(abs_p, source)
+
+            res = self.test_time_engine.scale_test_time_search(
+                original_source=source,
+                target_function=function,
+                test_executor=_runner,
+                error_feedback=error_feedback,
+            )
+
+            if res.success and res.winner_candidate:
+                _write_text(abs_p, res.winner_candidate.full_source)
+                return (f"Test-time compute SUCCESS: evaluated {res.total_rollouts_generated} candidate rollouts, "
+                        f"{res.rollouts_passed_tests} passed. Winning strategy: '{res.winner_candidate.strategy}'. "
+                        f"Patch applied to {file} with verified tests passing.")
+            return (f"Test-time compute explored {res.total_rollouts_generated} rollouts in {res.search_duration_ms:.1f}ms; "
+                    f"0 passed all tests. Audit trail: {len(res.audit_trail)} branches logged.")
+        except Exception as e:
+            return f"test-time search error: {e}"
+
     def _tool_write_file(self, path: str, content: str) -> str:
         if not self.allow_write:
             return "BLOCKED: write tool disabled (enable allow_write=True)"
@@ -1509,6 +1668,18 @@ Never invent tool outputs. One block per reply. Be efficient."""
         if not approve("file_write", f"{path} ({len(content)} chars)"):
             return "BLOCKED: human approval denied/required."
         try:
+            if path.endswith(".py") and getattr(self, "enable_grammar_guard", False) and getattr(self, "grammar_engine", None):
+                import ast
+                try:
+                    ast.parse(content.removeprefix("﻿"), filename=abs_p)
+                except SyntaxError:
+                    try:
+                        repaired_res = self.grammar_engine.validate_and_repair(content)
+                        if repaired_res.is_valid:
+                            content = repaired_res.repaired_code
+                            self.grammar_repairs_count = getattr(self, "grammar_repairs_count", 0) + 1
+                    except Exception:
+                        pass
             os.makedirs(os.path.dirname(abs_p), exist_ok=True)
             # An existing file keeps its line endings; a new one gets the
             # platform default, as before.
@@ -1575,10 +1746,21 @@ Never invent tool outputs. One block per reply. Be efficient."""
                     # to such a file was rejected as "not valid Python".
                     ast.parse(patched.removeprefix("﻿"), filename=abs_p)
                 except SyntaxError as syn_err:
-                    return (f"patch rejected: the result would not be valid "
-                            f"Python ({syn_err.__class__.__name__}: "
-                            f"{syn_err.msg} at line {syn_err.lineno}). "
-                            f"The search/replace text was not written to disk.")
+                    repaired = False
+                    if getattr(self, "enable_grammar_guard", False) and getattr(self, "grammar_engine", None):
+                        try:
+                            repaired_res = self.grammar_engine.validate_and_repair(patched)
+                            if repaired_res.is_valid:
+                                patched = repaired_res.repaired_code
+                                self.grammar_repairs_count = getattr(self, "grammar_repairs_count", 0) + 1
+                                repaired = True
+                        except Exception:
+                            repaired = False
+                    if not repaired:
+                        return (f"patch rejected: the result would not be valid "
+                                f"Python ({syn_err.__class__.__name__}: "
+                                f"{syn_err.msg} at line {syn_err.lineno}). "
+                                f"The search/replace text was not written to disk.")
             _write_text(abs_p, patched, newline=file_newline)
             norm_rel = safe_relpath(abs_p, self.root_dir).replace("\\", "/")
             if hasattr(self, "lsp_engine"):
@@ -2333,6 +2515,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
         try:
             res = self._run(goal, on_event)
             res.rollbacks_executed = getattr(self, "_rollbacks_executed", 0)
+            res.grammar_repairs_count = getattr(self, "grammar_repairs_count", 0)
+            res.sbfl_hints_injected = getattr(self, "sbfl_hints_injected", 0)
             return res
         finally:
             self._run_start_time = None
@@ -2405,6 +2589,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
             "write_file": self._tool_write_file,
             "forge_tool": self._tool_forge_tool,
             "scout_symbols": self._tool_scout_symbols,
+            "diagnose_causal_fault": self._tool_diagnose_causal_fault,
+            "disassemble_bytecode": self._tool_disassemble_bytecode,
+            "scale_test_time_search": self._tool_scale_test_time_search,
         }
         if self.allow_write:
             tools["rollback_to_checkpoint"] = self._tool_rollback_to_checkpoint
@@ -2477,6 +2664,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 "get_document_symbols": EvidenceKind.FILE_READ,
                 "scout_symbols": EvidenceKind.SEARCH_PERFORMED,
                 "find_importers": EvidenceKind.SEARCH_PERFORMED,
+                "diagnose_causal_fault": EvidenceKind.FILE_READ,
+                "disassemble_bytecode": EvidenceKind.FILE_READ,
+                "scale_test_time_search": EvidenceKind.FILE_MODIFIED,
                 "write_file": EvidenceKind.FILE_MODIFIED,
                 "patch_file": EvidenceKind.FILE_MODIFIED,
                 "forge_tool": EvidenceKind.FILE_MODIFIED,
@@ -2525,7 +2715,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
                             "find_callees", "get_file_outline", "search_repo",
                             "scout_symbols", "find_importers",
                             "goto_definition", "find_references", "inspect_symbol",
-                            "get_document_symbols")
+                            "get_document_symbols", "diagnose_causal_fault",
+                            "disassemble_bytecode", "scale_test_time_search")
         # Last region the tools actually located (path, start, end), from
         # get_file_outline or find_symbols. A rejection that says "read the
         # exact lines" is useless if the model has to invent the numbers --
@@ -2621,6 +2812,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
             except Exception:
                 self.scout_dossier = None
 
+        last_prefix_key: Optional[str] = None
+        cache_hits: int = 0
         for step_no in range(1, self.max_steps + 1):
             # >=, not >: the budget is spent once elapsed reaches it. Python 3.12's
             # time.time() on Windows ticks every ~15.6ms, so six fast steps read an
@@ -2697,16 +2890,53 @@ Never invent tool outputs. One block per reply. Be efficient."""
                         "observation": f"Spike density {self.last_snn_spike_density:.3f} triggered non-autoregressive guidance: {rec}",
                     })
 
-            prompt = (
-                f"{system}\n\n{notes_section}## Goal\n{goal}\n\n"
-                f"{snn_guidance}"
-                f"{repro_section}"
-                f"{checklist_section}"
-                f"{scout_section}"
-                f"{earlier_section}"
-                f"## Action-Observation History (steps {len(transcript_parts)})\n"
-                + ("\n".join(recent) or "(none yet)")
-            )
+            if getattr(self, "enable_prompt_cache_hierarchy", True):
+                try:
+                    from saleha.core.cognitive.prompt_cache_hierarchy import PromptCacheHierarchy
+                    static_sys = system
+                    ws_ctx = (
+                        f"{notes_section}## Goal\n{goal}\n\n"
+                        f"{repro_section}"
+                        f"{scout_section}"
+                    )
+                    eph_hist = (
+                        f"{snn_guidance}"
+                        f"{checklist_section}"
+                        f"{earlier_section}"
+                        f"## Action-Observation History (steps {len(transcript_parts)})\n"
+                        + ("\n".join(recent) or "(none yet)")
+                    )
+                    assembly = PromptCacheHierarchy.build_prompt(
+                        static_system=static_sys,
+                        workspace_context=ws_ctx,
+                        ephemeral_history=eph_hist,
+                    )
+                    prompt = assembly.full_prompt
+                    if last_prefix_key is not None and assembly.prefix_cache_key == last_prefix_key:
+                        cache_hits += 1
+                    last_prefix_key = assembly.prefix_cache_key
+                except Exception:
+                    prompt = (
+                        f"{system}\n\n{notes_section}## Goal\n{goal}\n\n"
+                        f"{snn_guidance}"
+                        f"{repro_section}"
+                        f"{checklist_section}"
+                        f"{scout_section}"
+                        f"{earlier_section}"
+                        f"## Action-Observation History (steps {len(transcript_parts)})\n"
+                        + ("\n".join(recent) or "(none yet)")
+                    )
+            else:
+                prompt = (
+                    f"{system}\n\n{notes_section}## Goal\n{goal}\n\n"
+                    f"{snn_guidance}"
+                    f"{repro_section}"
+                    f"{checklist_section}"
+                    f"{scout_section}"
+                    f"{earlier_section}"
+                    f"## Action-Observation History (steps {len(transcript_parts)})\n"
+                    + ("\n".join(recent) or "(none yet)")
+                )
             # Every turn here wants exactly one structured tool_call block,
             # not an explanation -- disable_reasoning turns off a reasoning
             # model's <think> block instead of racing it for the token
@@ -3102,6 +3332,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 result.final_message = summary or "done"
                 result.steps.append(LoopStep(step_no, "finish", "", result.final_message))
                 emit({"step": step_no, "action": "finish", "observation": result.final_message})
+                if getattr(self, "enable_experiential_learning", True) and successful_actions >= self.min_actions_before_finish:
+                    self._synthesize_experiential_skill(goal, result, emit)
+                result.prompt_cache_hits = cache_hits
                 return result
 
             # 3. Tool call parse (```tool_call {...}``` format or JSON fallback)
@@ -3553,9 +3786,70 @@ Never invent tool outputs. One block per reply. Be efficient."""
                     return result
 
         result.error = f"max_steps ({self.max_steps}) exhausted without finish"
+        result.prompt_cache_hits = cache_hits
         if self.require_evidence and self.ledger is not None:
             self.ledger.fail(result.error)
         return result
+
+
+    def _synthesize_experiential_skill(
+        self,
+        goal: str,
+        result: LoopResult,
+        emit: Callable[[Dict], None],
+    ) -> None:
+        """Synthesizes and distills a verified execution trajectory into an experiential skill."""
+        try:
+            from saleha.core.skills.experiential_synthesizer import (
+                ExecutionTrajectory,
+                ExperientialSkillSynthesizer,
+            )
+            actions: List[Dict[str, Any]] = []
+            for s in result.steps:
+                if s.action in ("finish", "finish-rejected", "coverage-check", "system1_scout", "reproduce"):
+                    continue
+                act: Dict[str, Any] = {
+                    "tool": s.action,
+                    "summary": s.args_preview or s.observation[:120],
+                }
+                if s.args_preview:
+                    with contextlib.suppress(Exception):
+                        parsed_args = json.loads(s.args_preview)
+                        if isinstance(parsed_args, dict):
+                            if "replace" in parsed_args and isinstance(parsed_args["replace"], str):
+                                act["patch"] = parsed_args["replace"]
+                            elif "content" in parsed_args and isinstance(parsed_args["content"], str):
+                                act["code"] = parsed_args["content"]
+                            elif "code" in parsed_args and isinstance(parsed_args["code"], str):
+                                act["code"] = parsed_args["code"]
+                actions.append(act)
+
+            if not actions:
+                return
+
+            trajectory = ExecutionTrajectory(
+                task_goal=goal,
+                actions=actions,
+                success=True,
+                exit_code=0,
+                residual_delta=0,
+                final_output=result.final_message,
+            )
+            synthesizer = ExperientialSkillSynthesizer()
+            skill = synthesizer.distill(trajectory)
+            saved_path = synthesizer.save_and_register(skill)
+            result.synthesized_skill_path = str(saved_path)
+            emit({
+                "step": len(result.steps),
+                "action": "experiential-skill-distilled",
+                "observation": f"Distilled verified skill '{skill.name}' to {saved_path}",
+            })
+        except Exception as exc:
+            emit({
+                "step": len(result.steps),
+                "action": "experiential-skill-skipped",
+                "observation": f"Skill distillation skipped ({type(exc).__name__}: {exc})",
+            })
 
     @staticmethod
     def _parse_call(text: str) -> Optional[Tuple[str, Dict]]:

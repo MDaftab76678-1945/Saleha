@@ -13027,3 +13027,24 @@ gate); feature quality leans on the local 3B model (the real run's
 inventory was technical and honest but internal); the diff heuristic
 under-reports gaps when feature wording differs wildly from command
 names.
+
+## Pass 31 -- REA Reverse Engineering: Hermes Agent & Claude Code
+
+Audit performed using REA (rea-agents@6.7.0 via MCP runtime) and static/binary probing on:
+- Hermes Agent: C:\Users\alama\Downloads\Hermes-Setup.exe (7,946,048 bytes, PE32+ x86_64, SHA256 cfc818adf831a748c61a407152a03c7a426ebee78f499d20a31fae2b5ac5d827).
+- Claude Code: C:\Users\alama\.local\bin\claude.exe (249,522,848 bytes, PE32+ x86_64, v2.1.289).
+
+Physical evidence recovered:
+1. Hermes Agent:
+   - Packaging: Tauri v2 + Rust bootstrap binary (com.nousresearch.hermes.setup), rendering via Edge WebView2 (AppData\Local\com.nousresearch.hermes.setup\EBWebView).
+   - Bootstrap stage lifecycle: install.ps1 (88.8 KB) downloaded from https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.ps1 with stages Prerequisites, Repository, Venv, PythonDeps, Products, Config, Setup, Gateway, Desktop.
+   - Runtime: Python 3.11-3.14 venv installed under %LOCALAPPDATA%\hermes (HERMES_HOME), config version 52 (~/.hermes/config.yaml), SQLite WAL storage.
+   - Entry points: hermes = "hermes_cli.main:main", hermes-agent = "agent.legacy_cli:main", hermes-acp = "acp_adapter.entry:main".
+   - Tool connectors & sandboxes: terminal_tool, file_tools, delegate_tool, skills_hub, voice_mode, mcp_tool with Docker, Modal, Daytona, and SSH sandboxes.
+   - Core paradigm: self-improving skill creation (~/.hermes/skills/).
+
+2. Claude Code:
+   - Packaging: Bun compiled standalone executable (bun build --compile, internal codename 'tengu').
+   - System prompts: 3 discrete modes (CLI, Claude Agent SDK, Subagent) with prompt caching partitioned by cacheScope: global/org/null.
+   - Tool taxonomy: filePatternTools (Read, Write, Edit, Glob, NotebookRead, NotebookEdit, Cd), bashPrefixTools (Bash), WebSearch (exact keyword only), WebFetch (enforced domain:hostname scope), Agent, AskUserQuestion, and mcp__<server>__<tool>.
+   - Lifecycle hooks & security: PreToolUse and PostToolUse supporting command, prompt, and agent hook types with granular rule grammar Tool(pattern) persisted in ~/.claude/settings.json.

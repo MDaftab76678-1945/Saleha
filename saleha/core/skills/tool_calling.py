@@ -24,6 +24,13 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
+from saleha.core.skills.tool_contracts import (
+    CognitiveBudgetGuard,
+    HookAction,
+    PostHookCallable,
+    PreHookCallable,
+    ToolContract,
+)
 from saleha.core.verification.safety_guard import SafetyGuard
 
 
@@ -139,6 +146,9 @@ def _html_to_text(html: str) -> str:
 class ToolRegistry:
     def __init__(self):
         self._tools: Dict[str, ToolDefinition] = {}
+        self._contracts: Dict[str, ToolContract] = {}
+        self._pre_hooks: List[PreHookCallable] = []
+        self._post_hooks: List[PostHookCallable] = [CognitiveBudgetGuard()]
         self._load_builtins()
 
     def register(self, tool_def: ToolDefinition):
@@ -146,6 +156,7 @@ class ToolRegistry:
 
     def unregister(self, name: str) -> bool:
         """Removes a tool (an MCP server's tools go when the server stops)."""
+        self._contracts.pop(name, None)
         return self._tools.pop(name, None) is not None
 
     def get(self, name: str) -> Optional[ToolDefinition]:
@@ -156,6 +167,21 @@ class ToolRegistry:
 
     def get_schemas(self) -> List[Dict[str, Any]]:
         return [t.to_json_schema() for t in self._tools.values()]
+
+    def add_pre_hook(self, hook: PreHookCallable) -> None:
+        """Appends a global pre-execution hook."""
+        self._pre_hooks.append(hook)
+
+    def add_post_hook(self, hook: PostHookCallable) -> None:
+        """Appends a global post-execution hook."""
+        self._post_hooks.append(hook)
+
+    def set_contract(self, tool_name: str, contract: ToolContract) -> None:
+        """Binds a formal verification contract to a specific tool."""
+        self._contracts[tool_name] = contract
+
+    def get_contract(self, tool_name: str) -> Optional[ToolContract]:
+        return self._contracts.get(tool_name)
 
     def execute(self, tool_name: str, **kwargs) -> ToolResult:
         tool = self.get(tool_name)
@@ -171,19 +197,70 @@ class ToolRegistry:
                 tool_name=tool_name,
                 error=f"Tool '{tool_name}' has no handler defined."
             )
+
+        contract = self.get_contract(tool_name)
+        if contract:
+            c_verdict = contract.validate_args(kwargs)
+            if c_verdict.action in (HookAction.DENY, HookAction.HALT):
+                return ToolResult(
+                    success=False,
+                    tool_name=tool_name,
+                    error=f"Contract validation rejected '{tool_name}': {c_verdict.reason}",
+                )
+
+        active_kwargs = dict(kwargs)
+        all_pre_hooks: List[PreHookCallable] = list(self._pre_hooks)
+        if contract:
+            all_pre_hooks.extend(contract.pre_hooks)
+
+        for hook in all_pre_hooks:
+            verdict = hook(tool_name, active_kwargs)
+            if verdict.action in (HookAction.DENY, HookAction.HALT):
+                return ToolResult(
+                    success=False,
+                    tool_name=tool_name,
+                    error=f"Pre-execution hook denied '{tool_name}': {verdict.reason}",
+                )
+            if verdict.action == HookAction.MODIFY and verdict.modified_kwargs is not None:
+                active_kwargs = verdict.modified_kwargs
+
         try:
-            res = tool.handler(**kwargs)
-            return ToolResult(
-                success=True,
-                tool_name=tool_name,
-                output=str(res)
-            )
+            res = tool.handler(**active_kwargs)
+            success = True
+            output = str(res)
+            error_str = ""
         except Exception as e:
+            success = False
+            output = ""
+            error_str = f"Execution error in '{tool_name}': {str(e)}"
+
+        all_post_hooks: List[PostHookCallable] = list(self._post_hooks)
+        if contract:
+            all_post_hooks.extend(contract.post_hooks)
+
+        for p_hook in all_post_hooks:
+            p_verdict = p_hook(tool_name, active_kwargs, success, output, error_str)
+            if p_verdict.action in (HookAction.DENY, HookAction.HALT):
+                return ToolResult(
+                    success=False,
+                    tool_name=tool_name,
+                    error=f"Post-execution hook rejected '{tool_name}': {p_verdict.reason}",
+                )
+            if p_verdict.action == HookAction.MODIFY and p_verdict.modified_output is not None:
+                output = p_verdict.modified_output
+
+        if not success:
             return ToolResult(
                 success=False,
                 tool_name=tool_name,
-                error=f"Execution error in '{tool_name}': {str(e)}"
+                error=error_str,
             )
+
+        return ToolResult(
+            success=True,
+            tool_name=tool_name,
+            output=output,
+        )
 
     def _load_builtins(self):
         # 1. web_fetch tool
@@ -274,7 +351,7 @@ class ToolRegistry:
                                         matches.append(f"{full}:{line_no}: {line.strip()}")
                                         if len(matches) >= 30:
                                             break
-                        except (OSError, PermissionError):
+                        except OSError:
                             continue
                 if len(matches) >= 30:
                     break
