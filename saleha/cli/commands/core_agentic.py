@@ -173,7 +173,7 @@ def agent(goal: str, root_dir: str, model: str, max_steps: int, write: bool,
     # SALEHA_TOURIST_FIRST=0 turns it off.
     if write and os.environ.get('SALEHA_TOURIST_FIRST', '1') != '0':
         import saleha.core.loop.tourist_solver as _ts
-        if _ts.understand(root_dir)[0] is not None:
+        if _ts.understand(root_dir, goal=goal)[0] is not None:
             # An explicit --model is used for every call; --timeout bounds
             # the fast path too, instead of it running on its own clock.
             explicit = None if model == 'auto' else model

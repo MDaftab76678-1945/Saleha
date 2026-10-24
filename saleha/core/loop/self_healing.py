@@ -202,10 +202,26 @@ class SelfHealingEngine:
             r"^\s*(?:import\s+re|from\s+re\s+import)", patched, re.M
         ):
             needed_imports.append("import re")
-        if re.search(r"\bmath\.(?:sqrt|pi|pow|ceil|floor|log)\b", patched) and not re.search(
+        if re.search(r"\bmath\.(?:sqrt|pi|pow|ceil|floor|log|gcd)\b", patched) and not re.search(
             r"^\s*(?:import\s+math|from\s+math\s+import)", patched, re.M
         ):
             needed_imports.append("import math")
+        if re.search(r"\bheapq\.(?:heappush|heappop|heapify|heapreplace|nlargest|nsmallest)\b", patched) and not re.search(
+            r"^\s*(?:import\s+heapq|from\s+heapq\s+import)", patched, re.M
+        ):
+            needed_imports.append("import heapq")
+        if re.search(r"\b(?:deque|defaultdict|Counter|OrderedDict)\b", patched) and not re.search(
+            r"^\s*(?:import\s+collections|from\s+collections\s+import)", patched, re.M
+        ):
+            needed_imports.append("from collections import deque, defaultdict, Counter, OrderedDict")
+        if re.search(r"\bbisect\.(?:bisect_left|bisect_right|bisect|insort)\b", patched) and not re.search(
+            r"^\s*(?:import\s+bisect|from\s+bisect\s+import)", patched, re.M
+        ):
+            needed_imports.append("import bisect")
+        if re.search(r"\b(?:permutations|combinations|product|accumulate)\b", patched) and not re.search(
+            r"^\s*(?:import\s+itertools|from\s+itertools\s+import)", patched, re.M
+        ):
+            needed_imports.append("import itertools")
 
         # 2. Fix missing typing imports
         typing_symbols = ["Any", "Dict", "List", "Optional", "Tuple", "Set", "Union", "Callable"]

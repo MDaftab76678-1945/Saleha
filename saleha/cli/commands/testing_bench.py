@@ -174,8 +174,10 @@ def sandbox_selfcheck_cmd(limit: int, list_only: bool, as_json: bool) -> None:
                    'Default is the model default; a thinking model with a tight '
                    'budget can time out on every task and that is reported as '
                    'a refusal, not a score.')
+@click.option('--repairs', '-r', default=0, type=int,
+              help='Max closed-loop agentic self-repair attempts on failing test executions (default: 0).')
 def benchmark_local_cmd(model: str, limit: int, preflight: bool,
-                        suite: str, think: Optional[bool]) -> None:
+                        suite: str, think: Optional[bool], repairs: int) -> None:
     """Run Saleha's local task benchmark against a real model.
 
     Twelve small self-contained problems, each with a test verified to fail
@@ -185,6 +187,7 @@ def benchmark_local_cmd(model: str, limit: int, preflight: bool,
     Example: saleha benchmark-local -m qwen2.5-coder:3b
     Example: saleha benchmark-local -m qwen3.5:4b --no-think
     Example: saleha benchmark-local -m qwen2.5-coder:3b --suite hard
+    Example: saleha benchmark-local -m qwen2.5-coder:3b --suite hard --repairs 2
     """
     from saleha.core.harness.real_task_bench import DEFAULT_MODEL
     from saleha.core.harness.swe_leaderboard import local_benchmark
@@ -206,7 +209,8 @@ def benchmark_local_cmd(model: str, limit: int, preflight: bool,
         return
 
     chosen = model or DEFAULT_MODEL
-    console.print(f'[cyan]Running {suite} benchmark against[/] [yellow]{chosen}[/][cyan]...[/]')
+    repair_info = f' [bold magenta](closed-loop repairs: {repairs})[/]' if repairs > 0 else ''
+    console.print(f'[cyan]Running {suite} benchmark against[/] [yellow]{chosen}[/]{repair_info}[cyan]...[/]')
 
     def _report(outcome):
         mark = '[green]PASS[/]' if outcome.passed else '[red]FAIL[/]'
@@ -214,7 +218,8 @@ def benchmark_local_cmd(model: str, limit: int, preflight: bool,
         console.print(f'  {outcome.task_id:<24} {mark}  ({outcome.duration_sec}s){detail}')
 
     run = local_benchmark.run_suite(model=chosen, limit=limit, on_task=_report,
-                                    think=think, tasks=tasks, suite=suite_name)
+                                    think=think, tasks=tasks, suite=suite_name,
+                                    max_repairs=repairs)
 
     if not run.metadata.get('did_run', True):
         console.print(Panel(f'[yellow]Benchmark did not run.[/]\n{run.notes}', border_style='yellow'))
@@ -362,10 +367,12 @@ def resolve_issue_cmd(issue_ref: str, branch: str, auto_pr: bool, test_command: 
 @click.option('--limit', '-l', default=None, type=int, help='Limit number of tasks to run')
 @click.option('--max-steps', default=15, type=int, help='Max loop steps per task')
 @click.option('--timeout', default=300, type=int, help='Per-task timeout in seconds')
+@click.option('--fast-path/--no-fast-path', 'fast_path', default=True,
+              help='Use TouristSolver fast path before ReAct AgentLoop (matches `saleha agent` default)')
 @click.option('--save-report', default=True, is_flag=True, help='Save report to .saleha/benchmarks/latest.md')
 @click.option('--json', 'as_json', is_flag=True, help='Output report as JSON')
 def agent_bench_cmd(model: Optional[str], limit: Optional[int], max_steps: int,
-                    timeout: int, save_report: bool, as_json: bool) -> None:
+                    timeout: int, fast_path: bool, save_report: bool, as_json: bool) -> None:
     """Run Saleha's physical repository benchmark (16 tasks with double-gate hidden tests).
 
     Every task is a miniature multi-file repository with a planted bug. The agent must
@@ -422,6 +429,7 @@ def agent_bench_cmd(model: Optional[str], limit: Optional[int], max_steps: int,
         on_task=on_task,
         max_steps=max_steps,
         timeout_sec=float(timeout),
+        use_fast_path=fast_path,
     )
 
     if as_json:

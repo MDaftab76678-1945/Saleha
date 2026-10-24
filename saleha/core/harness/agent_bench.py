@@ -176,28 +176,54 @@ def check_task(task: AgentTask) -> str:
 
 
 def run_task(task: AgentTask, agent_factory: Callable[[], object], max_steps: int = 15,
-             timeout_sec: float = 900.0, **loop_kwargs: Any) -> AgentOutcome:
+             timeout_sec: float = 900.0, use_fast_path: bool = True, model_name: Optional[str] = None,
+             **loop_kwargs: Any) -> AgentOutcome:
     """One agent run on a fresh copy of the buggy repo, graded by the hidden tests."""
     from saleha.core.loop.agentic_loop import AgentLoop
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
         _write(root, task.files)
         started = time.time()
-        try:
-            loop = AgentLoop(agent=agent_factory(), root_dir=root, max_steps=max_steps,
-                             allow_write=True, timeout_sec=timeout_sec, **loop_kwargs)
-            res = loop.run(task.goal)
-            claimed, steps, err = res.success, len(res.steps), res.error
-            tool_counts = dict(getattr(res, "tool_counts", {}))
-            rollbacks = getattr(res, "rollbacks_executed", 0)
-            folded = getattr(res, "observations_folded", 0)
-            tokens_saved = getattr(res, "tokens_saved", 0)
-        except Exception as exc:  # noqa: BLE001 -- a crashed run is a failed run, and says why
-            claimed, steps, err = False, 0, f"agent crashed: {type(exc).__name__}: {exc}"
-            tool_counts = {}
-            rollbacks = 0
-            folded = 0
-            tokens_saved = 0
+        claimed = False
+        steps = 0
+        err = ""
+        tool_counts: Dict[str, int] = {}
+        rollbacks = 0
+        folded = 0
+        tokens_saved = 0
+
+        if use_fast_path and os.environ.get("SALEHA_TOURIST_FIRST", "1") != "0":
+            import saleha.core.loop.tourist_solver as _ts
+            try:
+                u, _ = _ts.understand(root, goal=task.goal)
+                if u is not None:
+                    fast = _ts.solve(task.goal, root, restore_on_failure=True,
+                                     fast_model=model_name, deep_model=model_name,
+                                     time_budget=timeout_sec)
+                    if fast.success:
+                        claimed = True
+                        steps = fast.model_calls
+                        err = fast.reason
+            except Exception as exc:  # noqa: BLE001
+                claimed, steps, err = False, 0, f"fast path error: {exc}"
+
+        if not claimed:
+            try:
+                loop = AgentLoop(agent=agent_factory(), root_dir=root, max_steps=max_steps,
+                                 allow_write=True, timeout_sec=timeout_sec, **loop_kwargs)
+                res = loop.run(task.goal)
+                claimed, steps, err = res.success, len(res.steps), res.error
+                tool_counts = dict(getattr(res, "tool_counts", {}))
+                rollbacks = getattr(res, "rollbacks_executed", 0)
+                folded = getattr(res, "observations_folded", 0)
+                tokens_saved = getattr(res, "tokens_saved", 0)
+            except Exception as exc:  # noqa: BLE001 -- a crashed run is a failed run, and says why
+                claimed, steps, err = False, 0, f"agent crashed: {type(exc).__name__}: {exc}"
+                tool_counts = {}
+                rollbacks = 0
+                folded = 0
+                tokens_saved = 0
+
         seconds = round(time.time() - started, 1)
         solved, detail = run_hidden_test(root, task.hidden_test)
     return AgentOutcome(
@@ -216,6 +242,7 @@ def run_task(task: AgentTask, agent_factory: Callable[[], object], max_steps: in
 
 def run_bench(model: str, tasks: Optional[List[AgentTask]] = None,
               on_task: Optional[Callable[[AgentOutcome], None]] = None,
+              use_fast_path: bool = True,
               **loop_kwargs: Any) -> AgentBenchReport:
     from saleha.agents.base_agent import BaseAgent
 
@@ -225,7 +252,8 @@ def run_bench(model: str, tasks: Optional[List[AgentTask]] = None,
         if why:
             report.refused.append(f"{task.task_id}: {why}")
             continue
-        outcome = run_task(task, lambda: BaseAgent(role="Agent", model=model), **loop_kwargs)
+        outcome = run_task(task, lambda: BaseAgent(role="Agent", model=model),
+                           model_name=model, use_fast_path=use_fast_path, **loop_kwargs)
         report.outcomes.append(outcome)
         if on_task:
             on_task(outcome)

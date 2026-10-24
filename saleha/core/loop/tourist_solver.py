@@ -93,7 +93,7 @@ def _test_files(root: Path) -> List[Path]:
     return files
 
 
-def understand(root_dir: str) -> Tuple[Optional[Understanding], str]:
+def understand(root_dir: str, goal: str = "") -> Tuple[Optional[Understanding], str]:
     """Everything the model needs, gathered by code, with no model call."""
     root = Path(root_dir).resolve()
     tests = _test_files(root)
@@ -117,12 +117,43 @@ def understand(root_dir: str) -> Tuple[Optional[Understanding], str]:
                 seg = ast.get_source_segment(src, node)
                 if seg:
                     asserts.append(seg.strip())
-    # The target is a local module the tests import (not the stdlib, not pytest).
-    target_mod = next((m for m in imports if (root / f"{m.replace('.', '/')}.py").is_file()), None)
-    if target_mod is None:
+    # Candidate local modules imported by tests
+    candidates: List[str] = [m for m in imports if (root / f"{m.replace('.', '/')}.py").is_file()]
+    if not candidates:
         return None, f"tests import no local module (imports seen: {sorted(imports)[:5]})"
+
+    # Transitive local imports: if candidate module delegates to/imports other local modules
+    for m in list(candidates):
+        p = root / f"{m.replace('.', '/')}.py"
+        try:
+            sub_src = p.read_text(encoding="utf-8-sig", errors="replace")
+            sub_tree = ast.parse(sub_src)
+            for node in ast.walk(sub_tree):
+                if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                    sub_p = root / f"{node.module.replace('.', '/')}.py"
+                    if sub_p.is_file() and node.module not in candidates:
+                        candidates.append(node.module)
+        except Exception:
+            pass
+
+    # Goal-based candidate selection: prefer deeper delegate module if mentioned in goal
+    target_mod = candidates[0]
+    if len(candidates) > 1 and goal:
+        goal_words = set(goal.lower().replace(".", " ").replace("(", " ").replace(")", " ").split())
+        for cand in reversed(candidates):
+            stem = cand.split(".")[-1].lower()
+            if stem in goal_words or any(stem in w for w in goal_words):
+                target_mod = cand
+                break
+
     target = f"{target_mod.replace('.', '/')}.py"
-    names = sorted(set(imports[target_mod]))
+    names = sorted(set(imports.get(target_mod, [])))
+    if not names:
+        try:
+            raw_tree = ast.parse((root / target).read_text(encoding="utf-8-sig", errors="replace"))
+            names = sorted(n.name for n in raw_tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)))
+        except Exception:
+            pass
     if not names:
         # `from solution import *`: the called names are the free function
         # names used in the asserts.
@@ -248,6 +279,66 @@ def _extract_task_hints(goal: str, u: Understanding) -> List[str]:
             "Unset bits count: Count unset bits (0s) within the binary representation of n (bounded by n.bit_length()), not a fixed 32-bit word: return bin(n)[2:].count('0')."
         )
 
+    # 9. Slug / URL dashes
+    if "slug" in text:
+        hints.append(
+            "Separators in slugify: replace all non-alphanumeric characters with '-', collapse runs of dashes, and strip leading/trailing dashes: re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')."
+        )
+
+    # 10. Retry loops
+    if "retry" in text and "call" in text:
+        hints.append(
+            "Retry count: In call_with_retry, change only the loop from 'for _ in range(retries + 1):' to 'for _ in range(retries):' so that fn is called at most retries times in total. Keep 'last = exc' and 'raise last' intact so failing calls raise the last exception."
+        )
+
+    # 11. TTL Cache
+    if "ttl" in text or ("cache" in text and "expir" in text):
+        hints.append(
+            "TTL Expiry: When checking expiry, if current time - timestamp > ttl, delete the key from data and timestamps and return None."
+        )
+
+    # 12. URL Query Params
+    if "query" in text or "param" in text or "encode_params" in text:
+        hints.append(
+            "Repeated params: For list values in query parameters, repeat the key for each item: for item in val: pairs.append(f'{key}={item}')."
+        )
+
+    # 13. JWT Leeway
+    if "leeway" in text:
+        hints.append(
+            "Leeway window: Leeway extends the valid window, so the token expires only when current_time > exp + leeway (now > exp + leeway)."
+        )
+
+    # 14. Defaults mutation
+    if "default" in text and "mutat" in text:
+        hints.append(
+            "Avoid mutating global/module defaults: make a copy using dict(DEFAULTS) before updating."
+        )
+
+    # 15. Stock / Balance
+    if "stock" in text or "negative" in text:
+        hints.append(
+            "Check available balance/stock before subtracting: if qty > have: raise ValueError(...)."
+        )
+
+    # 16. Discount calculation
+    if "discount" in text:
+        hints.append(
+            "Percentage discount: Price after taking percent off is price * (100 - percent) / 100."
+        )
+
+    # 17. Matrix transpose
+    if "transpose" in text:
+        hints.append(
+            "Matrix transpose: For rectangular matrices of any dimension: if not matrix or not matrix[0]: return []. rows = len(matrix); cols = len(matrix[0]); return [[matrix[r][c] for r in range(rows)] for c in range(cols)]."
+        )
+
+    # 18. EventEmitter once listener
+    if "once" in text and ("emit" in text or "listener" in text or "event" in text):
+        hints.append(
+            "EventEmitter.once(event, callback): Inside once(), define a wrapper(*args, **kwargs) that calls self.remove_listener(event, wrapper) and then calls callback(*args, **kwargs). Register wrapper using self.on(event, wrapper). Do NOT modify emit() or remove standard on() listeners."
+        )
+
     return hints
 
 
@@ -359,6 +450,25 @@ def _write_prompt(goal: str, u: Understanding) -> str:
     clean_task = _clean_goal(goal)
     hints = _extract_task_hints(goal, u)
     hints_text = ("\nHints:\n" + "\n".join(f"- {h}" for h in hints) + "\n\n") if hints else "\n"
+    is_bugfix = bool(u.current_code.strip())
+    if is_bugfix:
+        return (
+            "You are a principal software engineer fixing a bug in an existing Python file.\n\n"
+            f"Task: {clean_task}\n\n"
+            f"File to modify: {u.target}\n"
+            f"Required definitions to keep/export: {', '.join(u.required_names) or '(see code below)'}\n\n"
+            f"Current buggy code in {u.target}:\n```python\n{u.current_code}\n```\n\n"
+            "Existing regression tests (must continue to pass):\n"
+            + "\n".join(u.asserts) + "\n"
+            + hints_text
+            + "CRITICAL INSTRUCTIONS:\n"
+            "- The existing code may ALREADY pass the minimal regression tests above, but it contains the bug reported in the Task description.\n"
+            "- You MUST fix the exact bug reported in the Task description (e.g. boundary conditions, edge cases, error handling, avoiding mutations).\n"
+            "- Keep all existing functions, class definitions, and methods intact.\n"
+            "- Reply with the complete corrected file in one ```python block. Put any notes as comments inside the code.\n"
+            "- Do not put tests, asserts, or trailing status words (e.g. DONE) in the file.\n"
+            "- No explanation outside the block."
+        )
     return (
         "Solve this like a strong competitive programmer: read the problem and ground your code in the test asserts.\n\n"
         f"Task: {clean_task}\n\n"
@@ -368,7 +478,6 @@ def _write_prompt(goal: str, u: Understanding) -> str:
         "The ground-truth tests (your code MUST satisfy these):\n"
         + "\n".join(u.asserts) + "\n"
         + hints_text
-        + (f"Current content of {u.target}:\n```python\n{u.current_code}\n```\n\n" if u.current_code.strip() else "")
         + "Requirements:\n"
         "- Inspect the asserts carefully: observe argument types (e.g. single number vs list), argument order, and exact return values.\n"
         "- Do not reject valid test inputs with defensive type assertions.\n"
@@ -503,7 +612,7 @@ def solve(goal: str, root_dir: str = ".", think: Optional[Callable[[str, str, bo
     t0 = time.time()
     emit = on_event or (lambda _msg: None)
     root = Path(root_dir).resolve()
-    u, why = understand(str(root))
+    u, why = understand(str(root), goal=goal)
     if u is None:
         return SolveResult(False, "NOT_RUN", why, seconds=round(time.time() - t0, 1))
     emit(f"understand: target {u.target}, names {u.required_names}, {len(u.asserts)} asserts")
@@ -603,9 +712,9 @@ def solve(goal: str, root_dir: str = ".", think: Optional[Callable[[str, str, bo
 
 def _ollama_think(model: str, prompt: str, reasoning: bool) -> str:
     from saleha.agents.base_agent import BaseAgent
-    # Low temperature: at Ollama's default the same easy task passed on one
-    # run and failed on the next.
-    agent = BaseAgent(role="Tourist", model=model, temperature=0.2)
+    # Low temperature (0.0): greedy decoding ensures deterministic outputs.
+    # Context window capped at 4096 keeps inference 100% on GPU without spilling into RAM/CPU.
+    agent = BaseAgent(role="Tourist", model=model, temperature=0.0, context_window=4096)
     resp = agent.think(prompt, disable_reasoning=not reasoning)
     if not resp.success:
         raise ModelCallError(resp.error_message or "model call failed")

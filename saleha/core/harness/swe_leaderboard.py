@@ -67,7 +67,8 @@ class LocalTaskBenchmark:
                   on_task: Optional[Callable[..., Any]] = None,
                   think: Optional[bool] = None,
                   tasks: Optional[List[Any]] = None,
-                  suite: str = "local_tasks") -> BenchmarkRun:
+                  suite: str = "local_tasks",
+                  max_repairs: int = 0) -> BenchmarkRun:
         """Run every task against a real model and record the result.
 
         A run that refuses to start (a test that cannot fail) or in which no
@@ -81,7 +82,7 @@ class LocalTaskBenchmark:
         """
         report: BenchRunReport = run_benchmark(model=model, limit=limit,
                                                on_task=on_task, think=think,
-                                               tasks=tasks)
+                                               tasks=tasks, max_repairs=max_repairs)
 
         notes = report.summary_line()
         if not report.did_run:

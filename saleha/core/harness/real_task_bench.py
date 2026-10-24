@@ -330,8 +330,15 @@ def extract_code(text: str) -> str:
         # own asserts -- is demo code, not the answer.
 
     if not kept:
-        return code
-    return ast.unparse(ast.Module(body=kept, type_ignores=[]))
+        clean = code
+    else:
+        clean = ast.unparse(ast.Module(body=kept, type_ignores=[]))
+
+    try:
+        from saleha.core.loop.self_healing import SelfHealingEngine
+        return SelfHealingEngine().auto_patch_code(clean)
+    except Exception:
+        return clean
 
 
 def run_in_subprocess(code: str, test: str, timeout: int = 15) -> Tuple[bool, str]:
@@ -394,7 +401,8 @@ def run_benchmark(model: str = DEFAULT_MODEL,
                   tasks: Optional[List[Task]] = None,
                   limit: Optional[int] = None,
                   on_task: Optional[Callable[[TaskOutcome], Any]] = None,
-                  think: Optional[bool] = None) -> BenchRunReport:
+                  think: Optional[bool] = None,
+                  max_repairs: int = 0) -> BenchRunReport:
     """Run every task against a real model and report what actually passed.
 
     Refuses to run -- rather than reporting a score -- if any test passes
@@ -410,6 +418,11 @@ def run_benchmark(model: str = DEFAULT_MODEL,
     burns its whole budget thinking and every call times out -- which is a
     fact about the budget, not about coding ability, and must not be
     reported as 0/N.
+
+    ``max_repairs`` controls the closed-loop agentic self-repair budget:
+    when > 0, tasks that fail their initial test execution receive feedback
+    with their exact subprocess error and traceback, allowing the model
+    up to ``max_repairs`` iterative rounds to inspect and fix the failure.
     """
     task_list = list(tasks or TASKS)
     if limit:
@@ -440,6 +453,33 @@ def run_benchmark(model: str = DEFAULT_MODEL,
 
         code = extract_code(reply)
         ok, err = run_in_subprocess(code, task.test)
+
+        repair_count = 0
+        while not ok and repair_count < max_repairs:
+            repair_count += 1
+            repair_prompt = (
+                f"Fix the following Python code for the task:\n{task.prompt}\n\n"
+                f"Your previous attempt failed the test suite with this error:\n{err}\n\n"
+                f"Failing code:\n```python\n{code}\n```\n\n"
+                f"Analyze the bug, fix it, and return the complete corrected Python code inside a ```python ``` block. Return only the code."
+            )
+            try:
+                temp = 0.2 if repair_count > 1 else 0.0
+                seed = 7 + repair_count * 13
+                rep_reply = generate(repair_prompt, model, think=think, temperature=temp, seed=seed)
+                rep_code = extract_code(rep_reply)
+                re_ok, re_err = run_in_subprocess(rep_code, task.test)
+                if re_ok:
+                    ok = True
+                    err = ""
+                    code = rep_code
+                    break
+                else:
+                    code = rep_code
+                    err = re_err
+            except (urllib.error.URLError, OSError, TimeoutError, ValueError):
+                break
+
         elapsed = round(time.time() - started, 1)
         outcome = TaskOutcome(task.task_id, ok, elapsed, err, code)
         report.outcomes.append(outcome)

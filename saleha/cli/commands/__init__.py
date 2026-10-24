@@ -422,6 +422,7 @@ from saleha.cli.commands import (  # noqa: E402
     alignment_cmd,  # noqa: F401
     autonomous_cmd,  # noqa: F401
     clone_cmd,  # noqa: F401
+    cloud_cmd,  # noqa: F401
     core_agentic,  # noqa: F401
     deploy_infra,  # noqa: F401
     desktop_web,  # noqa: F401
