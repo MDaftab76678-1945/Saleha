@@ -259,22 +259,22 @@ def _generate_test_source(module_filename: str, public_symbols: Optional[list[st
     if not model_name:
         return None, None
 
-    module_path = os.path.join(CORE_DIR, module_filename)
+    module_path = os.path.join(CORE_DIR, *module_filename.split("/"))
     with open(module_path, "r", encoding="utf-8") as f:
         source = f.read()[:6000]
 
-    module_name = module_filename[:-3]
+    dotted_module = module_filename[:-3].replace("/", ".").replace("\\", ".")
     symbols_hint = ""
     if public_symbols:
         symbols_str = ", ".join(public_symbols)
         symbols_hint = (
             f"Public API symbols available to test: {symbols_str}\n"
             f"You MUST explicitly import whatever you test:\n"
-            f"from saleha.core.{module_name} import {symbols_str}\n\n"
+            f"from saleha.core.{dotted_module} import {symbols_str}\n\n"
         )
 
     prompt = (
-        f"Write a pytest test file for this Python module (saleha.core.{module_name}).\n"
+        f"Write a pytest test file for this Python module (saleha.core.{dotted_module}).\n"
         f"{symbols_hint}"
         f"Import only what actually exists below. Test real public functions/classes "
         f"with simple, realistic inputs -- no mocks unless the module does network/file I/O. "
@@ -305,13 +305,13 @@ def _repair_test_source(
     """Asks the model provider to repair a failing pytest test with targeted error feedback."""
     from saleha.core.platform.model_provider import default_provider
 
-    module_name = module_filename[:-3]
-    module_path = os.path.join(CORE_DIR, module_filename)
+    dotted_module = module_filename[:-3].replace("/", ".").replace("\\", ".")
+    module_path = os.path.join(CORE_DIR, *module_filename.split("/"))
     with open(module_path, "r", encoding="utf-8") as f:
         source = f.read()[:3000]
 
     prompt = (
-        f"You are fixing a failing pytest file for the Python module saleha.core.{module_name}.\n"
+        f"You are fixing a failing pytest file for the Python module saleha.core.{dotted_module}.\n"
         f"The test failed when executed with pytest:\n\n"
         f"--- PYTEST ERROR OUTPUT ---\n{error_detail}\n\n"
         f"--- CURRENT FAILING TEST CODE ---\n{current_code}\n\n"
@@ -398,10 +398,11 @@ def run_self_improvement_cycle(
     # filename, the import line and both prompts. Using the path there produced
     # "test_C:\Users\...\agent_store.py" as a filename.
     module_name = os.path.basename(module)[:-3]
+    dotted_module = module[:-3].replace("/", ".").replace("\\", ".")
     test_filename = f"test_{module_name}.py"
 
     # Initial AST healing for missing imports
-    test_source = _heal_test_source(test_source, module_name, public_symbols)
+    test_source = _heal_test_source(test_source, dotted_module, public_symbols)
 
     import tempfile
     tmp_dir = tempfile.mkdtemp()
@@ -432,7 +433,7 @@ def run_self_improvement_cycle(
         if attempt < max_repairs and model_name:
             repaired = _repair_test_source(model_name, module, test_source, last_error)
             if repaired:
-                test_source = _heal_test_source(repaired, module_name, public_symbols)
+                test_source = _heal_test_source(repaired, dotted_module, public_symbols)
 
     if not passed:
         # Fallback: if some tests failed but other tests passed, prune only the failed test functions
