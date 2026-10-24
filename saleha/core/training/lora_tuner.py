@@ -195,6 +195,8 @@ class TuningConfig:
     deploy_to_ollama: bool = True
     run_benchmark: bool = True   # real Pass@1 delta; only attempted if deploy succeeds
     load_in_4bit: Optional[bool] = None  # None = auto (on for 7B+ models, off otherwise)
+    dataset_path: Optional[str] = None   # optional custom dataset path (e.g. ChatML JSONL)
+
 
 
 @dataclass
@@ -384,28 +386,39 @@ class LoRATuner:
         cfg = config or TuningConfig()
         start_t = time.time()
 
-        samples = self.collector.load_samples(min_quality=0.75)
-        if len(samples) < 5:
-            return TuningResult(
-                success=False, base_model=cfg.base_model, output_model=cfg.output_model_name,
-                samples_used=0, training_time_sec=0.0,
-                error=f"Insufficient training data: {len(samples)} samples (need >=5). "
-                      "Run 'saleha run' tasks to collect more samples, or add samples via "
-                      "TrainingCollector.add_sample()."
-            )
+        if cfg.dataset_path and os.path.exists(cfg.dataset_path):
+            dataset_path = cfg.dataset_path
+            with open(dataset_path, "r", encoding="utf-8") as f:
+                sample_count = sum(1 for line in f if line.strip())
+            if sample_count < 5:
+                return TuningResult(
+                    success=False, base_model=cfg.base_model, output_model=cfg.output_model_name,
+                    samples_used=sample_count, training_time_sec=0.0,
+                    error=f"Insufficient training data in {dataset_path}: {sample_count} samples (need >=5)."
+                )
+        else:
+            samples = self.collector.load_samples(min_quality=0.75)
+            sample_count = len(samples)
+            if sample_count < 5:
+                return TuningResult(
+                    success=False, base_model=cfg.base_model, output_model=cfg.output_model_name,
+                    samples_used=0, training_time_sec=0.0,
+                    error=f"Insufficient training data: {sample_count} samples (need >=5). "
+                          "Run 'saleha run' tasks to collect more samples, or provide a dataset_path."
+                )
 
-        dataset_path = self.prepare_dataset(format="alpaca")
-        if not dataset_path:
-            return TuningResult(
-                success=False, base_model=cfg.base_model, output_model=cfg.output_model_name,
-                samples_used=0, training_time_sec=0.0, error="Failed to prepare dataset."
-            )
+            dataset_path = self.prepare_dataset(format="alpaca")
+            if not dataset_path:
+                return TuningResult(
+                    success=False, base_model=cfg.base_model, output_model=cfg.output_model_name,
+                    samples_used=0, training_time_sec=0.0, error="Failed to prepare dataset."
+                )
 
         backend = self._detect_backend()
         if backend == "unavailable":
             return TuningResult(
                 success=False, base_model=cfg.base_model, output_model=cfg.output_model_name,
-                samples_used=len(samples), training_time_sec=round(time.time() - start_t, 2),
+                samples_used=sample_count, training_time_sec=round(time.time() - start_t, 2),
                 error="No local fine-tuning backend available. Install: "
                       "pip install torch peft trl transformers accelerate"
             )
@@ -418,7 +431,7 @@ class LoRATuner:
                 success=True,
                 base_model=cfg.base_model,
                 output_model=cfg.output_model_name,
-                samples_used=len(samples),
+                samples_used=sample_count,
                 training_time_sec=elapsed,
                 before_score=data["before_score"],
                 after_score=data["after_score"],
@@ -432,7 +445,7 @@ class LoRATuner:
         except Exception as e:
             return TuningResult(
                 success=False, base_model=cfg.base_model, output_model=cfg.output_model_name,
-                samples_used=len(samples), training_time_sec=round(time.time() - start_t, 2),
+                samples_used=sample_count, training_time_sec=round(time.time() - start_t, 2),
                 error=str(e)
             )
 
@@ -472,14 +485,17 @@ class LoRATuner:
             tokenizer.pad_token = tokenizer.eos_token
 
         def to_text(example: Any) -> str:
-            user_content = example["instruction"]
+            if "messages" in example and example["messages"]:
+                return tokenizer.apply_chat_template(example["messages"], tokenize=False)
+            user_content = example.get("instruction", "")
             if example.get("input"):
                 user_content += "\n\n" + example["input"]
             msgs = [
                 {"role": "user", "content": user_content},
-                {"role": "assistant", "content": example["output"]},
+                {"role": "assistant", "content": example.get("output", "")},
             ]
             return tokenizer.apply_chat_template(msgs, tokenize=False)
+
 
         raw = load_dataset("json", data_files=dataset_path, split="train")
         train_ds: Any

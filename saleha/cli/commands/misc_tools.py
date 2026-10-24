@@ -721,16 +721,19 @@ def pull_cmd(model_name: str, benchmark: bool) -> None:
 @click.option('--model', default='qwen2.5-coder:3b', help='Base model to fine-tune')
 @click.option('--epochs', default=3, help='Training epochs')
 @click.option('--name', default='saleha-custom', help='Output model name')
-def tune_cmd(model: str, epochs: int, name: str = 'saleha-custom') -> None:
+@click.option('--dataset', default=None, help='Path to custom dataset (.jsonl or .json)')
+def tune_cmd(model: str, epochs: int, name: str = 'saleha-custom', dataset: Optional[str] = None) -> None:
     """
-    Run Local LoRA Fine-Tuning Pipeline on collected codebase data.
+    Run Local LoRA Fine-Tuning Pipeline on collected codebase data or verified RLVR dataset.
     
-    Example: saleha tune --model qwen2.5-coder:3b --epochs 3
+    Example: saleha tune --model qwen2.5-coder:3b --epochs 3 --dataset ~/.saleha/training/saleha_4b_rlvr.jsonl
     """
     from saleha.core.training.lora_tuner import TuningConfig, lora_tuner
     out_name = name or 'saleha-custom'
-    cfg = TuningConfig(base_model=model, epochs=epochs, output_model_name=out_name)
+    cfg = TuningConfig(base_model=model, epochs=epochs, output_model_name=out_name, dataset_path=dataset)
     console.print(f'[bold cyan]🚀 Starting Local LoRA Fine-Tuning on {model}...[/]')
+    if dataset:
+        console.print(f'[dim]Using verified dataset: {dataset}[/dim]')
     result = lora_tuner.fine_tune(cfg)
     if result.success:
         console.print('[bold green]✅ Fine-Tuning Completed Successfully![/]')
@@ -739,6 +742,7 @@ def tune_cmd(model: str, epochs: int, name: str = 'saleha-custom') -> None:
         console.print(f'  Score: {result.before_score} → [bold green]{result.after_score}[/] (+{result.improvement_pct}%)')
     else:
         console.print(f'[bold red]❌ Fine-Tuning failed:[/] {result.error}')
+
 
 @cli.group()
 def memory() -> None:

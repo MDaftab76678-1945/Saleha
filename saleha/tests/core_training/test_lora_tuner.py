@@ -109,6 +109,25 @@ class LoRATunerTests(unittest.TestCase):
         self.assertFalse(result.success)
         self.assertIn("Insufficient", result.error)
 
+    def test_custom_dataset_insufficient_samples(self) -> None:
+        custom_file = os.path.join(self.tmp, "custom_tiny.jsonl")
+        with open(custom_file, "w", encoding="utf-8") as f:
+            f.write('{"messages": [{"role": "user", "content": "hi"}]}\n')
+        cfg = TuningConfig(dataset_path=custom_file)
+        res = self.tuner.fine_tune(cfg)
+        self.assertFalse(res.success)
+        self.assertIn("Insufficient", res.error)
+
+    def test_custom_dataset_path_loaded(self) -> None:
+        custom_file = os.path.join(self.tmp, "custom_good.jsonl")
+        with open(custom_file, "w", encoding="utf-8") as f:
+            for i in range(6):
+                f.write(json.dumps({"messages": [{"role": "user", "content": f"task {i}"}]}) + "\n")
+        cfg = TuningConfig(dataset_path=custom_file)
+        res = self.tuner.fine_tune(cfg)
+        self.assertEqual(res.samples_used, 6)
+
+
     @unittest.skipUnless(
         os.environ.get("SALEHA_RUN_GPU_TESTS") == "1",
         "real LoRA SFT training run; set SALEHA_RUN_GPU_TESTS=1 to run it",
