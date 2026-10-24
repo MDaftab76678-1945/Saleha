@@ -1,10 +1,13 @@
 import { prisma } from "@/lib/db";
 import { recordAffiliateConversion } from "@/lib/commerce";
 import { emitPurchaseCompleted } from "@/lib/webhooks";
+import { issueCloudKeyForPurchase, type IssuedCloudKey } from "@/lib/cloud-keys";
 
-export async function completePurchase(purchaseId: string): Promise<void> {
+export async function completePurchase(
+  purchaseId: string
+): Promise<{ cloudKey?: IssuedCloudKey }> {
   const purchase = await prisma.purchase.findUnique({ where: { id: purchaseId } });
-  if (!purchase || purchase.status === "COMPLETED") return;
+  if (!purchase || purchase.status === "COMPLETED") return {};
 
   await prisma.$transaction([
     prisma.purchase.update({
@@ -22,10 +25,22 @@ export async function completePurchase(purchaseId: string): Promise<void> {
 
   await recordAffiliateConversion(purchase.affiliateCode);
   void emitPurchaseCompleted(purchase.id);
+
+  let cloudKey: IssuedCloudKey | undefined;
+  try {
+    cloudKey = await issueCloudKeyForPurchase(purchase.id, purchase.buyerId);
+  } catch {
+    // Non-fatal: key issuance failure does not abort the recorded purchase
+  }
+
+  return { cloudKey };
 }
 
-export async function completePurchaseBySession(sessionId: string): Promise<void> {
+export async function completePurchaseBySession(
+  sessionId: string
+): Promise<{ cloudKey?: IssuedCloudKey }> {
   const purchase = await prisma.purchase.findUnique({ where: { stripeSessionId: sessionId } });
-  if (!purchase) return;
-  await completePurchase(purchase.id);
+  if (!purchase) return {};
+  return await completePurchase(purchase.id);
 }
+

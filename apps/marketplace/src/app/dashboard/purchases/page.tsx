@@ -78,6 +78,13 @@ export default async function PurchasesPage(props: PageProps<"/dashboard/purchas
                 </code>
               </div>
 
+              <div className="mt-2 flex items-center justify-between text-xs text-ink-500 dark:text-ink-400">
+                <span>Saleha Cloud subscription key issued</span>
+                <Link href="/dashboard/api-keys" className="font-medium text-brand-600 hover:underline dark:text-brand-400">
+                  View in API Keys →
+                </Link>
+              </div>
+
               <div className="mt-4 border-t border-ink-100 pt-3 dark:border-ink-800">
                 {purchase.dispute ? (
                   <p

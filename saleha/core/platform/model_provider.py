@@ -880,6 +880,10 @@ class SalehaCloudProvider(ModelProvider):
         body: Dict[str, Any] = {"model": resolved, "prompt": prompt, "stream": False}
         if options:
             body["options"] = options
+        if disable_reasoning:
+            # Same top-level think:false OllamaProvider sends; the server
+            # forwards it. A thinking qwen3.5:4b answers nothing in budget.
+            body["think"] = False
         start = time.time()
         try:
             resp = requests.post(f"{base}/v1/generate", json=body,

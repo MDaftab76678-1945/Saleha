@@ -22,6 +22,7 @@ Zero-dependency local HTTP server providing:
    - Zero Alert Popups, Complete Glassmorphic Modals & Non-Blocking Toast Engine.
 """
 
+import contextlib
 import io
 import json
 import os
@@ -49,9 +50,9 @@ from saleha.core.polyglot.polyglot_executor import polyglot_executor
 from saleha.core.rag.graph_rag import graph_rag
 from saleha.core.research.doom_vault import doom_vault_engine
 from saleha.core.research.iot_domotics import iot_domotics_engine
+from saleha.core.research.nexus_mobile_bridge import nexus_mobile_bridge
 from saleha.core.research.saleha_chain_bridge import ChainUnavailableError, saleha_chain_bridge
 from saleha.core.research.saleha_economy import saleha_economy_engine
-from saleha.core.research.nexus_mobile_bridge import nexus_mobile_bridge
 from saleha.core.research.unimax_bridge import unimax_bridge_engine
 from saleha.core.security.api_fuzzer import api_fuzzer
 from saleha.core.security.sentinel_rs import sentinel_rs_engine
@@ -91,9 +92,7 @@ def _is_allowed_origin(origin: str) -> bool:
 
     if scheme == "tauri" and host == "localhost":
         return True
-    if scheme in ("http", "https") and host in ("localhost", "127.0.0.1", "::1", "tauri.localhost"):
-        return True
-    return False
+    return bool(scheme in ("http", "https") and host in ("localhost", "127.0.0.1", "::1", "tauri.localhost"))
 
 
 def _is_loopback_host(host_header: str) -> bool:
@@ -914,6 +913,21 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
             return
         body = self.rfile.read(content_len).decode('utf-8')
 
+        # Saleha Cloud subscription API. Bearer-key auth lives in cloud_api
+        # (per-key hashes, quotas) -- deliberately separate from the session
+        # token gate that guards /api/* below.
+        if path == "/v1/generate":
+            from saleha.server.cloud_api import handle_generate
+            status, payload = handle_generate(self.headers.get("Authorization", ""), body)
+            self._send_json(status, payload)
+            return
+
+        if path == "/v1/cloud/keys/issue":
+            from saleha.server.cloud_api import handle_key_issue
+            status, payload = handle_key_issue(self.headers.get("Authorization", ""), body)
+            self._send_json(status, payload)
+            return
+
         # Login must be reachable without credentials, so it is handled before
         # the authorization check below.
         if path == "/api/auth/login":
@@ -1017,9 +1031,8 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"cloud": saved})
             return
 
-        if path.startswith("/api/auth/"):
-            if self._handle_auth_post(path, parsed, payload):
-                return
+        if path.startswith("/api/auth/") and self._handle_auth_post(path, parsed, payload):
+            return
 
         if self._handle_collab_post(path, payload):
             return
@@ -1913,7 +1926,8 @@ still required before merging -- neither ran here."""
             # the web app's main feature was invisible to /api/admin/history
             # and /api/admin/runs -- the operator's most-used action left no
             # trace in the panel built to show real usage.
-            try:
+            # Never let history logging fail the actual request.
+            with contextlib.suppress(Exception):
                 TaskHistory().log(
                     goal=res.goal,
                     model="swarm_pipeline",
@@ -1923,8 +1937,6 @@ still required before merging -- neither ran here."""
                     execution_id=res.execution_id,
                     total_duration_ms=res.total_duration_ms,
                 )
-            except Exception:
-                pass  # Never let history logging fail the actual request.
             self._send_json(200, {
                 "execution_id": res.execution_id,
                 "goal": res.goal,
@@ -2339,10 +2351,8 @@ def run_web_studio(host: str = "127.0.0.1", port: int = 8000, open_browser: bool
     for stream in (sys.stdout, sys.stderr):
         reconfig = getattr(stream, "reconfigure", None)
         if callable(reconfig):
-            try:
+            with contextlib.suppress(Exception):
                 reconfig(encoding="utf-8", errors="replace")
-            except Exception:
-                pass
 
     token = get_auth_token()
     # Cloud keys saved in Settings live in the vault; the model gateway reads

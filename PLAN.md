@@ -24,8 +24,10 @@ Ollama model). Local stays the default; cloud is always explicit.
 - [x] `saleha-cloud:` provider: reads `SALEHA_API_KEY` + `SALEHA_CLOUD_URL`;
   honest error when unset; `SALEHA_LOCAL_ONLY=1` refuses it like every
   other cloud call. (Landed: SalehaCloudProvider, wire contract
-  POST /v1/generate documented in its docstring; the "call works with a
-  key" half of the proof lands with the P2 server.)
+  POST /v1/generate documented in its docstring. The "call works with a
+  key" half is now proven live against the P2 server: real key, real
+  HTTP, real local model, tokens returned; wrong/revoked key 401,
+  over-quota 402.)
 - [x] Every command's `-m` flag accepts local and cloud model names the
   same way -- both generate() and stream_generate() now route
   `saleha-cloud:` / `claude-code:` / `gemini:` prefixes straight to their
@@ -43,12 +45,25 @@ reason; `SALEHA_LOCAL_ONLY=1` refuses it; no command falls back silently.
 
 Goal: Saleha's own servers run the models; paying keys get them.
 
-- [ ] Auth + API-key issue/verify on the existing REST/SSE server; per-key
-  rate and cost caps.
-- [ ] Model pool on Saleha hardware (Ollama/vLLM); requests route only to
-  valid keys; usage ledger per key.
-- [ ] Billing hookup with the marketplace (Stripe + x402 already scaffolded
-  there; the missing piece is key issuance after payment).
+- [x] Auth + API-key issue/verify on the existing REST/SSE server; per-key
+  rate and cost caps. (Landed: saleha/server/cloud_api.py -- sha256-hashed
+  sk-saleha- keys, plaintext shown once, per-key calls/day + tokens/day
+  quotas from a usage ledger; POST /v1/generate wired into the web server;
+  `saleha cloud key-issue/key-list/key-revoke/usage` CLI. cost caps are
+  token caps by design: billing is a subscription, and a fabricated
+  per-token dollar price would be dishonest.)
+- [x] Model pool on Saleha hardware (Ollama/vLLM); requests route only to
+  valid keys; usage ledger per key. (The pool is this machine's Ollama for
+  now, allowlisted via SALEHA_CLOUD_MODELS; vLLM comes with real Saleha
+  hardware. Ledger rows carry key hash, model, tokens, UTC day.)
+- [x] Billing hookup with the marketplace (Stripe + x402 already scaffolded
+  there; the missing piece is key issuance after payment). (Landed:
+  apps/marketplace/src/lib/cloud-keys.ts issues sk-saleha- keys and stores
+  hashes into ~/.saleha/cloud_keys.json or via POST /v1/cloud/keys/issue;
+  completePurchase() in purchases.ts issues subscription keys on payment;
+  x402 subscription route at /api/v1/cloud/subscription settles payment
+  and returns issued key; 5 tests in test_marketplace_billing_hookup.py
+  prove wire execution, 401/402 refusals, and queryable usage.)
 
 Proof: a key bought through the marketplace runs a model on the server; an
 invalid or over-budget key is refused with the reason; usage is queryable.

@@ -189,6 +189,22 @@ class SalehaCloudProviderTests(unittest.TestCase):
             SalehaCloudProvider().generate("saleha-cloud", "hi", options={"temperature": 0.1})
         self.assertEqual(bodies[0]["options"], {"temperature": 0.1})
 
+    def test_disable_reasoning_sends_think_false(self) -> None:
+        """A thinking qwen3.5:4b answers nothing inside the budget, so the
+        cloud body must carry the same top-level think:false as Ollama."""
+        bodies: List[Dict[str, Any]] = []
+
+        def post(url: str, **kwargs: Any) -> _Resp:
+            bodies.append(kwargs["json"])
+            return _Resp(200, {"content": "ok"})
+
+        with patch.dict(os.environ, _env()), \
+                patch("saleha.core.platform.model_provider.requests.post", post):
+            SalehaCloudProvider().generate("saleha-cloud", "hi", disable_reasoning=True)
+            SalehaCloudProvider().generate("saleha-cloud", "hi")
+        self.assertIs(bodies[0]["think"], False)
+        self.assertNotIn("think", bodies[1])
+
 
 class SalehaCloudRoutingTests(unittest.TestCase):
     def test_prefix_reaches_the_provider_and_skips_the_local_chain(self) -> None:
