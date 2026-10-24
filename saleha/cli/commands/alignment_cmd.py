@@ -193,3 +193,44 @@ def align_dpo_export_cmd(output_path: str, min_margin: float, limit: int) -> Non
     exporter = DPOBatchExporter()
     count = exporter.export_to_jsonl(output_path, min_margin=min_margin, limit=limit)
     console.print(f"[bold green]Successfully exported {count} DPO pairs (min margin >= {min_margin}) to:[/] {output_path}")
+
+
+@align_group.command("rlvr-ingest")
+@click.option("--limit", default=10, type=int, help="Number of instances to fetch and verify.")
+@click.option("--offset", default=0, type=int, help="Starting row offset in dataset.")
+@click.option("--output", default="saleha_4b_rlvr.jsonl", help="Output JSONL filename.")
+@click.option("--dataset", default="allenai/rlvr-code-data-python-r1-format-filtered", help="HuggingFace dataset repository.")
+def align_rlvr_ingest_cmd(limit: int, offset: int, output: str, dataset: str) -> None:
+    """Ingests RLVR samples from Hugging Face and verifies each in an isolated sandbox."""
+    from saleha.core.training.rlvr_dataset_ingester import RLVRDatasetIngester
+
+    console.print(f"[cyan]Connecting to Hugging Face dataset:[/] [bold]{dataset}[/bold]")
+    console.print(f"[cyan]Fetching and sandboxing up to [bold]{limit}[/bold] samples...[/cyan]")
+
+    ingester = RLVRDatasetIngester(dataset_name=dataset)
+
+    def on_progress(current: int, total: int, passed: bool, sample_id: str) -> None:
+        status = "[green]VERIFIED PASS[/green]" if passed else "[red]REJECTED[/red]"
+        console.print(f"[{current}/{total}] {sample_id[:16]} -> {status}")
+
+    res = ingester.ingest_and_verify(
+        limit=limit,
+        offset=offset,
+        output_filename=output,
+        progress_callback=on_progress,
+    )
+
+    table = Table(title="RLVR Ingestion & Verification Summary", safe_box=True)
+    table.add_column("Metric", style="cyan bold")
+    table.add_column("Value", justify="right", style="bold")
+
+    table.add_row("Total Fetched", str(res.total_fetched))
+    table.add_row("Verified Passed (Exit 0)", f"[green]{res.verified_passed}[/green]")
+    table.add_row("Rejected (Failed Tests)", f"[red]{res.rejected_test_failure}[/red]")
+    table.add_row("Rejected (Timeouts)", f"[yellow]{res.rejected_timeout}[/yellow]")
+    table.add_row("Rejected (Syntax/Schema)", str(res.rejected_syntax))
+    table.add_row("Duration (sec)", f"{res.duration_sec:.2f}s")
+    table.add_row("Exported JSONL", res.exported_path)
+
+    console.print(table)
+
