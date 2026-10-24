@@ -470,7 +470,12 @@ class LoRATuner:
         if use_4bit is None:
             import re
             size_match = re.search(r"(\d+(?:\.\d+)?)b", config.base_model.lower())
-            use_4bit = bool(size_match and float(size_match.group(1)) >= 7) and device == "cuda"
+            is_constrained_gpu = False
+            if device == "cuda" and torch.cuda.is_available():
+                total_mem_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
+                is_constrained_gpu = total_mem_gb <= 8.5
+            use_4bit = bool(size_match and (float(size_match.group(1)) >= 7 or (is_constrained_gpu and float(size_match.group(1)) >= 2.5))) and device == "cuda"
+
 
         quant_config = None
         if use_4bit:
