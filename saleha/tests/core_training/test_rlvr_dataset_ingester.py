@@ -12,10 +12,13 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from saleha.core.training.rlvr_dataset_ingester import (
+    BilingualAnchorDatasetGenerator,
     RLVRDatasetIngester,
     RLVRIngestionResult,
     RLVRSample,
+    compile_golden_ratio_dataset,
 )
+
 
 
 class TestRLVRDatasetIngester(unittest.TestCase):
@@ -146,3 +149,60 @@ class TestRLVRDatasetIngester(unittest.TestCase):
         saved_item = json.loads(lines[0])
         self.assertEqual(saved_item["metadata"]["id"], "valid_prob_1")
         self.assertTrue(saved_item["metadata"]["verified"])
+
+    def test_bilingual_anchor_generator(self) -> None:
+        anchors = BilingualAnchorDatasetGenerator.get_anchor_samples()
+        self.assertGreater(len(anchors), 10)
+        # Check first item schema
+        first = anchors[0]
+        self.assertIn("messages", first)
+        self.assertEqual(len(first["messages"]), 3)
+        self.assertEqual(first["messages"][0]["role"], "system")
+        self.assertEqual(first["messages"][1]["role"], "user")
+        self.assertEqual(first["messages"][2]["role"], "assistant")
+        self.assertTrue(first["metadata"]["bilingual"])
+
+        # Check that Hindi/Hinglish and English prompts are present
+        user_prompts = [item["messages"][1]["content"].lower() for item in anchors]
+        self.assertTrue(any("tum kaun ho" in p for p in user_prompts))
+        self.assertTrue(any("reverse a linked list" in p for p in user_prompts))
+
+    def test_compile_golden_ratio_dataset(self) -> None:
+        reasoning_file = self.output_dir / "mock_reasoning.jsonl"
+        mock_samples = [
+            {
+                "messages": [
+                    {"role": "system", "content": "System"},
+                    {"role": "user", "content": f"Problem {i}"},
+                    {"role": "assistant", "content": f"<think>Solve</think>\n```python\n# {i}\n```"},
+                ],
+                "metadata": {"id": f"reason_{i}", "verified": True},
+            }
+            for i in range(10)
+        ]
+        with open(reasoning_file, "w", encoding="utf-8") as f:
+            for s in mock_samples:
+                f.write(json.dumps(s) + "\n")
+
+        out_golden = self.output_dir / "golden_dataset.jsonl"
+        total_compiled = compile_golden_ratio_dataset(
+            verified_reasoning_path=str(reasoning_file),
+            output_path=str(out_golden),
+            target_anchor_ratio=0.70,
+            random_seed=42,
+        )
+        self.assertTrue(out_golden.exists())
+        lines = out_golden.read_text(encoding="utf-8").strip().splitlines()
+        self.assertEqual(len(lines), total_compiled)
+        # With 10 reasoning samples and 0.70 anchor ratio:
+        # anchors = 10 * 0.70 / 0.30 = 23.33 -> 23 anchors
+        # total >= 33
+        self.assertGreaterEqual(total_compiled, 33)
+
+        # Confirm both types exist in the output
+        parsed = [json.loads(line) for line in lines]
+        has_anchor = any(p.get("metadata", {}).get("type") == "conversational_anchor" for p in parsed)
+        has_reasoning = any(p.get("metadata", {}).get("verified") is True for p in parsed)
+        self.assertTrue(has_anchor)
+        self.assertTrue(has_reasoning)
+

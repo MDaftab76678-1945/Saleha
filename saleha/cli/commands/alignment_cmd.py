@@ -234,3 +234,32 @@ def align_rlvr_ingest_cmd(limit: int, offset: int, output: str, dataset: str) ->
 
     console.print(table)
 
+
+@align_group.command("balance-dataset")
+@click.option(
+    "--reasoning",
+    default=str(Path.home() / ".saleha" / "training" / "saleha_4b_rlvr.jsonl"),
+    help="Path to verified reasoning dataset JSONL.",
+)
+@click.option(
+    "--output",
+    default=str(Path.home() / ".saleha" / "training" / "saleha_golden_ratio.jsonl"),
+    help="Path to save balanced golden ratio dataset JSONL.",
+)
+@click.option("--anchor-ratio", default=0.70, type=float, help="Target ratio of conversational anchor samples (default 0.70).")
+def align_balance_dataset_cmd(reasoning: str, output: str, anchor_ratio: float) -> None:
+    """Compiles a 70/30 balanced dataset (conversational anchors + RLVR) to eliminate catastrophic forgetting."""
+    from saleha.core.training.rlvr_dataset_ingester import compile_golden_ratio_dataset
+
+    console.print(f"[cyan]Compiling balanced Golden Ratio dataset (target anchor ratio: [bold]{anchor_ratio*100:.0f}%[/bold])...[/cyan]")
+    console.print(f"Source verified reasoning: [bold]{reasoning}[/bold]")
+
+    total = compile_golden_ratio_dataset(
+        verified_reasoning_path=reasoning,
+        output_path=output,
+        target_anchor_ratio=anchor_ratio,
+    )
+
+    console.print(f"[bold green]Successfully compiled {total} balanced samples to:[/] [bold]{output}[/bold]")
+
+

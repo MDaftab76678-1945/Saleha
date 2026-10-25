@@ -716,7 +716,20 @@ class LoRATuner:
 
             modelfile_path = os.path.join(self.work_dir, f"{model_name}.Modelfile")
             with open(modelfile_path, "w", encoding="utf-8") as f:
-                f.write(f"FROM {from_target}\nTEMPLATE {QWEN_CHATML_TEMPLATE}\nSYSTEM You are Saleha AI, a local expert coding assistant.\n")
+                f.write(
+                    f"FROM {from_target}\n"
+                    f"TEMPLATE {QWEN_CHATML_TEMPLATE}\n"
+                    f'PARAMETER stop "<|im_start|>"\n'
+                    f'PARAMETER stop "<|im_end|>"\n'
+                    f'PARAMETER stop "<|endoftext|>"\n'
+                    f"PARAMETER temperature 0.2\n"
+                    f"PARAMETER top_p 0.95\n"
+                    f'SYSTEM """You are Saleha, an advanced local-first autonomous AI coding assistant.\n'
+                    f"You understand Hindi, Hinglish, and English naturally.\n"
+                    f"Always answer conversational questions directly and concisely in natural text without outputting raw JSON objects.\n"
+                    f'When helping with code, you write clean, verified, and complete code with no placeholders."""\n'
+                )
+
 
             result = subprocess.run(
                 ["ollama", "create", model_name, "-f", modelfile_path],
