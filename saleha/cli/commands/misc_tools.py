@@ -722,7 +722,16 @@ def pull_cmd(model_name: str, benchmark: bool) -> None:
 @click.option('--epochs', default=3, help='Training epochs')
 @click.option('--name', default='saleha-custom', help='Output model name')
 @click.option('--dataset', default=None, help='Path to custom dataset (.jsonl or .json)')
-def tune_cmd(model: str, epochs: int, name: str = 'saleha-custom', dataset: Optional[str] = None) -> None:
+@click.option('--batch-size', default=2, help='Per-device training batch size')
+@click.option('--max-seq-len', default=1536, help='Maximum token sequence length')
+def tune_cmd(
+    model: str,
+    epochs: int,
+    name: str = 'saleha-custom',
+    dataset: Optional[str] = None,
+    batch_size: int = 2,
+    max_seq_len: int = 1536,
+) -> None:
     """
     Run Local LoRA Fine-Tuning Pipeline on collected codebase data or verified RLVR dataset.
     
@@ -730,10 +739,18 @@ def tune_cmd(model: str, epochs: int, name: str = 'saleha-custom', dataset: Opti
     """
     from saleha.core.training.lora_tuner import TuningConfig, lora_tuner
     out_name = name or 'saleha-custom'
-    cfg = TuningConfig(base_model=model, epochs=epochs, output_model_name=out_name, dataset_path=dataset)
+    cfg = TuningConfig(
+        base_model=model,
+        epochs=epochs,
+        output_model_name=out_name,
+        dataset_path=dataset,
+        batch_size=batch_size,
+        max_seq_len=max_seq_len,
+    )
     console.print(f'[bold cyan]🚀 Starting Local LoRA Fine-Tuning on {model}...[/]')
     if dataset:
         console.print(f'[dim]Using verified dataset: {dataset}[/dim]')
+
     result = lora_tuner.fine_tune(cfg)
     if result.success:
         console.print('[bold green]✅ Fine-Tuning Completed Successfully![/]')
