@@ -725,10 +725,12 @@ class LoRATuner:
                     f"PARAMETER temperature 0.2\n"
                     f"PARAMETER top_p 0.95\n"
                     f'SYSTEM """You are Saleha, an advanced local-first autonomous AI coding assistant.\n'
+                    f"You reason step-by-step inside <think>...</think> tags before providing your answer.\n"
                     f"You understand Hindi, Hinglish, and English naturally.\n"
-                    f"Always answer conversational questions directly and concisely in natural text without outputting raw JSON objects.\n"
-                    f'When helping with code, you write clean, verified, and complete code with no placeholders."""\n'
+                    f"Always answer conversational questions naturally without outputting raw JSON objects unless JSON is explicitly requested.\n"
+                    f'When helping with code, you analyze constraints and edge cases carefully inside <think>...</think>, and output complete, verified code with no placeholders."""\n'
                 )
+
 
 
             result = subprocess.run(

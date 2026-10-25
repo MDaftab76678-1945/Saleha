@@ -167,6 +167,13 @@ class TestRLVRDatasetIngester(unittest.TestCase):
         self.assertTrue(any("tum kaun ho" in p for p in user_prompts))
         self.assertTrue(any("reverse a linked list" in p for p in user_prompts))
 
+        # Check that EVERY anchor sample contains <think> ... </think> reasoning tags
+        for item in anchors:
+            asst_content = item["messages"][2]["content"]
+            self.assertIn("<think>", asst_content, f"Missing <think> in anchor: {item['messages'][1]['content']}")
+            self.assertIn("</think>", asst_content, f"Missing </think> in anchor: {item['messages'][1]['content']}")
+
+
     def test_compile_golden_ratio_dataset(self) -> None:
         reasoning_file = self.output_dir / "mock_reasoning.jsonl"
         mock_samples = [
