@@ -191,9 +191,9 @@ members are imported by module path -- which is normal, not a defect.
 `db/` (schema safety), `daemons/` (background autonomous work), `editing/`
 (multi-file edits and diffs), `git/` (merge conflict resolution), `github/`
 (issues and PRs), `training/` (datasets, LoRA, GRPO, DPO, distillation),
-`vision/` (multimodal), `voice/` (speech), `ui/` (dashboards), plus two
-single-file modules at the `core/` root: `saleha/core/decide.py` (bug-or-feature
-classification by real reproduction) and `saleha/core/self_loop.py`.
+`vision/` (multimodal), `voice/` (speech), `ui/` (dashboards), plus loop
+modules: `saleha/core/loop/decide.py` (bug-or-feature
+classification by real reproduction) and `saleha/core/loop/self_loop.py`.
 
 ---
 

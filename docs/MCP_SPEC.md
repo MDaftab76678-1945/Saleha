@@ -43,4 +43,3 @@ saleha mcp --stdio
 ```powershell
 saleha mcp --port 8080
 ```
-

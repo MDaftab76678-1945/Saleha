@@ -8,167 +8,167 @@
 
 | Command | Description | Options |
 |---|---|---|
-| `saleha agent` | Autonomous agent that thinks, uses tools, and investigates a repo. | `<GOAL>` `--dir `ROOT_DIR`` `--model/-m `MODEL`` `--max-steps `MAX_STEPS`` `--write` `--timeout `TIMEOUT`` `--json` |
+| `saleha agent` | Autonomous agent that thinks, uses tools, and investigates a repo. | `<GOAL>` `--dir`ROOT_DIR`` `--model/-m `MODEL`` `--max-steps`MAX_STEPS`` `--write` `--timeout `TIMEOUT`` `--json` |
 | `saleha agents` | Show dynamic agent profiles loaded from saleha/skills/. | `--json` |
-| `saleha ask` | Ask Saleha a normal question without starting the interactive shell. | `<QUESTION>` `--model/-m `MODEL`` `--json` |
-| `saleha audit` | Show recent code-execution audit records. | `--limit/-n `LIMIT`` `--blocked-only` `--json` |
-| `saleha autodoc` | Generate Markdown API docs and Mermaid architecture diagrams from AST. | `<PATH>` `--output-dir/-o `OUTPUT_DIR`` `--json` |
-| `saleha autonomous` | Execute target file through the Level 5 Autonomous Kernel pipeline. | `<TARGET_FILE>` `--line/-l `LINE`` `--test-cmd/-c `TEST_CMD`` `--mutation/-m` `--json` |
-| `saleha bench` | Run SWE-bench & HumanEval autonomous software engineering benchmark evaluation. | `--limit/-n `LIMIT`` `--dry-run` `--json` |
-| `saleha benchmark` | Run comprehensive throughput and latency micro-benchmarks. | `--iterations/-n `ITERATIONS`` |
-| `saleha benchmark-eval` | Autonomous Benchmark & Evaluation Runner (SiliconCopilot-Eval). | `--model `MODEL`` |
-| `saleha benchmark-local` | Run Saleha's local task benchmark against a real model. | `--model/-m `MODEL`` `--limit/-l `LIMIT`` `--preflight` |
-| `saleha benchmark-model` | Benchmark local Ollama models on HumanEval-style coding challenges. | `--model/-m `MODEL`` `--limit/-l `LIMIT`` `--dry-run` `--json` |
+| `saleha ask` | Ask Saleha a normal question without starting the interactive shell. | `<QUESTION>` `--model/-m`MODEL`` `--json` |
+| `saleha audit` | Show recent code-execution audit records. | `--limit/-n`LIMIT`` `--blocked-only` `--json` |
+| `saleha autodoc` | Generate Markdown API docs and Mermaid architecture diagrams from AST. | `<PATH>` `--output-dir/-o`OUTPUT_DIR`` `--json` |
+| `saleha autonomous` | Execute target file through the Level 5 Autonomous Kernel pipeline. | `<TARGET_FILE>` `--line/-l`LINE`` `--test-cmd/-c `TEST_CMD`` `--mutation/-m` `--json` |
+| `saleha bench` | Run SWE-bench & HumanEval autonomous software engineering benchmark evaluation. | `--limit/-n`LIMIT`` `--dry-run` `--json` |
+| `saleha benchmark` | Run comprehensive throughput and latency micro-benchmarks. | `--iterations/-n`ITERATIONS`` |
+| `saleha benchmark-eval` | Autonomous Benchmark & Evaluation Runner (SiliconCopilot-Eval). | `--model`MODEL`` |
+| `saleha benchmark-local` | Run Saleha's local task benchmark against a real model. | `--model/-m`MODEL`` `--limit/-l `LIMIT`` `--preflight` |
+| `saleha benchmark-model` | Benchmark local Ollama models on HumanEval-style coding challenges. | `--model/-m`MODEL`` `--limit/-l `LIMIT`` `--dry-run` `--json` |
 | `saleha benchmark-public` | Show Saleha's best recorded local score, and published SWE-bench figures. | - |
-| `saleha browser` | Automated Headless Browser Testing & Verification (Playwright). | `<URL>` `--selector/-s `SELECTOR`` `--screenshot/-p `SCREENSHOT`` `--timeout/-t `TIMEOUT`` `--json` |
+| `saleha browser` | Automated Headless Browser Testing & Verification (Playwright). | `<URL>` `--selector/-s`SELECTOR`` `--screenshot/-p `SCREENSHOT`` `--timeout/-t`TIMEOUT`` `--json` |
 | `saleha budget` | Token Economics & Cumulative Cloud API Cost Savings Analytics. | `--history` |
 | `saleha callers` | Find all code callers referencing a specific function, class, or method. | `<SYMBOL>` `--json` |
 | `saleha canvas` | Alias for 'saleha tui'. | - |
-| `saleha causal-eval` | Query a small structural causal model of software-engineering variables. | `--target `TARGET`` |
-| `saleha changelog` | Generate SemVer changelog and GitHub release notes from conventional commits. | `--version `VERSION`` `--write` |
-| `saleha chaos` | Run autonomous Chaos Engineering fault injection probes to test resilience. | `--iterations `ITERATIONS`` |
+| `saleha causal-eval` | Query a small structural causal model of software-engineering variables. | `--target`TARGET`` |
+| `saleha changelog` | Generate SemVer changelog and GitHub release notes from conventional commits. | `--version`VERSION`` `--write` |
+| `saleha chaos` | Run autonomous Chaos Engineering fault injection probes to test resilience. | `--iterations`ITERATIONS`` |
 | `saleha chat` | Start interactive pair-programming chat playground. | - |
 | `saleha check-concurrency` | Find race and deadlock patterns in Python code (unlocked shared writes, | `<PATHS>` `--json` |
-| `saleha cloud-plan` | Autonomously synthesize Terraform, Kubernetes manifests, Helm values & IAM security policies. | `<GOAL>` `--provider/-p `PROVIDER`` `--ha` `--output-dir/-o `OUTPUT_DIR`` |
-| `saleha code` | Generate code for a specific task | `<TASK>` `--model/-m `MODEL`` `--json` `--output `OUTPUT`` |
+| `saleha cloud-plan` | Autonomously synthesize Terraform, Kubernetes manifests, Helm values & IAM security policies. | `<GOAL>` `--provider/-p`PROVIDER`` `--ha` `--output-dir/-o `OUTPUT_DIR`` |
+| `saleha code` | Generate code for a specific task | `<TASK>` `--model/-m`MODEL`` `--json` `--output `OUTPUT`` |
 | `saleha cognitive` | 4D Cognitive State & Ethics Analysis (Temporal, Spatial, Ethical, Reasoning). | `<PATH>` |
 | `saleha consensus` | Inspect the Swarm PBFT Byzantine Fault Tolerance Consensus status. | - |
 | `saleha constitutional-check` | Audit code against Constitutional AI Alignment Rules. | `<PATH>` |
 | `saleha context-board` | Inspect the live Swarm Shared Context Blackboard. | - |
 | `saleha council` | Assemble a three-persona architectural council: each proposes a solution, | `<PROBLEM>` |
-| `saleha dag` | Execute a complex engineering goal using a parallel Directed Acyclic Graph (DAG) of agents. | `<GOAL>` `--parallel` `--workers/-w `WORKERS`` `--model/-m `MODEL`` `--json` |
+| `saleha dag` | Execute a complex engineering goal using a parallel Directed Acyclic Graph (DAG) of agents. | `<GOAL>` `--parallel` `--workers/-w`WORKERS`` `--model/-m `MODEL`` `--json` |
 | `saleha dashboard` | Launch terminal rich operations dashboard. | - |
-| `saleha debate` | Execute game-theoretic multi-agent council debate (Advocate, Devil's Advocate, Security, FinOps, Arbiter). | `<TOPIC>` `--rounds/-r `ROUNDS`` |
-| `saleha debt` | Analyze Cognitive & Cyclomatic Complexity and flag Technical Debt hotspots. | `--threshold `THRESHOLD`` `--dir `TARGET_DIR`` |
-| `saleha debug` | Diagnose an error and generate corrected code. | `<CODE_FILE>` `<ERROR_LOG>` `--model/-m `MODEL`` `--save` `--error-file `ERROR_FILE`` `--output `OUTPUT`` `--json` |
+| `saleha debate` | Execute game-theoretic multi-agent council debate (Advocate, Devil's Advocate, Security, FinOps, Arbiter). | `<TOPIC>` `--rounds/-r`ROUNDS`` |
+| `saleha debt` | Analyze Cognitive & Cyclomatic Complexity and flag Technical Debt hotspots. | `--threshold`THRESHOLD`` `--dir `TARGET_DIR`` |
+| `saleha debug` | Diagnose an error and generate corrected code. | `<CODE_FILE>` `<ERROR_LOG>` `--model/-m`MODEL`` `--save` `--error-file `ERROR_FILE`` `--output`OUTPUT`` `--json` |
 | `saleha debug-repl` | Start an interactive stateful Python AI REPL & live variable debugger. | - |
-| `saleha deploy` | Generate production-ready Dockerfile, Compose, and Kubernetes manifests. | `--target/-t `TARGET`` `--output-dir/-o `OUTPUT_DIR`` `--name/-n `NAME`` `--port/-p `PORT`` `--json` |
-| `saleha design-model` | Synthesize a PyTorch Transformer architecture and report its real | `<NAME>` `--d-model `D_MODEL`` `--layers `N_LAYERS`` `--heads `N_HEADS`` `--vocab `VOCAB_SIZE`` `--seq-len `MAX_SEQ_LEN`` `--show-code` |
+| `saleha deploy` | Generate production-ready Dockerfile, Compose, and Kubernetes manifests. | `--target/-t`TARGET`` `--output-dir/-o `OUTPUT_DIR`` `--name/-n`NAME`` `--port/-p `PORT`` `--json` |
+| `saleha design-model` | Synthesize a PyTorch Transformer architecture and report its real | `<NAME>` `--d-model`D_MODEL`` `--layers `N_LAYERS`` `--heads`N_HEADS`` `--vocab `VOCAB_SIZE`` `--seq-len`MAX_SEQ_LEN`` `--show-code` |
 | `saleha design-vision` | Generate React JSX and vanilla CSS from a textual UI description. | `<PROMPT_OR_PATH>` |
-| `saleha desktop` | Launch Saleha Native Desktop GUI Application. | `--port/-p `PORT`` `--browser` |
-| `saleha dev` | Start local development server and client applications. | `--all` `--port `PORT`` |
+| `saleha desktop` | Launch Saleha Native Desktop GUI Application. | `--port/-p`PORT`` `--browser` |
+| `saleha dev` | Start local development server and client applications. | `--all` `--port`PORT`` |
 | `saleha diff-preview` | Preview Surgical Unified Diff with AST Blast Radius & Risk Score. | `<FILE_PATH>` `<NEW_FILE_PATH>` |
 | `saleha doc` | Look up verified API signatures from local offline documentation cache. | `<PACKAGE>` `<SYMBOL>` `--json` |
-| `saleha doc-gen` | Autonomously analyze codebase and generate architecture overview & Mermaid diagrams. | `<TARGET_DIR>` `--output `OUTPUT`` |
-| `saleha docs` | Build searchable static HTML documentation portal. | `--build` `--output `OUTPUT`` |
+| `saleha doc-gen` | Autonomously analyze codebase and generate architecture overview & Mermaid diagrams. | `<TARGET_DIR>` `--output`OUTPUT`` |
+| `saleha docs` | Build searchable static HTML documentation portal. | `--build` `--output`OUTPUT`` |
 | `saleha doctor` | Diagnose local environment, Ollama models, Git, Sandbox, and Vault. | `--fix` `--json` |
 | `saleha dogfood` | Run automated end-to-end smoke check across 6 core subsystems. | - |
-| `saleha edit` | Plan (and optionally apply) multi-file edits across an existing repo. | `<GOAL>` `--dir `ROOT_DIR`` `--model/-m `MODEL`` `--apply` `--json` |
+| `saleha edit` | Plan (and optionally apply) multi-file edits across an existing repo. | `<GOAL>` `--dir`ROOT_DIR`` `--model/-m `MODEL`` `--apply` `--json` |
 | `saleha emergence-check` | Audit multi-agent swarm dynamics for circular deadlocks and Gini inequality. | `--clear` |
-| `saleha exec` | Execute code in multi-language sandbox with pre-execution AST SAST security gates. | `<FILEPATH>` `--lang/-l `LANG`` `--timeout/-t `TIMEOUT`` `--json` |
+| `saleha exec` | Execute code in multi-language sandbox with pre-execution AST SAST security gates. | `<FILEPATH>` `--lang/-l`LANG`` `--timeout/-t `TIMEOUT`` `--json` |
 | `saleha explain-code` | Explain the structure of a Python file: error handling, type contracts, | `<PATH>` |
-| `saleha fix` | Autonomous Self-Healing Loop: Runs a failing command/test, localizes fault, patches and verifies. | `<COMMAND_OR_FILE>` `--retries `RETRIES`` `--no-commit` |
-| `saleha forge-tool` | Autonomously synthesize a new tool. | `<NAME>` `<DESCRIPTION>` `--param `PARAMS`` `--domain `DOMAIN`` `--no-commit` |
-| `saleha fuzz` | Execute automated security mutation fuzzing against code functions. | `<FUNC_NAME>` `--mutations/-m `MUTATIONS`` `--json` |
-| `saleha generate-app` | Synthesize Zero-JS HTMX + Python dynamic web application. | `<NAME>` `--desc `DESC`` `--out `OUT`` |
-| `saleha generate-infra` | Synthesize Docker, Kubernetes, and Terraform IaC manifests. | `--name `NAME`` `--port `PORT`` |
+| `saleha fix` | Autonomous Self-Healing Loop: Runs a failing command/test, localizes fault, patches and verifies. | `<COMMAND_OR_FILE>` `--retries`RETRIES`` `--no-commit` |
+| `saleha forge-tool` | Autonomously synthesize a new tool. | `<NAME>` `<DESCRIPTION>` `--param`PARAMS`` `--domain `DOMAIN`` `--no-commit` |
+| `saleha fuzz` | Execute automated security mutation fuzzing against code functions. | `<FUNC_NAME>` `--mutations/-m`MUTATIONS`` `--json` |
+| `saleha generate-app` | Synthesize Zero-JS HTMX + Python dynamic web application. | `<NAME>` `--desc`DESC`` `--out `OUT`` |
+| `saleha generate-infra` | Synthesize Docker, Kubernetes, and Terraform IaC manifests. | `--name`NAME`` `--port `PORT`` |
 | `saleha godel-utility` | Evaluate system-level Gödel Machine formal utility proof. | - |
-| `saleha graph` | Generate live interactive 2D/3D force-directed architecture visualizer HTML. | `--output `OUTPUT`` `--dir `TARGET_DIR`` |
-| `saleha history` | Show recent task history (saved in ~/.saleha/history.jsonl) | `--limit/-n `LIMIT`` `--failed-only` `--json` |
-| `saleha hud` | Live interactive Terminal Heads-Up Display (HUD) with real-time telemetry and hotkeys. | `--once` `--rate `RATE`` |
-| `saleha impact` | Show which files actually depend on a module, via a real cross-file graph. | `<TARGET>` `--dir `TARGET_DIR`` `--json` |
+| `saleha graph` | Generate live interactive 2D/3D force-directed architecture visualizer HTML. | `--output`OUTPUT`` `--dir `TARGET_DIR`` |
+| `saleha history` | Show recent task history (saved in ~/.saleha/history.jsonl) | `--limit/-n`LIMIT`` `--failed-only` `--json` |
+| `saleha hud` | Live interactive Terminal Heads-Up Display (HUD) with real-time telemetry and hotkeys. | `--once` `--rate`RATE`` |
+| `saleha impact` | Show which files actually depend on a module, via a real cross-file graph. | `<TARGET>` `--dir`TARGET_DIR`` `--json` |
 | `saleha info` | Display system architecture, connected engines, and runtime specs. | - |
 | `saleha init` | Interactively onboard and initialize project for Saleha AI. | `--force` |
-| `saleha interactive` | Start interactive Saleha shell | `--model/-m `MODEL`` |
+| `saleha interactive` | Start interactive Saleha shell | `--model/-m`MODEL`` |
 | `saleha jarvis` | Alias for 'saleha voice' assistant mode. | - |
-| `saleha learn` | Synthesize and distill an engineering task pattern into a permanent reusable skill. | `<SKILL_GOAL>` `--name `NAME`` |
+| `saleha learn` | Synthesize and distill an engineering task pattern into a permanent reusable skill. | `<SKILL_GOAL>` `--name`NAME`` |
 | `saleha ledger` | Inspect the Double-Entry Token Economics & ROI Ledger. | - |
-| `saleha loadtest` | Execute high-concurrency API load testing and percentile benchmarks. | `<URL>` `--concurrency/-c `CONCURRENCY`` `--requests/-r `REQUESTS`` `--dry-run` `--json` |
+| `saleha loadtest` | Execute high-concurrency API load testing and percentile benchmarks. | `<URL>` `--concurrency/-c`CONCURRENCY`` `--requests/-r `REQUESTS`` `--dry-run` `--json` |
 | `saleha lsp` | Run compiler-grade static analysis & type-checking diagnostics across workspace. | `<TARGET>` `--json` |
-| `saleha memory-project` | Manage Per-Project Persistent Agent Memory (Decisions, Fixes, Facts). | `--project `PROJECT`` `--recall `QUERY`` `--remember `NEW_FACT`` `--cat `CAT`` |
+| `saleha memory-project` | Manage Per-Project Persistent Agent Memory (Decisions, Fixes, Facts). | `--project`PROJECT`` `--recall `QUERY`` `--remember`NEW_FACT`` `--cat `CAT`` |
 | `saleha merkle-audit` | Verify tamper-proof cryptographic Merkle tree audit provenance. | - |
-| `saleha merkle-leaves` | List the individual audit leaves recorded in the Merkle provenance ledger. | `--limit `LIMIT`` `--json` |
-| `saleha metrics` | Show run success-rate, avg attempts, per-model stats & recent events. | `--tail/-n `TAIL`` `--json` |
-| `saleha migrate` | Autonomously migrate legacy codebases (js->ts, flask->fastapi, unittest->pytest). | `<TARGET_PATH>` `--from `SOURCE_FW`` `--to `TARGET_FW`` `--inplace` |
-| `saleha mock` | Start zero-config Synthetic Mock API Server with realistic schemas. | `--port `PORT`` |
+| `saleha merkle-leaves` | List the individual audit leaves recorded in the Merkle provenance ledger. | `--limit`LIMIT`` `--json` |
+| `saleha metrics` | Show run success-rate, avg attempts, per-model stats & recent events. | `--tail/-n`TAIL`` `--json` |
+| `saleha migrate` | Autonomously migrate legacy codebases (js->ts, flask->fastapi, unittest->pytest). | `<TARGET_PATH>` `--from`SOURCE_FW`` `--to `TARGET_FW`` `--inplace` |
+| `saleha mock` | Start zero-config Synthetic Mock API Server with realistic schemas. | `--port`PORT`` |
 | `saleha models` | Show all available models and their stats | `--json` |
-| `saleha multirepo` | Generate a migration checklist across several repositories: a suggested | `<GOAL>` `--repos/-r `REPOS`` |
-| `saleha new` | Scaffold a runnable starter service from a bundled template. | `<STACK>` `<NAME>` `--into `INTO`` `--force` |
-| `saleha octopus` | Execute goal using the 9-Brain Octopus Multi-Agent Coordination Engine. | `<GOAL>` `--model/-m `MODEL`` `--workers/-w `WORKERS`` `--timeout/-t `TIMEOUT`` `--supremacy` `--json` |
-| `saleha optimize-prompts` | Auto-Curriculum & Prompt Self-Optimizer (DSPy/OPRO style). | `--role `ROLE`` |
-| `saleha plan` | Generate task plan only (no code generation) | `<GOAL>` `--model/-m `MODEL`` `--json` |
+| `saleha multirepo` | Generate a migration checklist across several repositories: a suggested | `<GOAL>` `--repos/-r`REPOS`` |
+| `saleha new` | Scaffold a runnable starter service from a bundled template. | `<STACK>` `<NAME>` `--into`INTO`` `--force` |
+| `saleha octopus` | Execute goal using the 9-Brain Octopus Multi-Agent Coordination Engine. | `<GOAL>` `--model/-m`MODEL`` `--workers/-w `WORKERS`` `--timeout/-t`TIMEOUT`` `--supremacy` `--json` |
+| `saleha optimize-prompts` | Auto-Curriculum & Prompt Self-Optimizer (DSPy/OPRO style). | `--role`ROLE`` |
+| `saleha plan` | Generate task plan only (no code generation) | `<GOAL>` `--model/-m`MODEL`` `--json` |
 | `saleha play` | Alias for interactive chat playground. | - |
 | `saleha plugins` | List loaded dynamic plugins and lifecycle event hooks. | `--json` |
-| `saleha pr` | Autonomously generate git branch, conventional commit, test evidence, and PULL_REQUEST.md. | `<GOAL>` `--branch/-b `BRANCH`` `--output-dir/-o `OUTPUT_DIR`` `--debate` `--push` `--open-remote` `--base `BASE`` `--model/-m `MODEL`` `--json` |
-| `saleha pr-review` | Analyze Git PR diff, run SAST security scan, and generate review comments. | `<BASE_BRANCH>` `--output-file/-o `OUTPUT_FILE`` `--json` |
+| `saleha pr` | Autonomously generate git branch, conventional commit, test evidence, and PULL_REQUEST.md. | `<GOAL>` `--branch/-b`BRANCH`` `--output-dir/-o `OUTPUT_DIR`` `--debate` `--push` `--open-remote` `--base`BASE`` `--model/-m `MODEL`` `--json` |
+| `saleha pr-review` | Analyze Git PR diff, run SAST security scan, and generate review comments. | `<BASE_BRANCH>` `--output-file/-o`OUTPUT_FILE`` `--json` |
 | `saleha profile` | Profile execution latency, memory footprint, and GC overhead. | `<CODE_SNIPPET>` |
-| `saleha project` | Build a multi-file project (breaks goal into files, generates each) | `<GOAL>` `--model/-m `MODEL`` `--json` `--output-dir `OUTPUT_DIR`` |
+| `saleha project` | Build a multi-file project (breaks goal into files, generates each) | `<GOAL>` `--model/-m`MODEL`` `--json` `--output-dir `OUTPUT_DIR`` |
 | `saleha pull` | Download and benchmark recommended Ollama models. | `<MODEL_NAME>` `--benchmark` |
-| `saleha quadratic-vote` | Quadratic Voting & VCG consensus on a real proposal you supply. | `<TITLE>` `--proposer `PROPOSER`` `--threshold `THRESHOLD`` `--vote `VOTES`` |
-| `saleha quantum-sim` | Simulate a single-qubit circuit: apply gates to |0>, measure under the | `--gates `GATES`` |
-| `saleha rag` | Natural language architectural Q&A fused with AST Dependency Graph. | `<QUESTION>` `--path/-p `PATH`` `--json` |
-| `saleha receipt` | Proof receipt: is the current change actually proven by its tests? | `--dir `ROOT_DIR`` `--base `BASE`` `--test-cmd `TEST_CMD`` `--timeout `TIMEOUT`` `--json` |
-| `saleha recursive` | 7-Node Recursive Intelligence Network & Multi-Path Problem Solver. | `<GOAL>` `--model `MODEL`` |
-| `saleha redteam` | Autonomous Adversarial Red-Team Fuzzer & Exploit Simulation (AgentShield). | `<PATH>` `--model `MODEL`` |
-| `saleha release` | Generate a release manifest recording real test results and a content fingerprint. | `--channel/-c `CHANNEL`` `--skip-tests` |
+| `saleha quadratic-vote` | Quadratic Voting & VCG consensus on a real proposal you supply. | `<TITLE>` `--proposer`PROPOSER`` `--threshold `THRESHOLD`` `--vote`VOTES`` |
+| `saleha quantum-sim` | Simulate a single-qubit circuit: apply gates to \|0>, measure under the | `--gates`GATES`` |
+| `saleha rag` | Natural language architectural Q&A fused with AST Dependency Graph. | `<QUESTION>` `--path/-p`PATH`` `--json` |
+| `saleha receipt` | Proof receipt: is the current change actually proven by its tests? | `--dir`ROOT_DIR`` `--base `BASE`` `--test-cmd`TEST_CMD`` `--timeout `TIMEOUT`` `--json` |
+| `saleha recursive` | 7-Node Recursive Intelligence Network & Multi-Path Problem Solver. | `<GOAL>` `--model`MODEL`` |
+| `saleha redteam` | Autonomous Adversarial Red-Team Fuzzer & Exploit Simulation (AgentShield). | `<PATH>` `--model`MODEL`` |
+| `saleha release` | Generate a release manifest recording real test results and a content fingerprint. | `--channel/-c`CHANNEL`` `--skip-tests` |
 | `saleha release-check` | Validate project manifests and release readiness across all workspaces. | - |
-| `saleha repl` | Alias for 'saleha chat'. | `--profile/-p `PROFILE`` `--model/-m `MODEL`` |
+| `saleha repl` | Alias for 'saleha chat'. | `--profile/-p`PROFILE`` `--model/-m `MODEL`` |
 | `saleha resolve-conflicts` | Autonomously detect and resolve Git merge conflicts with AST semantic analysis. | `<PATH>` `--auto-stage` |
-| `saleha resolve-issue` | Fetch a GitHub issue and create a fix branch with a PR description. | `<ISSUE_REF>` `--branch/-b `BRANCH`` `--auto-pr` `--test-command `TEST_COMMAND`` `--agent` `--model/-m `MODEL`` |
+| `saleha resolve-issue` | Fetch a GitHub issue and create a fix branch with a PR description. | `<ISSUE_REF>` `--branch/-b`BRANCH`` `--auto-pr` `--test-command `TEST_COMMAND`` `--agent` `--model/-m`MODEL`` |
 | `saleha resume` | Resume an interrupted swarm execution from its last saved checkpoint. | `<EXECUTION_ID>` |
-| `saleha review` | Run automated code review with optional Multi-Model Ensemble Consensus. | `<TARGET_FILE_OR_DIR>` `--ensemble` `--min-confidence `MIN_CONFIDENCE`` |
-| `saleha review-ai` | Run AI-Powered Deep Code Review (OWASP Top-10, Code Smells, Security). | `<PATH>` `--html` `--out `OUT`` |
-| `saleha rollback` | Instant 1-click rollback to a previous workspace snapshot. | `--snapshot-id `SNAPSHOT_ID`` |
-| `saleha run` | Full self-healing pipeline: Plan -> Code -> Test -> Fix -> Execute | `<GOAL>` `--model/-m `MODEL`` `--profile/-p `PROFILE`` `--max-attempts `MAX_ATTEMPTS`` `--verbose/-v` `--execute/-x` `--commit/-c` `--context-dir/-cd `CONTEXT_DIR`` `--tests/-t` `--resume/-r` `--stream` `--json` `--native` |
-| `saleha run-container` | Execute code inside isolated ephemeral Docker container with cgroup bounds. | `<CODE_OR_FILE>` `--timeout `TIMEOUT`` |
-| `saleha sandbox` | Execute code inside a hardened isolated security sandbox (Docker / process sandbox). | `<SCRIPT_PATH>` `--timeout/-t `TIMEOUT`` `--memory/-m `MEMORY`` `--json` |
+| `saleha review` | Run automated code review with optional Multi-Model Ensemble Consensus. | `<TARGET_FILE_OR_DIR>` `--ensemble` `--min-confidence`MIN_CONFIDENCE`` |
+| `saleha review-ai` | Run AI-Powered Deep Code Review (OWASP Top-10, Code Smells, Security). | `<PATH>` `--html` `--out`OUT`` |
+| `saleha rollback` | Instant 1-click rollback to a previous workspace snapshot. | `--snapshot-id`SNAPSHOT_ID`` |
+| `saleha run` | Full self-healing pipeline: Plan -> Code -> Test -> Fix -> Execute | `<GOAL>` `--model/-m`MODEL`` `--profile/-p `PROFILE`` `--max-attempts`MAX_ATTEMPTS`` `--verbose/-v` `--execute/-x` `--commit/-c` `--context-dir/-cd `CONTEXT_DIR`` `--tests/-t` `--resume/-r` `--stream` `--json` `--native` |
+| `saleha run-container` | Execute code inside isolated ephemeral Docker container with cgroup bounds. | `<CODE_OR_FILE>` `--timeout`TIMEOUT`` |
+| `saleha sandbox` | Execute code inside a hardened isolated security sandbox (Docker / process sandbox). | `<SCRIPT_PATH>` `--timeout/-t`TIMEOUT`` `--memory/-m `MEMORY`` `--json` |
 | `saleha sandbox-run` | Execute Python code in an isolated containment sandbox. | `<CODE>` |
-| `saleha sandbox-selfcheck` | Check the sandbox executes known-good code and observes its output. | `--limit/-l `LIMIT`` `--list-only` `--json` |
-| `saleha sast` | Deep AST Security SAST scanner for detecting SQL injection, hardcoded secrets, and unsafe execution. | `<PATH>` `--severity/-s `SEVERITY`` `--json` |
+| `saleha sandbox-selfcheck` | Check the sandbox executes known-good code and observes its output. | `--limit/-l`LIMIT`` `--list-only` `--json` |
+| `saleha sast` | Deep AST Security SAST scanner for detecting SQL injection, hardcoded secrets, and unsafe execution. | `<PATH>` `--severity/-s`SEVERITY`` `--json` |
 | `saleha scan` | Scan and index codebase AST symbols (classes, methods, functions, imports). | `<DIRECTORY>` `--json` |
-| `saleha search` | Hybrid BM25 + Vector Semantic Code Search across codebase symbols and syntax trees. | `<QUERY>` `--limit `LIMIT`` `--semantic` `--json` |
-| `saleha search-code` | Sub-millisecond Zero-Latency Local Code Search. | `<QUERY>` `--path `PATH`` |
-| `saleha serve` | Launch the interactive Saleha Web Studio & REST API Server. | `--host `HOST`` `--port `PORT`` `--open` |
-| `saleha server` | Start Distributed GPU Swarm Server for team-wide shared LLM compute. | `--port `PORT`` `--dry-run` |
+| `saleha search` | Hybrid BM25 + Vector Semantic Code Search across codebase symbols and syntax trees. | `<QUERY>` `--limit`LIMIT`` `--semantic` `--json` |
+| `saleha search-code` | Sub-millisecond Zero-Latency Local Code Search. | `<QUERY>` `--path`PATH`` |
+| `saleha serve` | Launch the interactive Saleha Web Studio & REST API Server. | `--host`HOST`` `--port `PORT`` `--open` |
+| `saleha server` | Start Distributed GPU Swarm Server for team-wide shared LLM compute. | `--port`PORT`` `--dry-run` |
 | `saleha ship` | Synthesize production-hardened multi-stage Dockerfiles, docker-compose, and GitHub Actions CI. | `<TARGET_DIR>` `--apply` |
-| `saleha sidecar` | Launch the floating desktop AI companion daemon on localhost:7890. | `--host `HOST`` `--port `PORT`` `--open` |
-| `saleha silicon-build` | Synthesize synthesizable Verilog / SystemVerilog RTL, self-checking testbenches & SDC timing. | `<GOAL>` `--name/-n `NAME`` `--output-dir/-o `OUTPUT_DIR`` |
+| `saleha sidecar` | Launch the floating desktop AI companion daemon on localhost:7890. | `--host`HOST`` `--port `PORT`` `--open` |
+| `saleha silicon-build` | Synthesize synthesizable Verilog / SystemVerilog RTL, self-checking testbenches & SDC timing. | `<GOAL>` `--name/-n`NAME`` `--output-dir/-o `OUTPUT_DIR`` |
 | `saleha skills` | Show skills registered in Saleha's local skill registry. | `--json` |
-| `saleha snapshot` | Create an atomic point-in-time workspace snapshot. | `<PATHS>` `--label `LABEL`` |
-| `saleha solve` | Autonomously investigate, patch, test, and resolve a software issue or task. | `<GOAL_OR_ISSUE>` `--dir `ROOT_DIR`` `--model/-m `MODEL`` `--max-steps `MAX_STEPS`` `--branch/-b `BRANCH`` `--test-command/-t `TEST_COMMAND`` `--auto-pr` `--json` |
-| `saleha solve-issue` | Autonomously triage, patch, test, and generate a GitHub PR for an issue. | `<ISSUE_DESCRIPTION>` `--repo `REPO`` |
-| `saleha start` | Interactive developer launcher and quickstart wizard. | `--choice/-c `CHOICE`` |
-| `saleha stats` | Show persistent model performance stats (saved in ~/.saleha/stats.json) | `--task-type/-t `TASK_TYPE`` `--json` |
+| `saleha snapshot` | Create an atomic point-in-time workspace snapshot. | `<PATHS>` `--label`LABEL`` |
+| `saleha solve` | Autonomously investigate, patch, test, and resolve a software issue or task. | `<GOAL_OR_ISSUE>` `--dir`ROOT_DIR`` `--model/-m `MODEL`` `--max-steps`MAX_STEPS`` `--branch/-b `BRANCH`` `--test-command/-t`TEST_COMMAND`` `--auto-pr` `--json` |
+| `saleha solve-issue` | Autonomously triage, patch, test, and generate a GitHub PR for an issue. | `<ISSUE_DESCRIPTION>` `--repo`REPO`` |
+| `saleha start` | Interactive developer launcher and quickstart wizard. | `--choice/-c`CHOICE`` |
+| `saleha stats` | Show persistent model performance stats (saved in ~/.saleha/stats.json) | `--task-type/-t`TASK_TYPE`` `--json` |
 | `saleha status` | Show Saleha system status | - |
-| `saleha stream` | Stream generated tokens in real-time with typewriter syntax highlighting. | `<PROMPT>` `--model/-m `MODEL`` |
-| `saleha supremacy` | Amplify local small models to beat large single-shot models via Test-Time Compute. | `<PROBLEM>` `--tests/-t `TESTS`` `--model/-m `MODEL`` `--trajectories/-k `TRAJECTORIES`` `--refinements/-r `REFINEMENTS`` `--json` |
-| `saleha swarm` | Execute dynamic multi-agent DAG swarm pipeline with real-time ASCII visualization. | `<GOAL>` `--candidates/-n `CANDIDATES`` |
-| `saleha swe-export` | Run the local benchmark and export predictions plus a scorecard. | `--output/-o `OUTPUT`` `--scorecard/-s `SCORECARD`` `--model/-m `MODEL`` |
+| `saleha stream` | Stream generated tokens in real-time with typewriter syntax highlighting. | `<PROMPT>` `--model/-m`MODEL`` |
+| `saleha supremacy` | Amplify local small models to beat large single-shot models via Test-Time Compute. | `<PROBLEM>` `--tests/-t`TESTS`` `--model/-m `MODEL`` `--trajectories/-k`TRAJECTORIES`` `--refinements/-r `REFINEMENTS`` `--json` |
+| `saleha swarm` | Execute dynamic multi-agent DAG swarm pipeline with real-time ASCII visualization. | `<GOAL>` `--candidates/-n`CANDIDATES`` |
+| `saleha swe-export` | Run the local benchmark and export predictions plus a scorecard. | `--output/-o`OUTPUT`` `--scorecard/-s `SCORECARD`` `--model/-m`MODEL`` |
 | `saleha swebench-eval` | Run standardized SWE-Bench real-world software engineering benchmarks. | - |
-| `saleha team` | Run multi-agent collaborative swarm pipeline: | `<GOAL>` `--model/-m `MODEL`` `--output-dir/-o `OUTPUT_DIR`` `--debate` `--max-attempts `MAX_ATTEMPTS`` `--json` |
+| `saleha team` | Run multi-agent collaborative swarm pipeline: | `<GOAL>` `--model/-m`MODEL`` `--output-dir/-o `OUTPUT_DIR`` `--debate` `--max-attempts`MAX_ATTEMPTS`` `--json` |
 | `saleha test` | Test code for syntax and security | `<CODE_FILE>` `--json` |
 | `saleha test-ui` | Autonomous Headless Browser DOM & UI Health Inspector. | `<PATH>` |
-| `saleha threat` | Check the codebase for the mitigation each STRIDE category needs. | `--output `OUTPUT`` `--dir `TARGET_DIR`` |
-| `saleha tot-solve` | Solve tricky coding bugs with Tree-of-Thoughts (ToT) state-space search and backtracking. | `<GOAL>` `--code/-c `CODE`` `--tests/-t `TESTS`` |
-| `saleha tourist` | Fast solver: read the tests, write once, run, repair -- few model calls. | `<GOAL>` `--dir `ROOT_DIR`` `--stress` `--cloud` `--json` |
-| `saleha tui` | Launch the full-screen interactive Terminal UI (Aider-style workspace). | `--model `MODEL`` |
-| `saleha tune` | Run Local LoRA Fine-Tuning Pipeline on collected codebase data. | `--model `MODEL`` `--epochs `EPOCHS`` `--name `NAME`` |
+| `saleha threat` | Check the codebase for the mitigation each STRIDE category needs. | `--output`OUTPUT`` `--dir `TARGET_DIR`` |
+| `saleha tot-solve` | Solve tricky coding bugs with Tree-of-Thoughts (ToT) state-space search and backtracking. | `<GOAL>` `--code/-c`CODE`` `--tests/-t `TESTS`` |
+| `saleha tourist` | Fast solver: read the tests, write once, run, repair -- few model calls. | `<GOAL>` `--dir`ROOT_DIR`` `--stress` `--cloud` `--json` |
+| `saleha tui` | Launch the full-screen interactive Terminal UI (Aider-style workspace). | `--model`MODEL`` |
+| `saleha tune` | Run Local LoRA Fine-Tuning Pipeline on collected codebase data. | `--model`MODEL`` `--epochs `EPOCHS`` `--name`NAME`` |
 | `saleha ui` | Launch terminal dashboard (alias). | - |
 | `saleha undo` | Safely undo/rollback the last Saleha Git commit (Aider-style). | `--hard` `--json` |
-| `saleha verify-work` | Independently re-verify what an agent claimed it did. | `<LEDGER>` `--dir `ROOT_DIR`` `--chain-only` `--expect `EXPECT`` `--json` `--anchor `ANCHOR`` |
-| `saleha vision` | Synthesize UI code from specs OR from a real screenshot via local vision models. | `<SPEC>` `--framework/-f `FRAMEWORK`` `--name/-n `NAME`` `--image/-i `IMAGE`` `--output-file/-o `OUTPUT_FILE`` `--json` |
-| `saleha voice` | Jarvis-style Hands-Free Voice Assistant for Saleha. | `<PROMPT>` `--audio `AUDIO`` `--wake-word `WAKE_WORD`` `--simulate `SIMULATE`` |
+| `saleha verify-work` | Independently re-verify what an agent claimed it did. | `<LEDGER>` `--dir`ROOT_DIR`` `--chain-only` `--expect `EXPECT`` `--json` `--anchor`ANCHOR`` |
+| `saleha vision` | Synthesize UI code from specs OR from a real screenshot via local vision models. | `<SPEC>` `--framework/-f`FRAMEWORK`` `--name/-n `NAME`` `--image/-i`IMAGE`` `--output-file/-o `OUTPUT_FILE`` `--json` |
+| `saleha voice` | Jarvis-style Hands-Free Voice Assistant for Saleha. | `<PROMPT>` `--audio`AUDIO`` `--wake-word `WAKE_WORD`` `--simulate`SIMULATE`` |
 | `saleha voice-live` | Start Full-Duplex Real-Time Voice Terminal Assistant. | `--speak` |
-| `saleha watch` | Watch workspace files in real-time and display live AST symbol updates & blast-radius alerts. | `<DIRECTORY>` `--debounce `DEBOUNCE`` |
+| `saleha watch` | Watch workspace files in real-time and display live AST symbol updates & blast-radius alerts. | `<DIRECTORY>` `--debounce`DEBOUNCE`` |
 | `saleha watch-ai` | Start Real-Time File Watcher with instant inline syntax & security hints. | `<DIRECTORY>` |
-| `saleha web` | Launch Saleha Web Studio 2.0 Glassmorphic IDE & REST API Server. | `--port `PORT`` `--host `HOST`` `--no-browser` |
+| `saleha web` | Launch Saleha Web Studio 2.0 Glassmorphic IDE & REST API Server. | `--port`PORT`` `--host `HOST`` `--no-browser` |
 
 #### `saleha align` group
 
 | Sub-command | Description | Options |
 |---|---|---|
-| `saleha align dpo-export` | Exports curated preference pairs to JSONL format for Hugging Face TRL DPOTrainer. | `<OUTPUT_PATH>` `--min-margin `MIN_MARGIN`` `--limit `LIMIT`` |
+| `saleha align dpo-export` | Exports curated preference pairs to JSONL format for Hugging Face TRL DPOTrainer. | `<OUTPUT_PATH>` `--min-margin`MIN_MARGIN`` `--limit `LIMIT`` |
 | `saleha align prm` | Decomposes code into logical steps and scores each with the Process Reward Model. | `<CODE_FILE>` |
 | `saleha align rlaif` | Audits constitutional code rubrics: security, typing, complexity, and defensive structure. | `<CODE_FILE>` |
-| `saleha align rlcd` | Generates and verifies contrastive critique-revision pairs from code. | `<CODE_FILE>` `--prompt `PROMPT`` `--test `TEST_FILE`` |
-| `saleha align rlhvr` | Evaluates code physically against Win32 Job Object sandbox, AST, and Z3 SMT contracts. | `<CODE_FILE>` `--test `TEST_FILE`` |
+| `saleha align rlcd` | Generates and verifies contrastive critique-revision pairs from code. | `<CODE_FILE>` `--prompt`PROMPT`` `--test `TEST_FILE`` |
+| `saleha align rlhvr` | Evaluates code physically against Win32 Job Object sandbox, AST, and Z3 SMT contracts. | `<CODE_FILE>` `--test`TEST_FILE`` |
 | `saleha align status` | Displays physical alignment store metrics and contrastive dataset stats. | - |
 
 #### `saleha ci` group
 
 | Sub-command | Description | Options |
 |---|---|---|
-| `saleha ci review` | Run autonomous AST SAST security audit and code quality review. | `<TARGET_DIR>` `--pr `PR_NUMBER`` `--output/-o `OUTPUT`` `--json` |
+| `saleha ci review` | Run autonomous AST SAST security audit and code quality review. | `<TARGET_DIR>` `--pr`PR_NUMBER`` `--output/-o `OUTPUT`` `--json` |
 
 #### `saleha db` group
 
@@ -181,27 +181,27 @@
 | Sub-command | Description | Options |
 |---|---|---|
 | `saleha doom audit` | Run Full Gamma AST Sandbox Security & Integrity Audit across project. | `<PATH>` |
-| `saleha doom benchmark` | Run comprehensive throughput and latency micro-benchmarks. | `--iterations/-n `ITERATIONS`` |
+| `saleha doom benchmark` | Run comprehensive throughput and latency micro-benchmarks. | `--iterations/-n`ITERATIONS`` |
 | `saleha doom dev` | Start Autonomous DooM Workspace Watcher & Self-Healing Loop. | `<PATH>` `--no-auto-commit` `--no-heal` |
 | `saleha doom dogfood` | Run automated end-to-end smoke check across 6 core subsystems. | - |
 | `saleha doom hyperbolic` | Demonstrate Poincaré Ball Embedding, Möbius Addition, and S.A.M.H. Healing. | - |
 | `saleha doom info` | Display system architecture, connected engines, and runtime specs. | - |
 | `saleha doom jitter` | Measure this machine's real dict-lookup latency distribution, in nanoseconds. | - |
 | `saleha doom memory` | Query Tri-Tier Persistent Memory (Working, Episodic, Semantic Knowledge Graph). | `<QUERY>` |
-| `saleha doom mesh` | Join or inspect Distributed P2P Swarm Mesh across local network. | `<NODE_ID>` `--port/-p `PORT`` |
+| `saleha doom mesh` | Join or inspect Distributed P2P Swarm Mesh across local network. | `<NODE_ID>` `--port/-p`PORT`` |
 | `saleha doom monorepo` | Manage and inspect the Saleha Unified Monorepo Ecosystem. | - |
 | `saleha doom padic` | Validate p-Adic Ultrametric Isolation (Zero Cross-Agent Memory Bleeding). | - |
-| `saleha doom release` | Generate a release manifest recording real test results and a content fingerprint. | `--channel/-c `CHANNEL`` `--skip-tests` |
+| `saleha doom release` | Generate a release manifest recording real test results and a content fingerprint. | `--channel/-c`CHANNEL`` `--skip-tests` |
 | `saleha doom screen` | Capture Active Window Error Logs & Perform Screen-Aware Auto-Diagnosis. | - |
 | `saleha doom sheaf` | Verify Multi-Node Sheaf Cohomology Consensus (Vanishing Torsion H¹=0). | - |
 | `saleha doom soul` | Manage SoulSpec cognitive personas and behavioral archetypes. | - |
-| `saleha doom start` | Interactive developer launcher and quickstart wizard. | `--choice/-c `CHOICE`` |
-| `saleha doom swarm` | Dispatch task to Saleha 250-Agent Swarm & 1:1 Shadow Copilot. | `<PROMPT>` `--complexity/-c `COMPLEXITY`` |
-| `saleha doom top` | Launch Live Terminal TUI Operations Dashboard (salehatop). | `--duration/-d `DURATION`` |
+| `saleha doom start` | Interactive developer launcher and quickstart wizard. | `--choice/-c`CHOICE`` |
+| `saleha doom swarm` | Dispatch task to Saleha 250-Agent Swarm & 1:1 Shadow Copilot. | `<PROMPT>` `--complexity/-c`COMPLEXITY`` |
+| `saleha doom top` | Launch Live Terminal TUI Operations Dashboard (salehatop). | `--duration/-d`DURATION`` |
 | `saleha doom voice` | Simulate/Run Local Zero-Cloud Voice Ingress & Intent Dispatch. | `<COMMAND>` |
 | `saleha doom wasm` | Invoke Sandboxed Wasm Micro-Plugin with Gas Metering. | `<PLUGIN_NAME>` `<FUNC_NAME>` |
 | `saleha doom watchdog` | Inspect Hardware Watchdog Sentinel & Kernel Health State. | - |
-| `saleha doom web` | Launch Saleha Web Studio 2.0 Glassmorphic IDE & REST API Server. | `--port `PORT`` `--host `HOST`` `--no-browser` |
+| `saleha doom web` | Launch Saleha Web Studio 2.0 Glassmorphic IDE & REST API Server. | `--port`PORT`` `--host `HOST`` `--no-browser` |
 
 #### `saleha env` group
 
@@ -229,10 +229,10 @@
 
 | Sub-command | Description | Options |
 |---|---|---|
-| `saleha governance check` | Run every security control. Exits 1 if any control FAILs. | `--update-baseline` `--only `ONLY`` `--verbose/-v` `--json` |
+| `saleha governance check` | Run every security control. Exits 1 if any control FAILs. | `--update-baseline` `--only`ONLY`` `--verbose/-v` `--json` |
 | `saleha governance docs` | Regenerate marked doc regions, version each doc, and list stale claims. | `--apply` `--json` |
-| `saleha governance improve` | Fix one finding per cycle, verified, on branch auto/governance. | `--metric `METRIC`` `--model/-m `MODEL`` `--cycles/-c `CYCLES`` `--max-candidates `MAX_CANDIDATES`` |
-| `saleha governance log` | Recent autonomous hardening cycles. | `--limit/-n `LIMIT`` |
+| `saleha governance improve` | Fix one finding per cycle, verified, on branch auto/governance. | `--metric`METRIC`` `--model/-m `MODEL`` `--cycles/-c`CYCLES`` `--max-candidates `MAX_CANDIDATES`` |
+| `saleha governance log` | Recent autonomous hardening cycles. | `--limit/-n`LIMIT`` |
 | `saleha governance version` | Compute the next SemVer from conventional commits since the last bump. | `--apply` |
 
 #### `saleha harness` group
@@ -241,7 +241,7 @@
 |---|---|---|
 | `saleha harness leaderboard` | Display persistent model ranking leaderboard. | - |
 | `saleha harness list` | List available benchmark datasets in the harness catalog. | `--json` |
-| `saleha harness run` | Run multi-domain model evaluation and compute Pass@1 over executed tasks. | `--benchmark/-b `BENCHMARK`` `--model/-m `MODEL`` `--limit/-l `LIMIT`` `--workers/-w `WORKERS`` `--output-file/-o `OUTPUT_FILE`` `--dry-run` `--json` |
+| `saleha harness run` | Run multi-domain model evaluation and compute Pass@1 over executed tasks. | `--benchmark/-b`BENCHMARK`` `--model/-m `MODEL`` `--limit/-l`LIMIT`` `--workers/-w `WORKERS`` `--output-file/-o`OUTPUT_FILE`` `--dry-run` `--json` |
 
 #### `saleha hook` group
 
@@ -263,18 +263,18 @@
 | Sub-command | Description | Options |
 |---|---|---|
 | `saleha ik arch` | Print the native sovereign architecture map. | - |
-| `saleha ik run` | Run an autonomous goal through the native Rust plan compiler and executor. | `<GOAL>` `--dry-run` `--proof `PROOF`` `--timeout `TIMEOUT`` |
-| `saleha ik solve` | Reflexion self-healing problem solving via Rust native loop. | `<TASK>` `--language/-l `LANGUAGE`` `--model/-m `MODEL`` `--max-attempts `MAX_ATTEMPTS`` `--timeout `TIMEOUT`` |
+| `saleha ik run` | Run an autonomous goal through the native Rust plan compiler and executor. | `<GOAL>` `--dry-run` `--proof`PROOF`` `--timeout `TIMEOUT`` |
+| `saleha ik solve` | Reflexion self-healing problem solving via Rust native loop. | `<TASK>` `--language/-l`LANGUAGE`` `--model/-m `MODEL`` `--max-attempts`MAX_ATTEMPTS`` `--timeout `TIMEOUT`` |
 | `saleha ik status` | Check Rust intent kernel status and ledger integrity. | - |
-| `saleha ik verify` | Verify SHA-256 hash-chain cryptographic ledger integrity. | `--proof `PROOF`` |
+| `saleha ik verify` | Verify SHA-256 hash-chain cryptographic ledger integrity. | `--proof`PROOF`` |
 
 #### `saleha mcp` group
 
 | Sub-command | Description | Options |
 |---|---|---|
 | `saleha mcp connect` | Test connection to an MCP server. | `<SERVER_NAME>` |
-| `saleha mcp export` | Export tailored MCP configuration for Cursor, Claude, VS Code, Windsurf, Zed, or JetBrains. | `<PLATFORM>` `--output/-o `OUTPUT`` |
-| `saleha mcp list` | List all 30+ pre-configured MCP servers. | `--category/-c `CATEGORY`` |
+| `saleha mcp export` | Export tailored MCP configuration for Cursor, Claude, VS Code, Windsurf, Zed, or JetBrains. | `<PLATFORM>` `--output/-o`OUTPUT`` |
+| `saleha mcp list` | List all 30+ pre-configured MCP servers. | `--category/-c`CATEGORY`` |
 | `saleha mcp serve` | Start Saleha's standard JSON-RPC 2.0 stdio MCP server. | - |
 
 #### `saleha memory` group
@@ -282,7 +282,7 @@
 | Sub-command | Description | Options |
 |---|---|---|
 | `saleha memory clear` | Clear all verified solutions from persistent memory. | `--yes/-y` |
-| `saleha memory list` | List verified solutions stored in persistent memory. | `--limit/-n `LIMIT`` `--json` |
+| `saleha memory list` | List verified solutions stored in persistent memory. | `--limit/-n`LIMIT`` `--json` |
 | `saleha memory search` | Search solutions in memory by keyword, tag, or vector semantic similarity. | `<QUERY>` `--semantic` `--json` |
 | `saleha memory stats` | Show memory store statistics. | `--json` |
 
@@ -305,7 +305,7 @@
 |---|---|---|
 | `saleha pc clean` | Cleans an agent's personal computer workspace. | `<AGENT_ROLE>` `--all-data` |
 | `saleha pc inspect` | Inspects an agent's personal computer, workspace files, and flight log. | `<AGENT_ROLE>` |
-| `saleha pc replay` | Replays deterministic blackbox execution trace for an agent. | `<AGENT_ROLE>` `--limit/-n `LIMIT`` |
+| `saleha pc replay` | Replays deterministic blackbox execution trace for an agent. | `<AGENT_ROLE>` `--limit/-n`LIMIT`` |
 | `saleha pc status` | Lists operational status of all Agent Personal Computers. | - |
 
 #### `saleha refactor` group
@@ -318,7 +318,7 @@
 
 | Sub-command | Description | Options |
 |---|---|---|
-| `saleha scheduler add` |  | `<CRON_EXPRESSION>` `<GOAL>` `--agent `AGENT`` |
+| `saleha scheduler add` |  | `<CRON_EXPRESSION>` `<GOAL>` `--agent`AGENT`` |
 | `saleha scheduler list` |  | - |
 | `saleha scheduler run-due` | Executes every task whose next_run has passed. Call this periodically | - |
 
@@ -326,8 +326,8 @@
 
 | Sub-command | Description | Options |
 |---|---|---|
-| `saleha self-improve log` | Displays recent audit log entries from self-improvement engine. | `--limit `LIMIT`` |
-| `saleha self-improve run` | Runs autonomous self-improvement test generation cycles. | `--cycles/-c `CYCLES`` `--max-repairs `MAX_REPAIRS`` |
+| `saleha self-improve log` | Displays recent audit log entries from self-improvement engine. | `--limit`LIMIT`` |
+| `saleha self-improve run` | Runs autonomous self-improvement test generation cycles. | `--cycles/-c`CYCLES`` `--max-repairs `MAX_REPAIRS`` |
 | `saleha self-improve status` | Displays current self-improvement test coverage and audit stats. | - |
 
 #### `saleha skill` group
@@ -335,9 +335,9 @@
 | Sub-command | Description | Options |
 |---|---|---|
 | `saleha skill info` | Display full AgentSkills specification and schema for a skill. | `<SKILL_NAME>` |
-| `saleha skill list` | List registered skills across 25 specialized domains. | `--domain/-d `DOMAIN`` `--limit/-l `LIMIT`` |
-| `saleha skill run` | Execute a registered AgentSkill directly. | `<SKILL_NAME>` `--task/-t `TASK`` |
-| `saleha skill search` | Sub-millisecond keyword and semantic search across 1,000+ skills. | `<QUERY>` `--domain/-d `DOMAIN`` `--limit/-l `LIMIT`` |
+| `saleha skill list` | List registered skills across 25 specialized domains. | `--domain/-d`DOMAIN`` `--limit/-l `LIMIT`` |
+| `saleha skill run` | Execute a registered AgentSkill directly. | `<SKILL_NAME>` `--task/-t`TASK`` |
+| `saleha skill search` | Sub-millisecond keyword and semantic search across 1,000+ skills. | `<QUERY>` `--domain/-d`DOMAIN`` `--limit/-l `LIMIT`` |
 | `saleha skill stats` | Display statistical breakdown of the 1,000+ skill catalog. | - |
 
 #### `saleha soul` group
@@ -359,7 +359,7 @@
 
 | Sub-command | Description | Options |
 |---|---|---|
-| `saleha tools forge` | Autonomously synthesize a new tool into saleha/tools/. | `<NAME>` `<DESCRIPTION>` `--param `PARAMS`` `--domain `DOMAIN`` `--no-commit` |
+| `saleha tools forge` | Autonomously synthesize a new tool into saleha/tools/. | `<NAME>` `<DESCRIPTION>` `--param`PARAMS`` `--domain `DOMAIN`` `--no-commit` |
 | `saleha tools info` | Displays detailed information and JSON Schema for a registered tool. | `<NAME>` |
 | `saleha tools list` | Lists all currently available tools in the tool registry. | - |
 
@@ -367,10 +367,10 @@
 
 | Sub-command | Description | Options |
 |---|---|---|
-| `saleha user create` | Create an account. Run this once to bootstrap the first admin. | `<USERNAME>` `--admin` `--password `PASSWORD`` |
+| `saleha user create` | Create an account. Run this once to bootstrap the first admin. | `<USERNAME>` `--admin` `--password`PASSWORD`` |
 | `saleha user delete` | Delete an account. | `<USERNAME>` `--yes` |
 | `saleha user list` | List accounts. | - |
-| `saleha user passwd` | Change an account's password. Signs that account out everywhere. | `<USERNAME>` `--password `PASSWORD`` |
+| `saleha user passwd` | Change an account's password. Signs that account out everywhere. | `<USERNAME>` `--password`PASSWORD`` |
 
 #### `saleha vault` group
 
@@ -380,11 +380,10 @@
 | `saleha vault export` | Inject all vault secrets into the current environment session. | - |
 | `saleha vault get` | Retrieve and decrypt a secret value from the vault. | `<KEY>` |
 | `saleha vault list` | List all stored secrets with masked previews and timestamps. | `--json` |
-| `saleha vault set` | Store or update an encrypted secret in the vault. | `<KEY>` `<VALUE>` `--desc `DESC`` |
+| `saleha vault set` | Store or update an encrypted secret in the vault. | `<KEY>` `<VALUE>` `--desc`DESC`` |
 
 #### `saleha workspace` group
 
 | Sub-command | Description | Options |
 |---|---|---|
-| `saleha workspace status` | Audit branch status and uncommitted changes across all workspace repos. | `--path/-p `PATH`` `--json` |
-
+| `saleha workspace status` | Audit branch status and uncommitted changes across all workspace repos. | `--path/-p`PATH`` `--json` |

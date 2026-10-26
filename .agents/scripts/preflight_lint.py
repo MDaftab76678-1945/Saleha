@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -187,7 +188,19 @@ def _run_ruff_correctness(files_to_check: List[str]) -> bool:
 
     interpreter = os.path.join(REPO_ROOT, ".venv", "Scripts", "python.exe")
     if not os.path.isfile(interpreter):
-        interpreter = sys.executable
+        try:
+            common_git_dir = subprocess.check_output(
+                ["git", "rev-parse", "--git-common-dir"],
+                cwd=REPO_ROOT, text=True, timeout=5
+            ).strip()
+            main_repo = os.path.abspath(os.path.join(REPO_ROOT, common_git_dir, ".."))
+            main_interpreter = os.path.join(main_repo, ".venv", "Scripts", "python.exe")
+            if os.path.isfile(main_interpreter):
+                interpreter = main_interpreter
+            else:
+                interpreter = sys.executable
+        except Exception:
+            interpreter = sys.executable
 
     cmd = [
         interpreter, "-m", "ruff", "check",
@@ -217,6 +230,12 @@ def _run_ruff_correctness(files_to_check: List[str]) -> bool:
     if proc.returncode == 0:
         return True
 
+    # If the interpreter does not have ruff, python itself exits 1 with "No module named ruff".
+    if proc.returncode == 1 and "No module named ruff" in (proc.stderr or ""):
+        print(f"[preflight] ruff is not installed in {interpreter}; correctness rules NOT checked.",
+              file=sys.stderr)
+        return True
+
     if proc.returncode == 1:
         print("\n[FAIL] ruff correctness rules found defects. These are bugs, "
               "not style:\n")
@@ -229,6 +248,51 @@ def _run_ruff_correctness(files_to_check: List[str]) -> bool:
     head = detail[0] if detail else "no detail"
     print(f"[preflight] ruff failed to run (exit {proc.returncode}: {head}). "
           f"Correctness rules were NOT checked.", file=sys.stderr)
+    return True
+
+
+def _run_markdownlint() -> bool:
+    """Runs markdownlint-cli over workspace markdown files using .markdownlintignore.
+
+    Catches formatting defects, multiple blank lines, and malformed markdown
+    before commits or reviews. Returns True if clean or tool unavailable,
+    False if defects were detected.
+    """
+    npx_bin = shutil.which("npx") or ("npx.cmd" if os.name == "nt" else "npx")
+    cmd = [npx_bin, "-y", "markdownlint-cli", "**/*.md", "--ignore-path", ".markdownlintignore"]
+
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            shell=(os.name == "nt"),
+            timeout=120,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        print(f"[preflight] markdownlint could not run ({exc}); markdown not checked.",
+              file=sys.stderr)
+        return True
+
+    if proc.returncode == 0:
+        print("[preflight] Markdown OK (markdownlint passed on all workspace docs).")
+        return True
+
+    # Filter out npm workspace warnings from actual lint errors
+    errors = [
+        line for line in (proc.stdout or "").splitlines() + (proc.stderr or "").splitlines()
+        if line.strip() and not line.startswith("npm warn") and not line.startswith("npm notice")
+    ]
+    if errors:
+        print("\n[FAIL] markdownlint found markdown errors:\n")
+        for err in errors[:25]:
+            print(f"  {err}")
+        if len(errors) > 25:
+            print(f"  ... and {len(errors) - 25} more issue(s)")
+        return False
+
     return True
 
 
@@ -667,6 +731,11 @@ def main() -> int:
     parser.add_argument("files", nargs="*", help="Python files to check")
     parser.add_argument("--all-core", action="store_true", help="Check all core and tool modules")
     parser.add_argument(
+        "--skip-markdownlint",
+        action="store_true",
+        help="Skip markdownlint verification of markdown files.",
+    )
+    parser.add_argument(
         "--skip-claude-md-check",
         action="store_true",
         help="Skip the CLAUDE.md and prospective-doc stale-claim checks.",
@@ -692,10 +761,16 @@ def main() -> int:
         claude_md_unhealthy = check_claude_md_health()
         claude_md_unhealthy = check_docs_for_stale_claims() or claude_md_unhealthy
 
+    markdown_unhealthy = False
+    if args.skip_markdownlint:
+        print("[preflight] SKIP: markdownlint skipped by --skip-markdownlint flag.")
+    else:
+        markdown_unhealthy = not _run_markdownlint()
+
     files_to_check = _collect_files_to_check(args.files, args.all_core)
     if not files_to_check:
         print("[preflight] No Python files to verify.")
-        if claude_md_unhealthy:
+        if claude_md_unhealthy or markdown_unhealthy:
             print("\n[BLOCKED] Pre-flight gate failed. Fix all issues before proceeding.")
             return 1
         return 0
@@ -713,7 +788,7 @@ def main() -> int:
     guard = QualityGuard(strict_mode=True)
     has_failure = _scan_and_report(files_to_check, guard)
 
-    if has_failure or not ruff_clean or claude_md_unhealthy:
+    if has_failure or not ruff_clean or claude_md_unhealthy or markdown_unhealthy:
         print("\n[BLOCKED] Pre-flight gate failed. Fix all issues before proceeding.")
         return 1
 

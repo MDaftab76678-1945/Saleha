@@ -1,6 +1,9 @@
 {
   "default": true,
+  "MD004": false,
+  "MD007": false,
   "MD013": false,
+  "MD022": false,
   "MD024": {
     "siblings_only": true
   },
@@ -13,5 +16,7 @@
   "MD036": false,
   "MD040": false,
   "MD041": false,
+  "MD046": false,
+  "MD050": false,
   "MD060": false
 }

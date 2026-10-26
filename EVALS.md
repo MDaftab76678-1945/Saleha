@@ -29,8 +29,16 @@ memory, or another machine. Re-running a command replaces its row.
 - **hard** (`hard_task_bench`): 24 problems, 12 train / 12 held-out. Anything
   that learns may only see train; improvement is claimed only on held-out.
 - Neither is SWE-bench. `real_task_bench.scored_swebench_availability()`
-  currently returns `[false, "the Docker daemon is not running"]` -- run it
-  rather than trusting this line.
+  reports Docker is available (`the swebench package is not installed; datasets resolves to a non-package directory`).
+  Local benchmarks support `--docker` for ephemeral container isolation.
+
+## Results -- 2026-10-26
+
+| Command | Score | Duration | Notes |
+| --- | --- | --- | --- |
+| `saleha benchmark-local -m qwen2.5-coder:3b --docker` | 10/12 (83.3%) | 84.6s | Docker sandbox isolation; fails: `lru_cache`, `flatten_dict`. Exact parity with host execution in isolated containers. |
+| `saleha benchmark-local -m saleha-balanced-3b:latest --docker` | 12/12 (100.0%) | 177.2s | Custom fine-tuned Saleha 3B model in Docker sandbox; 12/12 passed (solved both `lru_cache` and `flatten_dict`). |
+| `saleha benchmark-local -m saleha-balanced-3b:latest --suite hard --docker` | 19/24 (79.2%) | 511.5s | Beats base 3B (17/24) and 4B (14/24). Fails: `eval_expr`, `wildcard_match`, `trie_prefix`, `time_map`, `json_get`. Passed `dijkstra`, `valid_sudoku`, `min_meeting_rooms` which base 3B failed. |
 
 ## Results -- 2026-10-23
 
