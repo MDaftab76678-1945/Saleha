@@ -22,6 +22,8 @@ from saleha.core.research.millennium_os.engines.complexity_engine import Complex
 from saleha.core.research.millennium_os.engines.poincare_engine import PoincareBenchmarkEngine
 from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
 from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine, EllipticCurve, ECPoint
+from saleha.core.research.millennium_os.engines.hodge_engine import HodgeDiamond, HodgeEngine
+from saleha.core.research.millennium_os.engines.yang_mills_engine import YangMillsEngine, InstantonProfile
 
 __all__ = [
     "MillenniumDomain",
@@ -41,4 +43,9 @@ __all__ = [
     "BsdEngine",
     "EllipticCurve",
     "ECPoint",
+    "HodgeDiamond",
+    "HodgeEngine",
+    "YangMillsEngine",
+    "InstantonProfile",
 ]
+

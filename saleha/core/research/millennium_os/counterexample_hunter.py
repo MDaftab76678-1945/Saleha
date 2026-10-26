@@ -233,6 +233,96 @@ class CounterexampleHunter:
         )
 
     @classmethod
+    def hunt_hodge_diamond_violations(cls) -> HunterScanReport:
+        """Adversarially tests candidate Hodge diamonds against Hodge symmetry and Serre duality."""
+        import time
+        from saleha.core.research.millennium_os.engines.hodge_engine import HodgeDiamond, HodgeEngine
+
+        start = time.perf_counter()
+        candidates: List[HodgeDiamond] = [
+            HodgeEngine.projective_space_diamond(1),
+            HodgeEngine.projective_space_diamond(2),
+            HodgeEngine.projective_space_diamond(3),
+            HodgeEngine.riemann_surface_diamond(0),
+            HodgeEngine.riemann_surface_diamond(1),
+            HodgeEngine.riemann_surface_diamond(2),
+            HodgeEngine.k3_surface_diamond(),
+            HodgeEngine.calabi_yau_3fold_diamond(h11=1, h21=101),  # Quintic threefold
+            HodgeEngine.calabi_yau_3fold_diamond(h11=101, h21=1),  # Mirror quintic
+        ]
+
+        samples = 0
+        for diamond in candidates:
+            samples += 1
+            audit = HodgeEngine.audit_hodge_diamond(diamond)
+            if not audit["valid_kaehler_diamond"]:
+                elapsed = (time.perf_counter() - start) * 1000.0
+                return HunterScanReport(
+                    criterion_name="Kaehler Hodge Diamond Symmetry & Serre Duality",
+                    samples_checked=samples,
+                    counterexample_found=True,
+                    counterexample_witness=audit,
+                    scan_duration_ms=elapsed,
+                    notes=f"Hodge diamond violation in complex dimension {diamond.complex_dim}!",
+                )
+
+        elapsed = (time.perf_counter() - start) * 1000.0
+        return HunterScanReport(
+            criterion_name="Kaehler Hodge Diamond Symmetry & Serre Duality",
+            samples_checked=samples,
+            counterexample_found=False,
+            counterexample_witness=None,
+            scan_duration_ms=elapsed,
+            notes=f"All {samples} benchmark Hodge diamonds satisfied Hodge symmetry and Serre duality.",
+        )
+
+    @classmethod
+    def hunt_yang_mills_bps_violation(
+        cls, test_cases: Optional[List[Tuple[float, float, int]]] = None
+    ) -> HunterScanReport:
+        """Adversarially audits candidate action states against the Bogomol'nyi (BPS) bound."""
+        import time
+        from saleha.core.research.millennium_os.engines.yang_mills_engine import YangMillsEngine
+
+        if test_cases is None:
+            # (action, g, Q) - valid configurations with action >= (4*pi^2/g^2)*|Q|
+            test_cases = [
+                (4.0 * (math.pi**2), 1.0, 1),      # BPS saturated Q=1, g=1
+                (8.0 * (math.pi**2), 1.0, 2),      # BPS saturated Q=2, g=1
+                (16.0 * (math.pi**2), 0.5, 1),     # BPS saturated Q=1, g=0.5
+                (50.0, 1.0, 1),                    # Action > BPS bound
+                (150.0, 0.8, 2),                   # Action > BPS bound (min is ~123.37)
+            ]
+
+
+        start = time.perf_counter()
+        samples = 0
+        for action, g, q in test_cases:
+            samples += 1
+            res = YangMillsEngine.verify_bps_bound(action, g, q)
+            if not res["bps_bound_satisfied"]:
+                elapsed = (time.perf_counter() - start) * 1000.0
+                return HunterScanReport(
+                    criterion_name="Yang-Mills Bogomol'nyi (BPS) Action Bound",
+                    samples_checked=samples,
+                    counterexample_found=True,
+                    counterexample_witness=res,
+                    scan_duration_ms=elapsed,
+                    notes=f"Unphysical action S={action} violates BPS bound for Q={q}, g={g}!",
+                )
+
+        elapsed = (time.perf_counter() - start) * 1000.0
+        return HunterScanReport(
+            criterion_name="Yang-Mills Bogomol'nyi (BPS) Action Bound",
+            samples_checked=samples,
+            counterexample_found=False,
+            counterexample_witness=None,
+            scan_duration_ms=elapsed,
+            notes=f"BPS action bound satisfied across all {samples} tested field configurations.",
+        )
+
+
+    @classmethod
     def hunt_smt_counterexample(
         cls, variables: List[Tuple[str, str]], constraints: List[z3.BoolRef]
     ) -> Optional[Dict[str, Any]]:

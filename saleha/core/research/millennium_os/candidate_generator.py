@@ -136,6 +136,62 @@ class CandidateHypothesisGenerator:
                 ),
             ]
 
+        if domain == MillenniumDomain.HODGE_CONJECTURE:
+            return [
+                ResearchCandidate(
+                    id="hodge_lefschetz_divisor",
+                    domain=domain,
+                    statement="For any projective complex variety X, every Hodge class of codimension 1 (H^{1,1}(X) cap H^2(X, Q)) is algebraic (Lefschetz (1,1) theorem).",
+                    strategy="lefschetz_divisor_algebraic_cycles",
+                    status=EvidenceLevel.IDEA,
+                    citations=["Solomon Lefschetz (1924)"],
+                ),
+                ResearchCandidate(
+                    id="hodge_calabi_yau_symmetry",
+                    domain=domain,
+                    statement="Hodge numbers on compact Kaehler Calabi-Yau 3-folds satisfy h^{p,q} = h^{q,p} and Serre duality h^{p,q} = h^{3-p, 3-q}.",
+                    strategy="kaehler_hodge_diamond_symmetry",
+                    status=EvidenceLevel.IDEA,
+                    citations=["W.V.D. Hodge (1950)", "Jean-Pierre Serre (1955)"],
+                ),
+                ResearchCandidate(
+                    id="hodge_hard_lefschetz_primitive",
+                    domain=domain,
+                    statement="Cohomology classes decompose into primitive components H^k = bigoplus_i L^i P^{k-2i} under the Kaehler form L.",
+                    strategy="hard_lefschetz_primitive_decomposition",
+                    status=EvidenceLevel.IDEA,
+                    citations=["W.V.D. Hodge (1941)", "Solomon Lefschetz (1950)"],
+                ),
+            ]
+
+        if domain == MillenniumDomain.YANG_MILLS:
+            return [
+                ResearchCandidate(
+                    id="ym_bps_self_dual_bound",
+                    domain=domain,
+                    statement="Every Euclidean Yang-Mills gauge field with topological charge Q satisfies action S >= (4*pi^2 / g^2) * |Q|.",
+                    strategy="bogomolnyi_bps_action_bound",
+                    status=EvidenceLevel.IDEA,
+                    citations=["Bogomol'nyi (1976)", "Prasad, Sommerfield (1975)"],
+                ),
+                ResearchCandidate(
+                    id="ym_bpst_instanton_charge",
+                    domain=domain,
+                    statement="The BPST instanton on R^4 has topological charge density integrating to exactly Q = 1.",
+                    strategy="bpst_topological_charge_integral",
+                    status=EvidenceLevel.IDEA,
+                    citations=["Belavin, Polyakov, Schwartz, Tyupkin (1975)"],
+                ),
+                ResearchCandidate(
+                    id="ym_mass_gap_exponential_decay",
+                    domain=domain,
+                    statement="Pure Yang-Mills Euclidean vacuum expectation values <O(x) O(0)> decay exponentially as exp(-Delta * |x|) with positive mass gap Delta > 0.",
+                    strategy="glueball_spectral_exponential_decay",
+                    status=EvidenceLevel.IDEA,
+                    citations=["Arthur Jaffe, Edward Witten (2000)"],
+                ),
+            ]
+
         if domain == MillenniumDomain.POINCARE_BENCHMARK:
             return [
                 ResearchCandidate(
@@ -159,3 +215,4 @@ class CandidateHypothesisGenerator:
                 status=EvidenceLevel.IDEA,
             )
         ]
+

@@ -19,10 +19,16 @@ from saleha.core.research.millennium_os.contracts import (
 from saleha.core.research.millennium_os.millennium_registry import MillenniumRegistry
 from saleha.core.research.millennium_os.engines.complexity_engine import ComplexityEngine
 from saleha.core.research.millennium_os.engines.poincare_engine import PoincareBenchmarkEngine
+from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
+from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine, EllipticCurve, ECPoint
+from saleha.core.research.millennium_os.engines.hodge_engine import HodgeDiamond, HodgeEngine
+from saleha.core.research.millennium_os.engines.yang_mills_engine import YangMillsEngine
 from saleha.core.research.millennium_os.research_director import MillenniumResearchDirector
 from saleha.core.research.millennium_os.candidate_generator import CandidateHypothesisGenerator
 from saleha.core.research.millennium_os.counterexample_hunter import CounterexampleHunter
+import math
 import z3
+
 
 
 def test_registry_contains_all_seven_problems() -> None:
@@ -365,5 +371,138 @@ def test_cli_frontier_millennium_campaign_json() -> None:
     assert data["domain"] == "RIEMANN_HYPOTHESIS"
     assert "hunter_scans" in data
     assert "cycle_results" in data
+
+
+def test_hodge_diamond_symmetry_and_serre_duality() -> None:
+    # Test projective space P^2 (dim 2)
+    p2 = HodgeEngine.projective_space_diamond(2)
+    audit_p2 = HodgeEngine.audit_hodge_diamond(p2)
+    assert audit_p2["valid_kaehler_diamond"] is True
+    assert audit_p2["hodge_symmetry_passed"] is True
+    assert audit_p2["serre_duality_passed"] is True
+    assert audit_p2["euler_characteristic"] == 3
+    assert audit_p2["betti_numbers"] == [1, 0, 1, 0, 1]
+
+    # Test K3 surface (dim 2)
+    k3 = HodgeEngine.k3_surface_diamond()
+    audit_k3 = HodgeEngine.audit_hodge_diamond(k3)
+    assert audit_k3["valid_kaehler_diamond"] is True
+    assert audit_k3["euler_characteristic"] == 24
+    assert audit_k3["betti_numbers"] == [1, 0, 22, 0, 1]
+
+    # Test Calabi-Yau 3-fold (Quintic: h11=1, h21=101)
+    quintic = HodgeEngine.calabi_yau_3fold_diamond(1, 101)
+    audit_cy = HodgeEngine.audit_hodge_diamond(quintic)
+    assert audit_cy["valid_kaehler_diamond"] is True
+    assert audit_cy["euler_characteristic"] == -200
+
+    # Test broken diamond (symmetry violation)
+    broken = HodgeDiamond(complex_dim=1)
+    broken.set_h(0, 0, 1)
+    broken.set_h(1, 0, 3)
+    broken.set_h(0, 1, 2)  # h10 != h01
+    broken.set_h(1, 1, 1)
+    audit_broken = HodgeEngine.audit_hodge_diamond(broken)
+    assert audit_broken["valid_kaehler_diamond"] is False
+    assert audit_broken["hodge_symmetry_passed"] is False
+    assert len(audit_broken["hodge_symmetry_violations"]) > 0
+
+
+def test_hodge_lefschetz_and_hard_lefschetz() -> None:
+    k3 = HodgeEngine.k3_surface_diamond()
+    # Lefschetz (1,1) theorem on K3: picard number rho <= h11 (20)
+    res_ok = HodgeEngine.lefschetz_1_1_check(k3, picard_number=20)
+    assert res_ok["picard_bound_satisfied"] is True
+    assert res_ok["all_classes_algebraic"] is True
+    assert res_ok["hodge_conjecture_status_for_p1"] == "PROVED_BY_LEFSCHETZ_1_1"
+
+    # Out of bounds picard number
+    res_bad = HodgeEngine.lefschetz_1_1_check(k3, picard_number=25)
+    assert res_bad["picard_bound_satisfied"] is False
+    assert res_bad["hodge_conjecture_status_for_p1"] == "INVALID_PICARD_RANK"
+
+    # Hard Lefschetz decomposition on P^2
+    p2 = HodgeEngine.projective_space_diamond(2)
+    hl = HodgeEngine.hard_lefschetz_primitive_decomposition(p2)
+    assert hl["hard_lefschetz_valid"] is True
+    assert hl["primitive_betti_numbers"] == [1, 0, 0]
+
+    # Atiyah-Hirzebruch barrier
+    at_barrier = HodgeEngine.audit_atiyah_hirzebruch_barrier(degree=4, is_torsion=True)
+    assert at_barrier["barrier_triggered"] is True
+    assert "Atiyah-Hirzebruch" in at_barrier["consequence"]
+
+
+def test_yang_mills_bps_bound() -> None:
+    # Saturated BPS bound: S = 4*pi^2/g^2 * |Q|
+    g = 1.0
+    q = 1
+    action_saturated = 4.0 * (math.pi**2)
+    res_sat = YangMillsEngine.verify_bps_bound(action_saturated, g, q)
+    assert res_sat["bps_bound_satisfied"] is True
+    assert res_sat["is_self_dual_instanton"] is True
+    assert res_sat["verdict"] == "BPS_SATURATED_INSTANTON"
+
+    # Action above bound
+    res_above = YangMillsEngine.verify_bps_bound(50.0, g, q)
+    assert res_above["bps_bound_satisfied"] is True
+    assert res_above["is_self_dual_instanton"] is False
+    assert res_above["verdict"] == "PHYSICAL_BOUND_SATISFIED"
+
+    # Action below bound (violation)
+    res_below = YangMillsEngine.verify_bps_bound(20.0, g, q)
+    assert res_below["bps_bound_satisfied"] is False
+    assert res_below["verdict"] == "UNPHYSICAL_BPS_VIOLATION"
+
+
+def test_yang_mills_bpst_instantons_and_mass_gap() -> None:
+    # BPST instanton charge integral on R^4 must equal Q = 1.0
+    instanton = YangMillsEngine.integrate_bpst_charge(scale_rho=1.0, r_max=25.0, steps=1000)
+    assert abs(instanton.integrated_charge - 1.0) < 0.05
+
+    # Mass gap correlation test: exponential decay C(r) = exp(-3.0 * r)
+    rs = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    corrs = [math.exp(-3.0 * r) for r in rs]
+    gap_res = YangMillsEngine.audit_mass_gap_correlation(rs, corrs)
+    assert gap_res["mass_gap_detected"] is True
+    assert abs(gap_res["estimated_mass_gap_Delta"] - 3.0) < 0.01
+    assert gap_res["asymptotic_behavior"] == "EXPONENTIAL_DECAY_GAPPED"
+
+    # Discrete Bianchi identity verification
+    derivs = {(0, 1, 2): 1.5, (1, 2, 0): -0.5, (2, 0, 1): -1.0}
+    bianchi = YangMillsEngine.verify_discrete_bianchi_identity(derivs)
+    assert bianchi["satisfied"] is True
+    assert bianchi["status"] == "BIANCHI_IDENTITY_SATISFIED"
+
+
+def test_counterexample_hunter_hodge_and_yang_mills() -> None:
+    hodge_rep = CounterexampleHunter.hunt_hodge_diamond_violations()
+    assert hodge_rep.counterexample_found is False
+    assert hodge_rep.samples_checked == 9
+    assert "satisfied Hodge symmetry" in hodge_rep.notes
+
+    ym_rep = CounterexampleHunter.hunt_yang_mills_bps_violation()
+    assert ym_rep.counterexample_found is False
+    assert ym_rep.samples_checked == 5
+    assert "BPS action bound satisfied" in ym_rep.notes
+
+
+def test_research_director_hodge_and_yang_mills_campaigns() -> None:
+    director = MillenniumResearchDirector()
+
+    # Hodge Conjecture campaign
+    hodge_camp = director.run_automated_campaign(MillenniumDomain.HODGE_CONJECTURE)
+    assert hodge_camp["domain"] == "HODGE_CONJECTURE"
+    assert hodge_camp["candidates_evaluated"] == 3
+    assert hodge_camp["refuted_count"] == 0
+    assert hodge_camp["computational_evidence_count"] == 3
+
+    # Yang-Mills campaign
+    ym_camp = director.run_automated_campaign(MillenniumDomain.YANG_MILLS)
+    assert ym_camp["domain"] == "YANG_MILLS"
+    assert ym_camp["candidates_evaluated"] == 3
+    assert ym_camp["refuted_count"] == 0
+    assert ym_camp["computational_evidence_count"] == 3
+
 
 

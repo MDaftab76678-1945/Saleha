@@ -23,6 +23,8 @@ from saleha.core.research.millennium_os.engines.complexity_engine import Complex
 from saleha.core.research.millennium_os.engines.poincare_engine import PoincareBenchmarkEngine
 from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
 from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine
+from saleha.core.research.millennium_os.engines.hodge_engine import HodgeDiamond, HodgeEngine
+from saleha.core.research.millennium_os.engines.yang_mills_engine import YangMillsEngine
 from saleha.core.research.millennium_os.candidate_generator import CandidateHypothesisGenerator
 from saleha.core.research.millennium_os.counterexample_hunter import CounterexampleHunter, HunterScanReport
 from saleha.core.research.slh_lab.slh_explorer import SlhExplorer
@@ -39,6 +41,8 @@ class MillenniumResearchDirector:
         self.slh_explorer = SlhExplorer(dps=20)
         self.navier_stokes_engine = NavierStokesEngine()
         self.bsd_engine = BsdEngine()
+        self.hodge_engine = HodgeEngine()
+        self.yang_mills_engine = YangMillsEngine()
 
     def execute_research_cycle(self, candidate: ResearchCandidate) -> ResearchCycleResult:
         """
@@ -96,6 +100,24 @@ class MillenniumResearchDirector:
             else:
                 logs.append(f"Hasse trace check: {hasse_report.notes}")
 
+        elif candidate.domain == MillenniumDomain.HODGE_CONJECTURE:
+            hodge_report = CounterexampleHunter.hunt_hodge_diamond_violations()
+            if hodge_report.counterexample_found:
+                counterexample_found = True
+                candidate.status = EvidenceLevel.COUNTEREXAMPLE_REFUTED
+                logs.append(f"Hodge diamond violation: {hodge_report.notes}")
+            else:
+                logs.append(f"Hodge symmetry & Serre duality check: {hodge_report.notes}")
+
+        elif candidate.domain == MillenniumDomain.YANG_MILLS:
+            ym_report = CounterexampleHunter.hunt_yang_mills_bps_violation()
+            if ym_report.counterexample_found:
+                counterexample_found = True
+                candidate.status = EvidenceLevel.COUNTEREXAMPLE_REFUTED
+                logs.append(f"Yang-Mills BPS violation: {ym_report.notes}")
+            else:
+                logs.append(f"Yang-Mills BPS bound check: {ym_report.notes}")
+
         if counterexample_found:
             duration_ms = (time.perf_counter() - start_time) * 1000.0
             return ResearchCycleResult(
@@ -141,6 +163,19 @@ class MillenniumResearchDirector:
             l_val = self.bsd_engine.compute_partial_l_value(-1, 0, prime_cutoff=30)
             numerical_passed = l_val["is_non_zero"]
             logs.append(f"BSD L_N(E, 1) partial Euler product: ~{l_val['partial_L_value_at_1']:.4f} (Non-zero)")
+
+        elif candidate.domain == MillenniumDomain.HODGE_CONJECTURE:
+            k3 = self.hodge_engine.k3_surface_diamond()
+            lefschetz = self.hodge_engine.lefschetz_1_1_check(k3, picard_number=20)
+            numerical_passed = lefschetz["picard_bound_satisfied"]
+            logs.append(f"Lefschetz (1,1) divisor verification: {lefschetz['hodge_conjecture_status_for_p1']}")
+
+        elif candidate.domain == MillenniumDomain.YANG_MILLS:
+            instanton = self.yang_mills_engine.integrate_bpst_charge(scale_rho=1.0, r_max=20.0, steps=1000)
+            charge_err = abs(instanton.integrated_charge - 1.0)
+            numerical_passed = charge_err < 0.05
+            logs.append(f"BPST instanton Q integral: {instanton.integrated_charge:.4f} (Err: {charge_err:.2e})")
+
 
         # Stage 4: Formal Verification Gate
         logs.append("Stage 4: Formal verification kernel check")

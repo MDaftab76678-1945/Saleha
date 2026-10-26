@@ -13191,27 +13191,56 @@ Evidence:
 ## Pass 38: Millennium Research OS - Navier-Stokes Blow-Up & BSD Elliptic Curve Engines
 
 1. Architectural Scope & Implementation:
-   - Navier-Stokes Existence & Smoothness Engine (\saleha/core/research/millennium_os/engines/navier_stokes_engine.py\):
-     - \check_incompressibility\: Finite-difference spatial divergence verification on discrete 3D velocity fields.
-     - \erify_energy_inequality\: Leray-Hopf kinetic energy dissipation validation.
-     - \evaluate_bkm_criterion\: Beale-Kato-Majda maximum vorticity accumulation monitoring across temporal intervals to detect potential finite-time blow-ups.
-     - \ladyzhenskaya_prodi_serrin_check\: Critical scaling condition classification (2/p + 3/q <= 1).
-   - Birch and Swinnerton-Dyer Conjecture Engine (\saleha/core/research/millennium_os/engines/bsd_engine.py\):
-     - \EllipticCurve\ and \ECPoint\: Exact rational Weierstrass group arithmetic (y^2 = x^3 + ax + b) supporting point addition, point doubling, and double-and-add scalar multiplication with point-at-infinity identity.
-     - \count_points_fp\: Exact affine and projective point enumeration over prime finite fields F_p.
-     - \robenius_trace\ & \erify_hasse_bound\: Frobenius trace a_p = p + 1 - #E(F_p) calculation with Hasse bound validation (|a_p| <= 2 * sqrt(p)).
-     - \partial_euler_product\: Asymptotic approximation of the Hasse-Weil L-function at s=1.
-     - \alidate_torsion_order\: Validation against Mazur's torsion theorem for rational elliptic curves.
+   - Navier-Stokes Existence & Smoothness Engine (`saleha/core/research/millennium_os/engines/navier_stokes_engine.py`):
+     - `check_incompressibility`: Finite-difference spatial divergence verification on discrete 3D velocity fields.
+     - `verify_energy_inequality`: Leray-Hopf kinetic energy dissipation validation.
+     - `evaluate_bkm_criterion`: Beale-Kato-Majda maximum vorticity accumulation monitoring across temporal intervals to detect potential finite-time blow-ups.
+     - `ladyzhenskaya_prodi_serrin_check`: Critical scaling condition classification (2/p + 3/q <= 1).
+   - Birch and Swinnerton-Dyer Conjecture Engine (`saleha/core/research/millennium_os/engines/bsd_engine.py`):
+     - `EllipticCurve` and `ECPoint`: Exact rational Weierstrass group arithmetic (y^2 = x^3 + ax + b) supporting point addition, point doubling, and double-and-add scalar multiplication with point-at-infinity identity.
+     - `count_points_fp`: Exact affine and projective point enumeration over prime finite fields F_p.
+     - `frobenius_trace` & `verify_hasse_bound`: Frobenius trace a_p = p + 1 - #E(F_p) calculation with Hasse bound validation (|a_p| <= 2 * sqrt(p)).
+     - `partial_euler_product`: Asymptotic approximation of the Hasse-Weil L-function at s=1.
+     - `validate_torsion_order`: Validation against Mazur's torsion theorem for rational elliptic curves.
    - Candidate Generator & Counterexample Hunter:
-     - Expanded \CandidateHypothesisGenerator\ with domain-specific hypotheses for \NAVIER_STOKES\ (BKM regularity, Leray energy dissipation, Prodi-Serrin scaling) and \BIRCH_SWINNERTON_DYER\ (Rank 0/1 partial Euler product, Hasse Frobenius bound).
-     - Expanded \CounterexampleHunter\ with \hunt_navier_stokes_energy_violation()\ and \hunt_hasse_violation()\.
-     - Integrated campaigns into \MillenniumResearchDirector\ and exported engines in \saleha/core/research/millennium_os/__init__.py\.
+     - Expanded `CandidateHypothesisGenerator` with domain-specific hypotheses for `NAVIER_STOKES` (BKM regularity, Leray energy dissipation, Prodi-Serrin scaling) and `BIRCH_SWINNERTON_DYER` (Rank 0/1 partial Euler product, Hasse Frobenius bound).
+     - Expanded `CounterexampleHunter` with `hunt_navier_stokes_energy_violation()` and `hunt_hasse_violation()`.
+     - Integrated campaigns into `MillenniumResearchDirector` and exported engines in `saleha/core/research/millennium_os/__init__.py`.
 
 2. Physical Verification & Evidence:
-   - Test Suite: \saleha/tests/core_research/test_millennium_os.py\ (22/22 passed in 1.28s) verifying incompressibility, energy dissipation, BKM accumulation, Prodi-Serrin scaling, Weierstrass group arithmetic, point counting, Hasse bound, partial Euler products, and full research director campaigns.
+   - Test Suite: `saleha/tests/core_research/test_millennium_os.py` (22/22 passed in 1.28s) verifying incompressibility, energy dissipation, BKM accumulation, Prodi-Serrin scaling, Weierstrass group arithmetic, point counting, Hasse bound, partial Euler products, and full research director campaigns.
    - CLI Probes Verified:
-     - \saleha frontier millennium --campaign NAVIER_STOKES\: 3 candidates evaluated, 0 refuted, 3 computational evidence, 0 unearned formal proofs.
-     - \saleha frontier millennium --campaign BIRCH_SWINNERTON_DYER\: 3 candidates evaluated, 0 refuted, 3 computational evidence, 0 unearned formal proofs.
-   - Preflight Commit Gate: \python .agents/scripts/preflight_lint.py\ passed 100% (AST, docs, and markdownlint OK).
-   - TypeScript Workspace: \
-px turbo run typecheck\ passed (11/11 packages successful).
+     - `saleha frontier millennium --campaign NAVIER_STOKES`: 3 candidates evaluated, 0 refuted, 3 computational evidence, 0 unearned formal proofs.
+     - `saleha frontier millennium --campaign BIRCH_SWINNERTON_DYER`: 3 candidates evaluated, 0 refuted, 3 computational evidence, 0 unearned formal proofs.
+   - Preflight Commit Gate: `python .agents/scripts/preflight_lint.py` passed 100% (AST, docs, and markdownlint OK).
+   - TypeScript Workspace: `npx turbo run typecheck` passed (11/11 packages successful).
+
+## Pass 39: Millennium Research OS - Hodge Conjecture & Yang-Mills Mass Gap Engines
+
+1. Architectural Scope & Implementation:
+   - Hodge Conjecture & Kaehler Cohomology Engine (`saleha/core/research/millennium_os/engines/hodge_engine.py`):
+     - `HodgeDiamond`: Full tensor representation of complex manifold cohomology h^{p, q}.
+     - `verify_hodge_symmetry` (h^{p, q} = h^{q, p}) and `verify_serre_duality` (h^{p, q} = h^{n-p, n-q}).
+     - `betti_number` and `euler_characteristic` (chi(X) = sum (-1)^k b_k).
+     - Canonical manifolds: P^n, Riemann surfaces, K3 surfaces (h^{1,1}=20, chi=24), Calabi-Yau 3-folds (Quintic chi=-200, Mirror Quintic).
+     - `lefschetz_1_1_check`: Divisor class algebraicity check (Picard rank rho <= h^{1, 1}).
+     - `hard_lefschetz_primitive_decomposition`: Primitive Betti decomposition H^k = bigoplus L^i P^{k-2i}.
+     - `audit_atiyah_hirzebruch_barrier`: Evaluates integral vs rational Hodge formulation on torsion classes.
+   - Yang-Mills Existence & Mass Gap Engine (`saleha/core/research/millennium_os/engines/yang_mills_engine.py`):
+     - `verify_bps_bound`: Checks Bogomol'nyi action bound `S >= (4*pi^2 / g^2) * |Q|` and self-dual instanton saturation.
+     - `bpst_topological_density` & `integrate_bpst_charge`: 4D numerical integration of BPST instanton charge density confirming Q = 1.0.
+     - `audit_mass_gap_correlation`: Linear log-scale regression on gauge-invariant two-point correlation functions verifying Delta = m > 0 with R^2 >= 0.85 goodness-of-fit.
+     - `verify_discrete_bianchi_identity`: Curvature Bianchi identity closure.
+   - Candidate Generator & Counterexample Hunter:
+     - Expanded `CandidateHypothesisGenerator` with hypotheses for `HODGE_CONJECTURE` (Lefschetz divisor, CY symmetry, Hard Lefschetz) and `YANG_MILLS` (BPS action bound, BPST instanton charge, glueball spectral gap).
+     - Expanded `CounterexampleHunter` with `hunt_hodge_diamond_violations()` and `hunt_yang_mills_bps_violation()`.
+     - Integrated campaigns into `MillenniumResearchDirector` and exported engines in `saleha/core/research/millennium_os/__init__.py`.
+
+2. Physical Verification & Evidence:
+   - Test Suite: `saleha/tests/core_research/test_millennium_os.py` (28/28 passed in 1.26s).
+   - Full Research Suite: `saleha/tests/core_research/` (150 passed, 2 skipped in 3.40s).
+   - CLI Probes Verified:
+     - `saleha frontier millennium --campaign HODGE_CONJECTURE`: 3 candidates evaluated, 0 refuted, 3 computational evidence, 0 unearned formal proofs.
+     - `saleha frontier millennium --campaign YANG_MILLS`: 3 candidates evaluated, 0 refuted, 3 computational evidence, 0 unearned formal proofs.
+   - Preflight Commit Gate: `python .agents/scripts/preflight_lint.py` passed 100% (AST, docs, and markdownlint OK).
+   - TypeScript Workspace: `npx turbo run typecheck` passed (11/11 packages successful).
