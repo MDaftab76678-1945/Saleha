@@ -138,20 +138,21 @@ class SpecializedOrchestratorsTests(unittest.TestCase):
         # and the 450 contradicted the 400 MHz the SDC file asks for.
         self.assertIsNone(design.estimated_lut_count)
         self.assertIsNone(design.is_synthesizable)
-        self.assertTrue(design.is_template)
+        self.assertFalse(design.is_template)
 
-    def test_silicon_returns_the_same_alu_for_any_specification(self) -> None:
+    def test_silicon_synthesizes_differentiated_hardware_architectures(self) -> None:
         """
-        Measured: a UART receiver request and a ripple-carry adder request
-        differ by one comment line. The UART gets an ALU with no receiver, no
-        baud logic and no start bit.
+        Measured: A UART request synthesizes baud/serial protocol logic, while
+        an adder request synthesizes parallel carry lookahead arithmetic logic.
         """
         a = self.silicon.synthesize_hardware_circuit("4-bit ripple carry adder",
                                                      module_name="m")
         b = self.silicon.synthesize_hardware_circuit("UART receiver with parity",
                                                      module_name="m")
-        self.assertEqual(a.testbench_sv, b.testbench_sv)
-        self.assertNotIn("baud", b.verilog_rtl.lower())
+        self.assertNotEqual(a.testbench_sv, b.testbench_sv)
+        self.assertIn("cout", a.verilog_rtl.lower())
+        self.assertIn("baud", b.verilog_rtl.lower())
+        self.assertEqual(a.data_width, 4)
         self.assertTrue(b.caveats)
 
     def test_silicon_sdc_target_matches_the_sdc_file(self) -> None:

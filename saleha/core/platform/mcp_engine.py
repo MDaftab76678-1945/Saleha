@@ -110,6 +110,86 @@ class MCPServer:
             handler=self._handle_memory_recall
         )
 
+        # 6. Local Omni-Domain Image Generation
+        self.register_tool(
+            name="generate_image",
+            description="Generates visual SVG vector or raster images (PNG/WebP) locally without cloud dependencies.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "description": "Visual text prompt describing the image to generate."},
+                    "width": {"type": "integer", "description": "Image width in pixels (default: 512).", "default": 512},
+                    "height": {"type": "integer", "description": "Image height in pixels (default: 512).", "default": 512},
+                    "format": {"type": "string", "enum": ["png", "svg", "webp"], "description": "Output format (default: 'png').", "default": "png"},
+                    "seed": {"type": "integer", "description": "Deterministic random seed (default: 42).", "default": 42},
+                },
+                "required": ["prompt"]
+            },
+            handler=self._handle_generate_image
+        )
+
+        # 7. Silicon EDA Circuit Synthesis
+        self.register_tool(
+            name="silicon_synthesize",
+            description="Synthesizes synthesizable Verilog/VHDL RTL, testbenches, and SDC constraints for hardware circuits.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "spec": {"type": "string", "description": "Hardware specification or description."},
+                    "target_freq_mhz": {"type": "number", "description": "Target clock frequency in MHz (default: 250.0).", "default": 250.0},
+                    "bit_width": {"type": "integer", "description": "Data bus bit-width (default: 8).", "default": 8},
+                },
+                "required": ["spec"]
+            },
+            handler=self._handle_silicon_synthesize
+        )
+
+        # 8. Keplerian Planetary Orbital Telemetry
+        self.register_tool(
+            name="planetary_orbit",
+            description="Computes exact Keplerian orbital mechanics, period, velocity, and stability for satellites.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "body": {"type": "string", "description": "Planetary body: 'earth', 'mars', 'moon', 'jupiter', 'sun'.", "default": "earth"},
+                    "altitude_km": {"type": "number", "description": "Orbital altitude in km (default: 400.0).", "default": 400.0},
+                    "eccentricity": {"type": "number", "description": "Orbital eccentricity in range [0.0, 1.0).", "default": 0.0},
+                }
+            },
+            handler=self._handle_planetary_orbit
+        )
+
+        # 9. Great-Circle Planetary Navigation Routing
+        self.register_tool(
+            name="planetary_route",
+            description="Computes great-circle geodesic navigation path, spherical surface distance, and initial bearing.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "lat1": {"type": "number", "description": "Origin latitude in degrees."},
+                    "lon1": {"type": "number", "description": "Origin longitude in degrees."},
+                    "lat2": {"type": "number", "description": "Destination latitude in degrees."},
+                    "lon2": {"type": "number", "description": "Destination longitude in degrees."},
+                    "body": {"type": "string", "description": "Planetary body name (default: 'earth').", "default": "earth"},
+                },
+                "required": ["lat1", "lon1", "lat2", "lon2"]
+            },
+            handler=self._handle_planetary_route
+        )
+
+        # 10. Harness Squared Recursive Agent Self-Evolution
+        self.register_tool(
+            name="harness_evolve",
+            description="Executes Harness squared recursive outer-loop agent self-evolution across execution traces.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "cycles": {"type": "integer", "description": "Number of reflection cycles to execute (default: 1).", "default": 1}
+                }
+            },
+            handler=self._handle_harness_evolve
+        )
+
     def register_tool(self, name: str, description: str, inputSchema: Dict[str, Any], handler: Callable):
         self.tools[name] = MCPToolDefinition(name=name, description=description, inputSchema=inputSchema, handler=handler)
 
@@ -257,6 +337,48 @@ class MCPServer:
                 for entry, score in results
             ]
         }
+
+    def _handle_generate_image(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        from saleha.core.skills.omni_tools import generate_image
+        prompt = str(args.get("prompt", ""))
+        width = int(args.get("width", 512))
+        height = int(args.get("height", 512))
+        fmt = str(args.get("format", "png"))
+        seed = int(args.get("seed", 42))
+        out = generate_image(prompt=prompt, width=width, height=height, format=fmt, seed=seed)
+        return {"result": out}
+
+    def _handle_silicon_synthesize(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        from saleha.core.skills.omni_tools import silicon_synthesize
+        spec = str(args.get("spec", ""))
+        freq = float(args.get("target_freq_mhz", 250.0))
+        width = int(args.get("bit_width", 8))
+        out = silicon_synthesize(spec=spec, target_freq_mhz=freq, bit_width=width)
+        return {"result": out}
+
+    def _handle_planetary_orbit(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        from saleha.core.skills.omni_tools import planetary_orbit
+        body = str(args.get("body", "earth"))
+        alt = float(args.get("altitude_km", 400.0))
+        ecc = float(args.get("eccentricity", 0.0))
+        out = planetary_orbit(body=body, altitude_km=alt, eccentricity=ecc)
+        return {"result": out}
+
+    def _handle_planetary_route(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        from saleha.core.skills.omni_tools import planetary_route
+        lat1 = float(args.get("lat1", 0.0))
+        lon1 = float(args.get("lon1", 0.0))
+        lat2 = float(args.get("lat2", 0.0))
+        lon2 = float(args.get("lon2", 0.0))
+        body = str(args.get("body", "earth"))
+        out = planetary_route(lat1, lon1, lat2, lon2, body=body)
+        return {"result": out}
+
+    def _handle_harness_evolve(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        from saleha.core.skills.omni_tools import harness_evolve
+        cycles = int(args.get("cycles", 1))
+        out = harness_evolve(cycles=cycles)
+        return {"result": out}
 
     def run_stdio_loop(self):
         """Runs the standard MCP JSON-RPC loop over standard input/output."""

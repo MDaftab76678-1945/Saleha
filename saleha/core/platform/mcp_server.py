@@ -73,6 +73,71 @@ class SalehaMCPServer:
                     "required": ["topic"],
                 },
             ),
+            "generate_image": MCPToolDefinition(
+                name="generate_image",
+                description="Generates visual SVG vector or raster images (PNG/WebP) locally without cloud dependencies.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "prompt": {"type": "string", "description": "Visual text prompt describing the image to generate."},
+                        "width": {"type": "integer", "description": "Image width in pixels (default: 512).", "default": 512},
+                        "height": {"type": "integer", "description": "Image height in pixels (default: 512).", "default": 512},
+                        "format": {"type": "string", "enum": ["png", "svg", "webp"], "description": "Output format (default: 'png').", "default": "png"},
+                        "seed": {"type": "integer", "description": "Deterministic random seed (default: 42).", "default": 42},
+                    },
+                    "required": ["prompt"],
+                },
+            ),
+            "silicon_synthesize": MCPToolDefinition(
+                name="silicon_synthesize",
+                description="Synthesizes synthesizable Verilog/VHDL RTL, testbenches, and SDC constraints for hardware circuits.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "spec": {"type": "string", "description": "Hardware specification or description."},
+                        "target_freq_mhz": {"type": "number", "description": "Target clock frequency in MHz (default: 250.0).", "default": 250.0},
+                        "bit_width": {"type": "integer", "description": "Data bus bit-width (default: 8).", "default": 8},
+                    },
+                    "required": ["spec"],
+                },
+            ),
+            "planetary_orbit": MCPToolDefinition(
+                name="planetary_orbit",
+                description="Computes exact Keplerian orbital mechanics, period, velocity, and stability for satellites.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "body": {"type": "string", "description": "Planetary body: 'earth', 'mars', 'moon', 'jupiter', 'sun'.", "default": "earth"},
+                        "altitude_km": {"type": "number", "description": "Orbital altitude in km (default: 400.0).", "default": 400.0},
+                        "eccentricity": {"type": "number", "description": "Orbital eccentricity in range [0.0, 1.0).", "default": 0.0},
+                    },
+                },
+            ),
+            "planetary_route": MCPToolDefinition(
+                name="planetary_route",
+                description="Computes great-circle geodesic navigation path, spherical surface distance, and initial bearing.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "lat1": {"type": "number", "description": "Origin latitude in degrees."},
+                        "lon1": {"type": "number", "description": "Origin longitude in degrees."},
+                        "lat2": {"type": "number", "description": "Destination latitude in degrees."},
+                        "lon2": {"type": "number", "description": "Destination longitude in degrees."},
+                        "body": {"type": "string", "description": "Planetary body name (default: 'earth').", "default": "earth"},
+                    },
+                    "required": ["lat1", "lon1", "lat2", "lon2"],
+                },
+            ),
+            "harness_evolve": MCPToolDefinition(
+                name="harness_evolve",
+                description="Executes Harness squared recursive outer-loop agent self-evolution across execution traces.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "cycles": {"type": "integer", "description": "Number of reflection cycles to execute (default: 1).", "default": 1},
+                    },
+                },
+            ),
         }
 
     def list_tools(self) -> List[Dict[str, Any]]:
@@ -145,6 +210,54 @@ class SalehaMCPServer:
                     }
                 ],
             }
+
+        if tool_name == "generate_image":
+            from saleha.core.skills.omni_tools import generate_image
+            prompt = str(arguments.get("prompt", ""))
+            width = int(arguments.get("width", 512))
+            height = int(arguments.get("height", 512))
+            fmt = str(arguments.get("format", "png"))
+            seed = int(arguments.get("seed", 42))
+            res_str = generate_image(prompt=prompt, width=width, height=height, format=fmt, seed=seed)
+            is_err = res_str.startswith("Image generation error:")
+            return {"isError": is_err, "content": [{"type": "text", "text": res_str}]}
+
+        if tool_name == "silicon_synthesize":
+            from saleha.core.skills.omni_tools import silicon_synthesize
+            spec = str(arguments.get("spec", ""))
+            freq = float(arguments.get("target_freq_mhz", 250.0))
+            width = int(arguments.get("bit_width", 8))
+            res_str = silicon_synthesize(spec=spec, target_freq_mhz=freq, bit_width=width)
+            return {"isError": False, "content": [{"type": "text", "text": res_str}]}
+
+        if tool_name == "planetary_orbit":
+            from saleha.core.skills.omni_tools import planetary_orbit
+            body = str(arguments.get("body", "earth"))
+            alt = float(arguments.get("altitude_km", 400.0))
+            ecc = float(arguments.get("eccentricity", 0.0))
+            res_str = planetary_orbit(body=body, altitude_km=alt, eccentricity=ecc)
+            is_err = "error:" in res_str.lower()
+            return {"isError": is_err, "content": [{"type": "text", "text": res_str}]}
+
+        if tool_name == "planetary_route":
+            from saleha.core.skills.omni_tools import planetary_route
+            try:
+                lat1 = float(arguments.get("lat1", 0.0))
+                lon1 = float(arguments.get("lon1", 0.0))
+                lat2 = float(arguments.get("lat2", 0.0))
+                lon2 = float(arguments.get("lon2", 0.0))
+                body = str(arguments.get("body", "earth"))
+                res_str = planetary_route(lat1, lon1, lat2, lon2, body=body)
+                is_err = "error:" in res_str.lower()
+                return {"isError": is_err, "content": [{"type": "text", "text": res_str}]}
+            except Exception as exc:
+                return {"isError": True, "content": [{"type": "text", "text": f"Geodesic routing error: {exc}"}]}
+
+        if tool_name == "harness_evolve":
+            from saleha.core.skills.omni_tools import harness_evolve
+            cycles = int(arguments.get("cycles", 1))
+            res_str = harness_evolve(cycles=cycles)
+            return {"isError": False, "content": [{"type": "text", "text": res_str}]}
 
         return {
             "isError": True,

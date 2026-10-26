@@ -72,11 +72,20 @@ DEFAULT_SAFETY_MARGIN = 0.20
 KNOWN_CONTEXT_WINDOWS = {
     "qwen2.5-coder:3b": 32768,
     "qwen2.5-coder:7b": 32768,
+    "qwen2.5-coder:14b": 32768,
+    "qwen2.5-coder:32b": 32768,
+    "qwen2.5-coder": 32768,
     "qwen3:8b": 40960,
+    "qwen3": 40960,
     "qwen3.5:4b": 262144,  # read from `ollama show qwen3.5:4b` on this box
     "qwen3.5:9b": 40960,
+    "qwen3.5": 262144,
     "deepseek-coder:6.7b": 16384,
     "deepseek-r1:7b": 32768,
+    "deepseek-r1:14b": 65536,
+    "deepseek-r1:32b": 65536,
+    "deepseek-r1:70b": 131072,
+    "deepseek-r1": 65536,
     "llama3.1:8b": 131072,
     # Claude through the Claude Code CLI ("claude-code:<model>"). 200K is the
     # smallest window among the Claude models the CLI offers (Haiku 4.5), so

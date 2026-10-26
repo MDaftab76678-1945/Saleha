@@ -63,6 +63,13 @@ def __getattr__(name: str):
         return self_healer
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
+from saleha.core.platform.ide_environment import (
+    DockerEnvironmentInfo,
+    IDEEnvironmentInspector,
+    IDEEnvironmentReport,
+    ide_inspector,
+)
+
 __all__ = [
     "SmartRouter",
     "smart_router",
@@ -89,4 +96,8 @@ __all__ = [
     "SelfHealingEngine",
     "SelfHealer",
     "self_healer",
+    "IDEEnvironmentInspector",
+    "ide_inspector",
+    "IDEEnvironmentReport",
+    "DockerEnvironmentInfo",
 ]

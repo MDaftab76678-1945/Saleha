@@ -466,11 +466,19 @@ class ToolRegistry:
 
         # 8. The self-review loop (market scan, health, daily review).
         try:
-            from saleha.core.self_loop import register_selfloop_tools
+            from saleha.core.loop.self_loop import register_selfloop_tools
         except ImportError:
             pass
         else:
             register_selfloop_tools(self)
+
+        # 9. Omni-Domain tools (image generation, silicon EDA, astrodynamics, harness evolution).
+        try:
+            from saleha.core.skills.omni_tools import register_omni_tools
+        except ImportError:
+            pass
+        else:
+            register_omni_tools(self)
 
 
 class ToolCallingLoop:

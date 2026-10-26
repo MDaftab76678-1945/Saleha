@@ -177,6 +177,76 @@ class OctopusCoordinatorTests(unittest.TestCase):
         self.assertFalse(result.tests_passed)
         self.assertFalse(result.success)
 
+    def test_octopus_trace_stitched_self_repair_recovers_failing_code(self) -> None:
+        """When initial code fails real tests, trace-stitched repair re-prompts Coder and verifies recovery."""
+        buggy_code = (
+            "class TokenBucket:\n"
+            "    def __init__(self, capacity):\n"
+            "        self.tokens = 0\n"
+            "\n"
+            "    def take(self):\n"
+            "        if self.tokens <= 0:\n"
+            "            return False\n"
+            "        self.tokens -= 1\n"
+            "        return True\n"
+        )
+
+        from saleha.agents.coder import CodeResult
+
+        attempts = []
+
+        def dynamic_code(task: str, *args: object, **kwargs: object) -> CodeResult:
+            attempt_num = kwargs.get("attempt", 1)
+            attempts.append(attempt_num)
+            if attempt_num == 1:
+                return CodeResult(success=True, code=buggy_code)
+            return CodeResult(success=True, code=GOOD_CODE)
+
+        with patch("saleha.agents.coder.CoderAgent.generate_code", side_effect=dynamic_code):
+            result = self.coordinator.coordinate(
+                goal="Build a thread-safe token bucket rate limiter",
+            )
+            self.assertTrue(result.repair_attempted)
+            self.assertTrue(result.repair_succeeded)
+            self.assertTrue(result.tests_passed)
+            self.assertTrue(result.success)
+            self.assertEqual(result.final_code, GOOD_CODE)
+            self.assertIn("repaired", result.brain_outputs["qa"].summary)
+            self.assertGreaterEqual(len(attempts), 2)
+
+    def test_octopus_hardware_circuit_domain_synthesis(self) -> None:
+        """When goal specifies hardware circuit synthesis, Coder outputs synthesizable Verilog RTL."""
+        result = self.coordinator.coordinate(
+            goal="Synthesize 16-bit up-down counter hardware circuit with reset",
+        )
+        self.assertTrue(result.code_generated)
+        self.assertIn("module ", result.final_code)
+        self.assertIn("endmodule", result.final_code)
+        self.assertEqual(result.brain_outputs["coder"].status, "success")
+        self.assertTrue(result.tests_passed)
+        self.assertTrue(result.security_clean)
+
+    def test_octopus_planetary_orbit_domain_synthesis(self) -> None:
+        """When goal specifies planetary orbit, Coder routes through astrodynamics engine."""
+        orbit_tests = (
+            "import unittest\n\n"
+            "class TestOrbit(unittest.TestCase):\n"
+            "    def test_orbit_params(self):\n"
+            "        self.assertGreater(altitude_km, 0)\n"
+            "        self.assertGreater(period_minutes, 0)\n"
+        )
+        with stub_agents(code=None, tests=orbit_tests):
+            result = self.coordinator.coordinate(
+                goal="Calculate Keplerian orbit parameters for satellite",
+            )
+        self.assertTrue(result.code_generated)
+        self.assertIn("altitude_km", result.final_code)
+        self.assertIn("period_minutes", result.final_code)
+        self.assertEqual(result.brain_outputs["coder"].status, "success")
+        self.assertTrue(result.tests_passed)
+        self.assertTrue(result.success)
+
 
 if __name__ == "__main__":
     unittest.main()
+

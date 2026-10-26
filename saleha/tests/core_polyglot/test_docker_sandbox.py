@@ -37,6 +37,21 @@ class DockerSandboxTests(unittest.TestCase):
             self.assertTrue(res.success, msg=f"Error: {res.error}")
             self.assertEqual(res.output, "container output")
 
+    def test_docker_run_script_in_container(self):
+        with patch("saleha.core.sandbox.docker_sandbox.is_docker_available", return_value=True), \
+             patch("saleha.core.sandbox.docker_sandbox.subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stdout="script output\nSALEHA_TESTS_DONE:123", stderr="")
+            runner = DockerSandboxRunner()
+            rc, stdout, stderr = runner.run_script_in_container("print('test')")
+            self.assertEqual(rc, 0)
+            self.assertIn("SALEHA_TESTS_DONE:123", stdout)
+
+    def test_docker_image_resolution(self):
+        runner = DockerSandboxRunner()
+        with patch.object(runner, "_available_images", return_value={"python:3.14-slim", "python:3.11-slim"}):
+            resolved = runner._resolve_image("python")
+            self.assertEqual(resolved, "python:3.14-slim")
+
 
 if __name__ == "__main__":
     unittest.main()
