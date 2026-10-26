@@ -279,3 +279,119 @@ def explain_code_cmd(path: str) -> None:
         console.print(f'[yellow]⚠ {len(bare)} bare except clause(s): '
                       f'lines {", ".join(str(a.line_number) for a in bare[:10])}[/]')
 
+
+@cli.group(name='planetary')
+def planetary_group() -> None:
+    """Planetary-Scale & Astrodynamics Intelligence Engine."""
+    pass
+
+
+@planetary_group.command(name='orbit')
+@click.option('--body', default='earth', help='Planetary body (earth, mars, moon, jupiter, sun)')
+@click.option('--alt', default=400.0, type=float, help='Orbital altitude in km')
+@click.option('--ecc', default=0.0, type=float, help='Orbital eccentricity (0.0 to 1.0)')
+def planetary_orbit_cmd(body: str, alt: float, ecc: float) -> None:
+    """
+    Compute Keplerian orbital mechanics and trajectory stability.
+
+    Example: saleha planetary orbit --body earth --alt 408
+    """
+    from saleha.core.research.planetary_engine import planetary_engine
+
+    try:
+        orbit = planetary_engine.compute_keplerian_orbit(body_name=body, altitude_km=alt, eccentricity=ecc)
+    except Exception as exc:
+        console.print(f"[bold red]Orbit calculation error:[/] {exc}")
+        return
+
+    table = Table(title=f"Keplerian Orbit Solution: {orbit.body}", border_style="cyan")
+    table.add_column("Parameter", style="bold")
+    table.add_column("Value", style="cyan")
+    table.add_row("Altitude", f"{orbit.altitude_km:,.1f} km")
+    table.add_row("Semi-Major Axis", f"{orbit.semi_major_axis_km:,.2f} km")
+    table.add_row("Eccentricity", f"{orbit.eccentricity:.4f}")
+    table.add_row("Orbital Period", f"{orbit.period_minutes:,.2f} min ({orbit.period_minutes / 60.0:.2f} hrs)")
+    table.add_row("Orbital Velocity", f"{orbit.velocity_km_s:,.3f} km/s ({orbit.velocity_km_s * 3600:,.1f} km/h)")
+    table.add_row("Escape Velocity", f"{orbit.escape_velocity_km_s:,.3f} km/s")
+    table.add_row("Perigee Altitude", f"{orbit.perigee_altitude_km:,.1f} km")
+    table.add_row("Apogee Altitude", f"{orbit.apogee_altitude_km:,.1f} km")
+    table.add_row("Stability Status", "[green]STABLE CLOSED ORBIT[/]" if orbit.is_stable else "[red]DECAYING / UNSTABLE[/]")
+
+    console.print(table)
+    if orbit.notes:
+        for note in orbit.notes:
+            console.print(f"[yellow]Notice:[/] {note}")
+
+
+@planetary_group.command(name='route')
+@click.option('--body', default='earth', help='Planetary body')
+@click.option('--lat1', type=float, required=True, help='Origin latitude in degrees')
+@click.option('--lon1', type=float, required=True, help='Origin longitude in degrees')
+@click.option('--lat2', type=float, required=True, help='Destination latitude in degrees')
+@click.option('--lon2', type=float, required=True, help='Destination longitude in degrees')
+def planetary_route_cmd(body: str, lat1: float, lon1: float, lat2: float, lon2: float) -> None:
+    """
+    Compute great-circle geodesic navigation path between two coordinates.
+
+    Example: saleha planetary route --lat1 51.5074 --lon1 -0.1278 --lat2 40.7128 --lon2 -74.0060
+    """
+    from saleha.core.research.planetary_engine import planetary_engine
+
+    try:
+        route = planetary_engine.compute_great_circle_route(lat1, lon1, lat2, lon2, body_name=body)
+    except Exception as exc:
+        console.print(f"[bold red]Geodesic routing error:[/] {exc}")
+        return
+
+    table = Table(title=f"Geodesic Great-Circle Route: {route.body}", border_style="magenta")
+    table.add_column("Property", style="bold")
+    table.add_column("Value", style="cyan")
+    table.add_row("Origin", f"({lat1:.4f}, {lon1:.4f})")
+    table.add_row("Destination", f"({lat2:.4f}, {lon2:.4f})")
+    table.add_row("Surface Distance", f"{route.surface_distance_km:,.2f} km")
+    table.add_row("Initial Bearing", f"{route.initial_bearing_deg:.2f} deg")
+
+    console.print(table)
+
+
+@planetary_group.command(name='body')
+@click.argument('name', default='all', required=False)
+def planetary_body_cmd(name: str) -> None:
+    """
+    Inspect planetary constants and physical parameters.
+
+    Example: saleha planetary body earth
+    """
+    from saleha.core.research.planetary_engine import PLANETARY_BODIES, planetary_engine
+
+    if name.lower() == 'all':
+        table = Table(title="Planetary Body Catalog", border_style="blue")
+        table.add_column("Body", style="bold")
+        table.add_column("Radius (km)", justify="right")
+        table.add_column("Mass (kg)", justify="right")
+        table.add_column("Mu (m3/s2)", justify="right")
+        table.add_column("Rotation (hrs)", justify="right")
+        for b in PLANETARY_BODIES.values():
+            table.add_row(
+                b.name,
+                f"{b.radius_km:,.1f}",
+                f"{b.mass_kg:.3e}",
+                f"{b.mu_m3_s2:.3e}",
+                f"{b.sidereal_rotation_hours:,.2f}",
+            )
+        console.print(table)
+    else:
+        try:
+            b = planetary_engine.get_body(name)
+        except Exception as exc:
+            console.print(f"[bold red]Unknown body:[/] {exc}")
+            return
+        table = Table(title=f"Planetary Characteristics: {b.name}", border_style="blue")
+        table.add_column("Property", style="bold")
+        table.add_column("Value", style="cyan")
+        table.add_row("Radius", f"{b.radius_km:,.1f} km")
+        table.add_row("Mass", f"{b.mass_kg:.4e} kg")
+        table.add_row("Standard Gravitational Parameter", f"{b.mu_m3_s2:.4e} m^3/s^2")
+        table.add_row("Sidereal Rotation Period", f"{b.sidereal_rotation_hours:,.2f} hours")
+        console.print(table)
+

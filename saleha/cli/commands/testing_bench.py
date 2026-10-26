@@ -176,8 +176,11 @@ def sandbox_selfcheck_cmd(limit: int, list_only: bool, as_json: bool) -> None:
                    'a refusal, not a score.')
 @click.option('--repairs', '-r', default=0, type=int,
               help='Max closed-loop agentic self-repair attempts on failing test executions (default: 0).')
+@click.option('--docker', is_flag=True,
+              help='Execute candidate verification in isolated Docker containers.')
 def benchmark_local_cmd(model: str, limit: int, preflight: bool,
-                        suite: str, think: Optional[bool], repairs: int) -> None:
+                        suite: str, think: Optional[bool], repairs: int,
+                        docker: bool = False) -> None:
     """Run Saleha's local task benchmark against a real model.
 
     Twelve small self-contained problems, each with a test verified to fail
@@ -188,6 +191,7 @@ def benchmark_local_cmd(model: str, limit: int, preflight: bool,
     Example: saleha benchmark-local -m qwen3.5:4b --no-think
     Example: saleha benchmark-local -m qwen2.5-coder:3b --suite hard
     Example: saleha benchmark-local -m qwen2.5-coder:3b --suite hard --repairs 2
+    Example: saleha benchmark-local --preflight --docker
     """
     from saleha.core.harness.real_task_bench import DEFAULT_MODEL
     from saleha.core.harness.swe_leaderboard import local_benchmark
@@ -200,9 +204,10 @@ def benchmark_local_cmd(model: str, limit: int, preflight: bool,
         suite_name = 'hard_tasks'
 
     if preflight:
-        pre = local_benchmark.preflight(tasks)
+        pre = local_benchmark.preflight(tasks, use_docker=docker if docker else None)
+        mode = " (in Docker)" if docker else ""
         if pre['usable']:
-            console.print(f"[green]All {pre['total_tasks']} tests fail on wrong code, as they must.[/]")
+            console.print(f"[green]All {pre['total_tasks']} tests fail on wrong code{mode}, as they must.[/]")
         else:
             console.print(f"[red]These tests cannot fail, so they measure nothing:[/] {pre['tests_that_cannot_fail']}")
             raise click.exceptions.Exit(1)
@@ -210,7 +215,8 @@ def benchmark_local_cmd(model: str, limit: int, preflight: bool,
 
     chosen = model or DEFAULT_MODEL
     repair_info = f' [bold magenta](closed-loop repairs: {repairs})[/]' if repairs > 0 else ''
-    console.print(f'[cyan]Running {suite} benchmark against[/] [yellow]{chosen}[/]{repair_info}[cyan]...[/]')
+    docker_info = ' [bold cyan](Docker sandbox isolation)[/]' if docker else ''
+    console.print(f'[cyan]Running {suite} benchmark against[/] [yellow]{chosen}[/]{repair_info}{docker_info}[cyan]...[/]')
 
     def _report(outcome):
         mark = '[green]PASS[/]' if outcome.passed else '[red]FAIL[/]'
@@ -219,7 +225,8 @@ def benchmark_local_cmd(model: str, limit: int, preflight: bool,
 
     run = local_benchmark.run_suite(model=chosen, limit=limit, on_task=_report,
                                     think=think, tasks=tasks, suite=suite_name,
-                                    max_repairs=repairs)
+                                    max_repairs=repairs,
+                                    use_docker=docker if docker else None)
 
     if not run.metadata.get('did_run', True):
         console.print(Panel(f'[yellow]Benchmark did not run.[/]\n{run.notes}', border_style='yellow'))

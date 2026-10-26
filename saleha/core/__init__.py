@@ -308,7 +308,7 @@ _MOD_MAP = {
 
 
 _SUBPACKAGES = {
-    "alignment", "cognitive", "daemons", "db", "devops", "docs", "editing", "git", "github",
+    "a2a", "alignment", "cognitive", "daemons", "db", "devops", "docs", "editing", "git", "github",
     "governance", "graph", "harness", "loop", "memory", "platform", "plugins", "polyglot",
     "project", "rag", "research", "review", "sandbox", "security", "skills", "swarm",
     "telemetry", "training", "ui", "verification", "vision", "voice", "workflow",
@@ -376,7 +376,7 @@ _MOD_TO_SUBPACKAGE = {
     "session_store": "memory", "task_history": "memory",
     "agent_profile_loader": "platform", "collab": "platform", "context_budget": "platform",
     "fast_inference": "platform", "hybrid_gateway": "platform",
-    "inference_router_bridge": "platform", "intent_kernel": "platform",
+    "inference_router_bridge": "platform", "intent_kernel": "platform", "ide_environment": "platform",
     "local_inference_engine": "platform", "lsp_navigation": "platform", "lsp_server": "platform", "mcp_engine": "platform",
     "mcp_server": "platform", "model_manager": "platform", "ollama_endpoint": "platform",
     "path_utils": "platform", "sandboxed_mcp_client": "platform",
@@ -425,8 +425,17 @@ _MOD_TO_SUBPACKAGE = {
     "full_duplex_voice": "voice", "speech": "voice", "voice_assistant": "voice",
     "voice_engine": "voice", "voice_live": "voice",
     "dag_engine": "workflow",
+    "agent_card": "a2a", "task_lifecycle": "a2a", "router": "a2a", "x402_settlement": "a2a",
+    "agent_gateway": "security", "capability_engine": "skills", "ag_ui_a2ui": "ui",
+    "z3_policy_prover": "verification", "wasm_micro_sandbox": "sandbox", "digital_twin_world_model": "cognitive",
     "proof_receipt": "verification", "silicon_scanner": "security",
     "tourist_solver": "loop", "work_ledger": "verification",
+    "dual_timescale_reasoner": "cognitive", "lact_fast_weight": "training",
+    "gated_deltanet_memory": "memory", "hnet_byte_chunker": "cognitive",
+    "darwin_godel_machine": "loop", "decide": "loop", "self_loop": "loop",
+    "lossless_semantic_tree": "cognitive", "syntax_code_graph": "cognitive",
+    "differentiable_smt_verifier": "verification", "topological_persistence_kernel": "research",
+    "cgfuse_neural_symbolic": "training", "minkowski_spacetime_evolution": "research",
 }
 
 

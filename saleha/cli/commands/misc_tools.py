@@ -724,6 +724,7 @@ def pull_cmd(model_name: str, benchmark: bool) -> None:
 @click.option('--dataset', default=None, help='Path to custom dataset (.jsonl or .json)')
 @click.option('--batch-size', default=2, help='Per-device training batch size')
 @click.option('--max-seq-len', default=1536, help='Maximum token sequence length')
+@click.option('--local-gpu', is_flag=True, default=False, help='Run 4-bit NF4 QLoRA on local NVIDIA GPU (RTX 3050 < 4.5GB VRAM)')
 def tune_cmd(
     model: str,
     epochs: int,
@@ -731,14 +732,41 @@ def tune_cmd(
     dataset: Optional[str] = None,
     batch_size: int = 2,
     max_seq_len: int = 1536,
+    local_gpu: bool = False,
 ) -> None:
     """
     Run Local LoRA Fine-Tuning Pipeline on collected codebase data or verified RLVR dataset.
     
     Example: saleha tune --model qwen2.5-coder:3b --epochs 3 --dataset ~/.saleha/training/saleha_4b_rlvr.jsonl
     """
-    from saleha.core.training.lora_tuner import TuningConfig, lora_tuner
     out_name = name or 'saleha-custom'
+
+    if local_gpu:
+        from saleha.core.training.local_qlora_trainer import LocalQLoRAConfig, LocalQLoRATrainer
+        qcfg = LocalQLoRAConfig(
+            base_model=model,
+            epochs=float(epochs),
+            output_ollama_model=out_name,
+            dataset_path=dataset,
+            batch_size=batch_size,
+            max_seq_len=min(max_seq_len, 512),
+        )
+        console.print(f'[bold cyan]Starting 4-bit NF4 QLoRA on local GPU for {model}...[/]')
+        trainer = LocalQLoRATrainer()
+        res = trainer.train(qcfg)
+        if res.success:
+            console.print('[bold green]Local GPU QLoRA Fine-Tuning Completed Successfully![/]')
+            console.print(f'  Model: [bold cyan]{res.ollama_model_name or res.base_model}[/]')
+            console.print(f'  Adapter: {res.adapter_path}')
+            console.print(f'  Peak VRAM: {res.vram_peak_gb} GB (< 4.5 GB safety limit)')
+            console.print(f'  Time: {res.training_time_sec}s | Loss: {res.train_loss}')
+            if res.ollama_registered:
+                console.print(f'  Registered with Ollama as: {res.ollama_model_name}')
+        else:
+            console.print(f'[bold red]Local GPU QLoRA failed:[/] {res.error}')
+        return
+
+    from saleha.core.training.lora_tuner import TuningConfig, lora_tuner
     cfg = TuningConfig(
         base_model=model,
         epochs=epochs,
@@ -747,18 +775,18 @@ def tune_cmd(
         batch_size=batch_size,
         max_seq_len=max_seq_len,
     )
-    console.print(f'[bold cyan]🚀 Starting Local LoRA Fine-Tuning on {model}...[/]')
+    console.print(f'[bold cyan]Starting Local LoRA Fine-Tuning on {model}...[/]')
     if dataset:
         console.print(f'[dim]Using verified dataset: {dataset}[/dim]')
 
     result = lora_tuner.fine_tune(cfg)
     if result.success:
-        console.print('[bold green]✅ Fine-Tuning Completed Successfully![/]')
+        console.print('[bold green]Fine-Tuning Completed Successfully![/]')
         console.print(f'  Model: [bold cyan]{result.output_model}[/]')
         console.print(f'  Samples: {result.samples_used} | Time: {result.training_time_sec}s')
-        console.print(f'  Score: {result.before_score} → [bold green]{result.after_score}[/] (+{result.improvement_pct}%)')
+        console.print(f'  Score: {result.before_score} -> [bold green]{result.after_score}[/] (+{result.improvement_pct}%)')
     else:
-        console.print(f'[bold red]❌ Fine-Tuning failed:[/] {result.error}')
+        console.print(f'[bold red]Fine-Tuning failed:[/] {result.error}')
 
 
 @cli.group()

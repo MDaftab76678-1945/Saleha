@@ -106,3 +106,43 @@ def harness_leaderboard_cmd():
     from saleha.harness import reporter
     reporter.render_leaderboard()
 
+
+@harness_group.command(name='evolve')
+@click.option('--cycles', default=1, type=int, help='Number of outer-loop reflection cycles')
+@click.option('--status', is_flag=True, help='Display current Harness² generation and active components')
+def harness_evolve_cmd(cycles: int, status: bool) -> None:
+    """
+    Harness² Recursive Agent Self-Evolution (Agent = Model + Harness).
+    Reflects on execution traces to distill skills, tighten AST guards, and advance generation.
+
+    Example: saleha harness evolve --status
+             saleha harness evolve --cycles 2
+    """
+    from saleha.core.loop.harness_squared_engine import harness_squared_engine
+
+    if status:
+        cfg = harness_squared_engine.harness
+        table = Table(title="Harness2 Configuration State", border_style="cyan")
+        table.add_column("Property", style="bold")
+        table.add_column("Value", style="cyan")
+        table.add_row("Harness Name", cfg.name)
+        table.add_row("Generation", f"Gen {cfg.generation}")
+        table.add_row("Active Tools", ", ".join(cfg.active_tools))
+        table.add_row("Guard Rules", ", ".join(cfg.guard_rules))
+        table.add_row("Distilled Skills", str(len(cfg.distilled_skills)))
+        table.add_row("Max Repair Iterations", str(cfg.max_repair_iterations))
+        console.print(table)
+        return
+
+    for c in range(1, cycles + 1):
+        res = harness_squared_engine.reflect_and_evolve_outer_loop()
+        table = Table(title=f"Harness2 Evolution Cycle {c}/{cycles}", border_style="magenta")
+        table.add_column("Metric", style="bold")
+        table.add_column("Detail", style="cyan")
+        table.add_row("Generation Transition", f"Gen {res.previous_generation} -> Gen {res.new_generation}")
+        table.add_row("Mutations Applied", str(len(res.mutations_applied)))
+        table.add_row("Skills Distilled", str(res.skills_distilled))
+        table.add_row("Pass Rate Projection", f"{res.benchmark_pass_rate_before * 100:.1f}% -> {res.benchmark_pass_rate_after * 100:.1f}%")
+        table.add_row("Evolution Accepted", "[green]YES[/]" if res.evolution_accepted else "[yellow]STABLE (NO DELTA)[/]")
+        console.print(table)
+

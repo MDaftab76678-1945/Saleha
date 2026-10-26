@@ -427,6 +427,7 @@ from saleha.cli.commands import (  # noqa: E402
     deploy_infra,  # noqa: F401
     desktop_web,  # noqa: F401
     docs,  # noqa: F401
+    frontier_cmd,  # noqa: F401
     git_group,  # noqa: F401
     git_release,  # noqa: F401
     governance_cmd,  # noqa: F401

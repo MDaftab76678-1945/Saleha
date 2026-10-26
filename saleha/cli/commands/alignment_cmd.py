@@ -11,6 +11,7 @@ Provides commands to:
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -246,20 +247,125 @@ def align_rlvr_ingest_cmd(limit: int, offset: int, output: str, dataset: str) ->
     default=str(Path.home() / ".saleha" / "training" / "saleha_golden_ratio.jsonl"),
     help="Path to save balanced golden ratio dataset JSONL.",
 )
-@click.option("--anchor-ratio", default=0.70, type=float, help="Target ratio of conversational anchor samples (default 0.70).")
-def align_balance_dataset_cmd(reasoning: str, output: str, anchor_ratio: float) -> None:
-    """Compiles a 70/30 balanced dataset (conversational anchors + RLVR) to eliminate catastrophic forgetting."""
-    from saleha.core.training.rlvr_dataset_ingester import compile_golden_ratio_dataset
+@click.option("--target-samples", default=500, type=int, help="Target total samples to curate (default 500).")
+def align_balance_dataset_cmd(reasoning: str, output: str, target_samples: int) -> None:
+    """Compiles a 70/30 balanced dataset with MinHash LSH deduplication and AST script hygiene."""
+    import json
+    from saleha.core.training.golden_ratio_mixer import (
+        BilingualHygieneAuditor,
+        CuratedSFTExample,
+        GoldenRatioDatasetMixer,
+    )
+    from saleha.core.training.rlvr_dataset_ingester import BilingualAnchorDatasetGenerator
 
-    console.print(f"[cyan]Compiling balanced Golden Ratio dataset (target anchor ratio: [bold]{anchor_ratio*100:.0f}%[/bold])...[/cyan]")
+    console.print(f"[cyan]Compiling balanced Golden Ratio dataset (target: [bold]{target_samples}[/bold])...[/cyan]")
     console.print(f"Source verified reasoning: [bold]{reasoning}[/bold]")
 
-    total = compile_golden_ratio_dataset(
-        verified_reasoning_path=reasoning,
-        output_path=output,
-        target_anchor_ratio=anchor_ratio,
-    )
+    reasoning_pool = []
+    if os.path.exists(reasoning):
+        with open(reasoning, "r", encoding="utf-8") as f:
+            for idx, line in enumerate(f):
+                line_str = line.strip()
+                if line_str:
+                    try:
+                        row = json.loads(line_str)
+                        msgs = row.get("messages", [])
+                        if msgs:
+                            tok_est = sum(len(m.get("content", "").split()) for m in msgs)
+                            reasoning_pool.append(
+                                CuratedSFTExample(
+                                    sample_id=f"reasoning_{idx}",
+                                    pool_type="REASONING_30",
+                                    lang_tag="EN",
+                                    domain="algorithms",
+                                    messages=msgs,
+                                    token_estimate=int(tok_est * 1.35),
+                                    quality_score=1.0,
+                                )
+                            )
+                    except Exception:
+                        pass
 
-    console.print(f"[bold green]Successfully compiled {total} balanced samples to:[/] [bold]{output}[/bold]")
+    bilingual_pool = []
+    anchors = BilingualAnchorDatasetGenerator.get_anchor_samples()
+    for idx, a in enumerate(anchors):
+        msgs = a.get("messages", [])
+        content_all = " ".join(m.get("content", "") for m in msgs)
+        lang = BilingualHygieneAuditor.detect_language_tag(content_all)
+        tok_est = sum(len(m.get("content", "").split()) for m in msgs)
+        bilingual_pool.append(
+            CuratedSFTExample(
+                sample_id=f"anchor_{idx}",
+                pool_type="BILINGUAL_SFT_70",
+                lang_tag=lang,
+                domain="general",
+                messages=msgs,
+                token_estimate=int(tok_est * 1.35),
+                quality_score=1.0,
+            )
+        )
+
+    mixer = GoldenRatioDatasetMixer(total_target_samples=target_samples)
+    stats = mixer.curate_and_mix(reasoning_pool, bilingual_pool, output)
+
+    table = Table(title="Golden Ratio Dataset Curation Summary", safe_box=True)
+    table.add_column("Category", style="cyan bold")
+    table.add_column("Count", justify="right", style="bold")
+    table.add_row("Total Exported", str(stats["total_exported"]))
+    table.add_row("Reasoning CoT (30%)", str(stats["reasoning_cot_count"]))
+    table.add_row("Bilingual EN (35%)", str(stats["sft_en_count"]))
+    table.add_row("Bilingual Hinglish (20%)", str(stats["sft_hinglish_count"]))
+    table.add_row("Bilingual Devanagari (15%)", str(stats["sft_devanagari_count"]))
+    console.print(table)
+    console.print(f"[bold green]Successfully compiled {stats['total_exported']} balanced samples to:[/] [bold]{output}[/bold]")
+
+
+@align_group.command("cluster-manifest")
+@click.option("--model", default="qwen2.5-coder:14b", help="Base model (e.g. qwen2.5-coder:14b, deepseek-r1:14b, qwen2.5-coder:32b)")
+@click.option("--gpus", default=4, type=int, help="Number of GPUs in cloud node")
+@click.option("--gpu-type", default="H100", help="GPU hardware type (H100, A100, L40S, RTX4090)")
+@click.option("--backend", default="deepspeed_zero3", help="Distributed backend: deepspeed_zero3 or fsdp2")
+@click.option("--output-dir", default=str(Path.home() / ".saleha" / "cluster_package"), help="Output directory for manifests")
+@click.option("--dataset", default="saleha_golden_ratio.jsonl", help="Dataset filename on node")
+@click.option("--name", default="saleha-frontier-14b", help="Output model name")
+def align_cluster_manifest_cmd(
+    model: str,
+    gpus: int,
+    gpu_type: str,
+    backend: str,
+    output_dir: str,
+    dataset: str,
+    name: str,
+) -> None:
+    """Generates production DeepSpeed ZeRO-3 / FSDP2 multi-GPU cloud cluster manifests."""
+    from saleha.core.training.cluster_trainer import ClusterConfig, ClusterTrainer
+
+    console.print(f"[cyan]Generating Multi-GPU Cloud Cluster Manifests for [bold]{model}[/bold]...[/cyan]")
+    console.print(f"GPUs: [bold]{gpus}x {gpu_type}[/bold] | Backend: [bold]{backend}[/bold]")
+
+    cfg = ClusterConfig(
+        base_model=model,
+        num_gpus=gpus,
+        gpu_type=gpu_type,
+        distributed_backend=backend,
+        dataset_path=dataset,
+        output_model_name=name,
+    )
+    trainer = ClusterTrainer(cfg)
+    pkg = trainer.generate_cluster_package(output_dir)
+
+    table = Table(title="Generated Cloud Cluster Manifest Package", safe_box=True)
+    table.add_column("Asset", style="cyan bold")
+    table.add_column("Location on Disk", style="bold")
+
+    table.add_row("DeepSpeed ZeRO-3 Config", pkg["deepspeed_config"])
+    table.add_row("Accelerate Config", pkg["accelerate_config"])
+    table.add_row("Node Setup Script", pkg["setup_script"])
+    table.add_row("Launch Training Script", pkg["launch_script"])
+    table.add_row("Cluster Manifest", pkg["manifest"])
+
+    console.print(table)
+    console.print(f"\n[bold green]Ready for cloud node execution! Copy {output_dir} to your remote GPU instance.[/bold green]")
+
 
 

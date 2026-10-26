@@ -131,7 +131,8 @@ def _probe_semantic_cache() -> Any:
 
     cache.clear()
     question = "what is the levenshtein distance between kitten and sitting"
-    cache.put(question, "the answer is 3")
+    if not cache.put(question, "the answer is 3"):
+        raise EnvironmentError("embedding endpoint is not reachable or failed to produce an embedding")
 
     near = cache.get(question + "?")
     if near is None:
@@ -296,21 +297,17 @@ def _probe_work_ledger() -> Any:
 def _probe_verdict_not_run() -> Any:
     from saleha.core.harness.verdict import DID_NOT_RUN
 
-    if DID_NOT_RUN is None:
+    if not DID_NOT_RUN:
         raise AssertionError("there is no DID_NOT_RUN verdict")
     return f"DID_NOT_RUN = {DID_NOT_RUN!r}"
 
 
 def _probe_sandbox() -> Any:
+    import sys
     from saleha.core.sandbox.bounded_run import run_bounded
 
     try:
-        outcome = run_bounded("print(1)")
-    except TypeError as exc:
-        # from exc: these probes exist to diagnose, so the original cause has to
-        # survive. Dropping it would make the probe less useful than the error
-        # it replaced.
-        raise EnvironmentError("run_bounded does not take a bare string") from exc
+        outcome = run_bounded([sys.executable, "-c", "print(1)"])
     except Exception as exc:
         raise EnvironmentError(f"no usable sandbox here: {type(exc).__name__}") from exc
     if not getattr(outcome, "success", False) and "1" not in str(getattr(outcome, "stdout", "")):

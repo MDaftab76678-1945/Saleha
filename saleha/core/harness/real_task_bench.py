@@ -274,7 +274,8 @@ def generate(prompt: str, model: str, timeout: int = 180,
         "model": model,
         "prompt": prompt,
         "stream": False,
-        "options": {"temperature": temperature, "seed": seed},
+        "keep_alive": "30m",
+        "options": {"temperature": temperature, "seed": seed, "f16_kv": True},
     }
     if think is not None:
         body["think"] = think
@@ -341,8 +342,9 @@ def extract_code(text: str) -> str:
         return clean
 
 
-def run_in_subprocess(code: str, test: str, timeout: int = 15) -> Tuple[bool, str]:
-    """Execute code + test in a separate process. Never in this one.
+def run_in_subprocess(code: str, test: str, timeout: int = 15,
+                      use_docker: Optional[bool] = None) -> Tuple[bool, str]:
+    """Execute code + test in a separate process or Docker container. Never in this one.
 
     Exit code 0 alone is not a pass. `extract_code` keeps assignments, so a
     candidate carrying `_ = sys.exit(0)` stopped the process before the first
@@ -355,6 +357,34 @@ def run_in_subprocess(code: str, test: str, timeout: int = 15) -> Tuple[bool, st
     script = (f"{code}\n\n{test}\n\n"
               f"import os as _saleha_end_os\n"
               f"_saleha_end_os.write(1, b'\\n{end_line}\\n')\n")
+
+    should_docker = (
+        use_docker
+        if use_docker is not None
+        else (os.environ.get("SALEHA_BENCH_DOCKER") == "1")
+    )
+    if should_docker:
+        try:
+            from saleha.core.sandbox.docker_sandbox import DockerSandboxRunner, is_docker_available
+            if is_docker_available():
+                runner = DockerSandboxRunner(fallback_to_venv=False)
+                rc, stdout, stderr = runner.run_script_in_container(script, timeout=timeout)
+                if rc == 0:
+                    if end_line in stdout:
+                        return True, ""
+                    return False, "exited with 0 before the tests finished"
+                err = (stderr or stdout or "").strip().splitlines()
+                if not err:
+                    return False, f"exit {rc}"
+                last = err[-1]
+                if last.strip() == "AssertionError":
+                    source = [ln.strip() for ln in err[:-1] if ln.strip().strip("^~ ")]
+                    if source and not source[-1].startswith("File "):
+                        last = f"AssertionError at: {source[-1]}"
+                return False, last[:200]
+        except Exception:
+            pass
+
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "candidate.py")
         with open(path, "w", encoding="utf-8") as fh:
@@ -382,7 +412,8 @@ def run_in_subprocess(code: str, test: str, timeout: int = 15) -> Tuple[bool, st
         return False, last[:200]
 
 
-def verify_tests_can_fail(tasks: Optional[List[Task]] = None) -> List[str]:
+def verify_tests_can_fail(tasks: Optional[List[Task]] = None,
+                          use_docker: Optional[bool] = None) -> List[str]:
     """Return the ids of any task whose test passes against wrong code.
 
     This is the gate the fabricated harnesses did not have. `swe_leaderboard`
@@ -391,7 +422,7 @@ def verify_tests_can_fail(tasks: Optional[List[Task]] = None) -> List[str]:
     """
     broken = []
     for task in (tasks or TASKS):
-        ok, _ = run_in_subprocess(task.wrong_impl, task.test)
+        ok, _ = run_in_subprocess(task.wrong_impl, task.test, use_docker=use_docker)
         if ok:
             broken.append(task.task_id)
     return broken
@@ -402,7 +433,8 @@ def run_benchmark(model: str = DEFAULT_MODEL,
                   limit: Optional[int] = None,
                   on_task: Optional[Callable[[TaskOutcome], Any]] = None,
                   think: Optional[bool] = None,
-                  max_repairs: int = 0) -> BenchRunReport:
+                  max_repairs: int = 0,
+                  use_docker: Optional[bool] = None) -> BenchRunReport:
     """Run every task against a real model and report what actually passed.
 
     Refuses to run -- rather than reporting a score -- if any test passes
@@ -428,7 +460,7 @@ def run_benchmark(model: str = DEFAULT_MODEL,
     if limit:
         task_list = task_list[:limit]
 
-    broken = verify_tests_can_fail(task_list)
+    broken = verify_tests_can_fail(task_list, use_docker=use_docker)
     if broken:
         return BenchRunReport(
             model=model, did_run=False,
@@ -442,7 +474,7 @@ def run_benchmark(model: str = DEFAULT_MODEL,
         started = time.time()
         try:
             reply = generate(task.prompt, model, think=think)
-        except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
+        except (urllib.error.URLError, OSError, ValueError) as exc:
             elapsed = round(time.time() - started, 1)
             outcome = TaskOutcome(task.task_id, False, elapsed,
                                   f"model call failed: {exc}")
@@ -452,7 +484,7 @@ def run_benchmark(model: str = DEFAULT_MODEL,
             continue
 
         code = extract_code(reply)
-        ok, err = run_in_subprocess(code, task.test)
+        ok, err = run_in_subprocess(code, task.test, use_docker=use_docker)
 
         repair_count = 0
         while not ok and repair_count < max_repairs:
@@ -468,7 +500,7 @@ def run_benchmark(model: str = DEFAULT_MODEL,
                 seed = 7 + repair_count * 13
                 rep_reply = generate(repair_prompt, model, think=think, temperature=temp, seed=seed)
                 rep_code = extract_code(rep_reply)
-                re_ok, re_err = run_in_subprocess(rep_code, task.test)
+                re_ok, re_err = run_in_subprocess(rep_code, task.test, use_docker=use_docker)
                 if re_ok:
                     ok = True
                     err = ""
@@ -477,7 +509,7 @@ def run_benchmark(model: str = DEFAULT_MODEL,
                 else:
                     code = rep_code
                     err = re_err
-            except (urllib.error.URLError, OSError, TimeoutError, ValueError):
+            except (urllib.error.URLError, OSError, ValueError):
                 break
 
         elapsed = round(time.time() - started, 1)
@@ -504,14 +536,15 @@ def scored_swebench_availability() -> Tuple[bool, str]:
     Checked rather than assumed, because claiming a SWE-bench number without
     this infrastructure is exactly the fabrication this module replaces.
     """
+    import importlib
     missing = []
     try:
-        import swebench  # noqa: F401
+        importlib.import_module("swebench")
     except ImportError:
         missing.append("the `swebench` package is not installed")
 
     try:
-        import datasets
+        datasets = importlib.import_module("datasets")
         if not hasattr(datasets, "load_dataset"):
             missing.append("`datasets` resolves to a non-package directory, "
                            "not HuggingFace datasets")
@@ -520,9 +553,18 @@ def scored_swebench_availability() -> Tuple[bool, str]:
 
     try:
         proc = subprocess.run(["docker", "info"], capture_output=True,
-                              text=True, timeout=30)
+                              text=True, timeout=5)
         if proc.returncode != 0:
-            missing.append("the Docker daemon is not running")
+            from saleha.core.platform.ide_environment import ide_inspector
+            info = ide_inspector.inspect_docker()
+            if info.docker_desktop_path:
+                missing.append("Docker Desktop is installed at "
+                               f"'{info.docker_desktop_path}' but not currently running")
+            elif info.wsl_distros_with_docker:
+                missing.append(f"Docker is installed inside WSL ({', '.join(info.wsl_distros_with_docker)}) "
+                               "but the native Windows daemon is not running")
+            else:
+                missing.append("the Docker daemon is not running")
     except (OSError, subprocess.SubprocessError):
         missing.append("Docker is not available")
 

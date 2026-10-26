@@ -824,6 +824,16 @@ class SalehaOrchestrator:
                         return OrchestrationResult(success=False, final_code=current_code, attempts=attempts, log=log, profile_used=profile_name)
 
                     if exec_result.success:
+                        if target_language == "python":
+                            try:
+                                from saleha.core.verification.formal_smt_verifier import FormalSMTVerifier
+                                smt_contracts = FormalSMTVerifier().verify_source(current_code)
+                                if smt_contracts:
+                                    for sc in smt_contracts:
+                                        if sc.mathematical_certificate:
+                                            log += f"   [Formal SMT] {sc.mathematical_certificate}\n"
+                            except Exception as smt_err:
+                                log += f"   [Formal SMT] check skipped ({smt_err})\n"
                         return self._handle_verified_success(
                             user_goal=user_goal,
                             current_code=current_code,

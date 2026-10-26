@@ -159,8 +159,15 @@ norecursedirs = [
     "test_dynamic_ws",
     "scratch",
     "apps",
+    "packages",
+    "bench",
+    ".venv*",
     "dist",
     "build"
+]
+filterwarnings = [
+    "ignore:stat index switched from cache root:RuntimeWarning",
+    "ignore:'isolated_filesystem' is deprecated:DeprecationWarning"
 ]
 
 [tool.ruff]

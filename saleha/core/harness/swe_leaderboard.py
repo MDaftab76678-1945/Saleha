@@ -68,7 +68,8 @@ class LocalTaskBenchmark:
                   think: Optional[bool] = None,
                   tasks: Optional[List[Any]] = None,
                   suite: str = "local_tasks",
-                  max_repairs: int = 0) -> BenchmarkRun:
+                  max_repairs: int = 0,
+                  use_docker: Optional[bool] = None) -> BenchmarkRun:
         """Run every task against a real model and record the result.
 
         A run that refuses to start (a test that cannot fail) or in which no
@@ -82,7 +83,8 @@ class LocalTaskBenchmark:
         """
         report: BenchRunReport = run_benchmark(model=model, limit=limit,
                                                on_task=on_task, think=think,
-                                               tasks=tasks, max_repairs=max_repairs)
+                                               tasks=tasks, max_repairs=max_repairs,
+                                               use_docker=use_docker)
 
         notes = report.summary_line()
         if not report.did_run:
@@ -124,11 +126,12 @@ class LocalTaskBenchmark:
             ))
         return out
 
-    def preflight(self, tasks: Optional[List[Any]] = None) -> Dict[str, Any]:
+    def preflight(self, tasks: Optional[List[Any]] = None,
+                  use_docker: Optional[bool] = None) -> Dict[str, Any]:
         """Which tests cannot fail, if any. A benchmark whose tests always
         pass measures nothing, so this is checked before every run."""
         task_list = list(tasks) if tasks is not None else list(TASKS)
-        broken = verify_tests_can_fail(task_list)
+        broken = verify_tests_can_fail(task_list, use_docker=use_docker)
         return {
             "total_tasks": len(task_list),
             "tests_that_cannot_fail": broken,

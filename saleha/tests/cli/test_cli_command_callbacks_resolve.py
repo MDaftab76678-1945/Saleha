@@ -113,14 +113,20 @@ class CommandsCallWhatTheirObjectsHaveTests(unittest.TestCase):
 
     def test_deploy_writes_the_files_its_target_names(self) -> None:
         import os
+        import tempfile
         from pathlib import Path
 
         runner = CliRunner()
-        with runner.isolated_filesystem():
-            Path("pyproject.toml").write_text("[project]\nname = 'x'\n", encoding="utf-8")
-            result = runner.invoke(cli, ["deploy", "-t", "docker", "-o", "out", "--json"])
-            self.assertEqual(result.exit_code, 0, f"{result.output}{result.exception!r}")
-            self.assertEqual(sorted(os.listdir("out")), ["Dockerfile", "docker-compose.yml"])
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            orig_cwd = os.getcwd()
+            os.chdir(tmp_dir)
+            try:
+                Path("pyproject.toml").write_text("[project]\nname = 'x'\n", encoding="utf-8")
+                result = runner.invoke(cli, ["deploy", "-t", "docker", "-o", "out", "--json"])
+                self.assertEqual(result.exit_code, 0, f"{result.output}{result.exception!r}")
+                self.assertEqual(sorted(os.listdir("out")), ["Dockerfile", "docker-compose.yml"])
+            finally:
+                os.chdir(orig_cwd)
 
     def test_mcp_serve_answers_a_request_and_stops_at_end_of_input(self) -> None:
         request = '{"jsonrpc": "2.0", "id": 7, "method": "tools/list"}\n'

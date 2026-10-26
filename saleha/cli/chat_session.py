@@ -91,6 +91,11 @@ class SwarmChatSession:
         table.add_row("/sheet <query>", "Tabular data statistics, anomaly detection & SQL synthesis")
         table.add_row("/claw <url_or_query>", "Autonomous sandboxed headless browser crawler & scraper")
         table.add_row("/schedule <cron> <goal>", "Register background scheduled agent task")
+        table.add_row("/image <prompt>", "Local procedural vector SVG or raster PNG generator")
+        table.add_row("/silicon <spec>", "Synthesize synthesizable Verilog RTL, testbench, and SDC")
+        table.add_row("/orbit [body] [alt]", "Compute exact Keplerian orbital mechanics & stability")
+        table.add_row("/route <coords>", "Compute great-circle geodesic navigation path & bearing")
+        table.add_row("/evolve [cycles]", "Harness² recursive agent self-evolution & skill distillation")
         table.add_row("/tasks", "List registered background cron tasks")
         table.add_row("/vision <prompt>", "Wireframe-to-Code generator (Vanilla CSS + React JSX)")
         table.add_row("/container <code>", "Execute code inside Ephemeral Container Sandbox")
@@ -275,6 +280,33 @@ class SwarmChatSession:
         if cmd.startswith("/resume ") or cmd.startswith("resume "):
             exec_id = cmd.split(" ", 1)[1].strip()
             self._execute_resume_command(exec_id)
+            return True
+
+        if cmd.startswith("/image ") or cmd.startswith("image "):
+            prompt = cmd.split(" ", 1)[1].strip()
+            self._execute_image_command(prompt)
+            return True
+
+        if cmd.startswith("/silicon ") or cmd.startswith("silicon "):
+            spec = cmd.split(" ", 1)[1].strip()
+            self._execute_silicon_command(spec)
+            return True
+
+        if cmd.startswith("/orbit") or cmd.startswith("orbit"):
+            parts = cmd.split(" ", 1)
+            args_str = parts[1].strip() if len(parts) > 1 else ""
+            self._execute_orbit_command(args_str)
+            return True
+
+        if cmd.startswith("/route ") or cmd.startswith("route "):
+            args_str = cmd.split(" ", 1)[1].strip()
+            self._execute_route_command(args_str)
+            return True
+
+        if cmd.startswith("/evolve") or cmd.startswith("evolve"):
+            parts = cmd.split(" ", 1)
+            args_str = parts[1].strip() if len(parts) > 1 else "1"
+            self._execute_evolve_command(args_str)
             return True
 
         # Standard conversation turn
@@ -588,6 +620,59 @@ class SwarmChatSession:
         self.console.print(table)
         self.console.print()
 
+    def _execute_image_command(self, prompt: str) -> None:
+        self.console.print(f"\n[bold cyan]Synthesizing Image:[/] [yellow]\"{prompt}\"[/]")
+        from saleha.core.skills.omni_tools import generate_image
+        fmt = "svg" if "svg" in prompt.lower() else "png"
+        clean = prompt.replace("format:svg", "").replace("format:png", "").strip()
+        out = generate_image(clean, format=fmt)
+        from saleha.cli.tui_canvas import render_image_preview_box
+        self.console.print(Panel(render_image_preview_box(f"assets/{clean[:16]}.{fmt}", clean, 512, 512, fmt), title="[bold cyan]Visual Asset Canvas Preview[/]", border_style="cyan"))
+        self.console.print(f"[bold green]{out}[/bold green]\n")
+
+    def _execute_silicon_command(self, spec: str) -> None:
+        self.console.print(f"\n[bold cyan]Synthesizing Hardware Circuit:[/] [yellow]\"{spec}\"[/]")
+        from saleha.core.skills.omni_tools import silicon_synthesize
+        out = silicon_synthesize(spec)
+        from saleha.cli.tui_canvas import render_circuit_diagram
+        c_class = "counter" if "counter" in spec.lower() else ("fifo" if "fifo" in spec.lower() else "alu")
+        self.console.print(Panel(render_circuit_diagram("saleha_circuit", 32, c_class), title="[bold cyan]Synthesized Hardware Circuit Diagram[/]", border_style="cyan"))
+        self.console.print(f"[bold green]{out}[/bold green]\n")
+
+    def _execute_orbit_command(self, args_str: str) -> None:
+        parts = args_str.split()
+        from saleha.core.research.planetary_engine import PLANETARY_BODIES
+        body = "earth"
+        alt = 400.0
+        for p in parts:
+            p_clean = p.lower().strip()
+            if p_clean in PLANETARY_BODIES:
+                body = p_clean
+            elif p_clean.replace(".", "", 1).replace("km", "").isdigit():
+                alt = float(p_clean.replace("km", ""))
+        self.console.print(f"\n[bold cyan]Computing Keplerian Orbit:[/] [yellow]{body}[/] at [cyan]{alt} km[/]")
+        from saleha.core.skills.omni_tools import planetary_orbit
+        out = planetary_orbit(body=body, altitude_km=alt)
+        from saleha.cli.tui_canvas import render_ascii_orbit
+        self.console.print(Panel(render_ascii_orbit(alt, body.capitalize()), title="[bold cyan]Keplerian Orbital Trajectory Preview[/]", border_style="cyan"))
+        self.console.print(f"[bold green]{out}[/bold green]\n")
+
+    def _execute_route_command(self, args_str: str) -> None:
+        parts = [float(p) for p in args_str.split() if p.replace(".", "", 1).replace("-", "", 1).isdigit()]
+        if len(parts) < 4:
+            self.console.print("[bold red]Usage: /route <lat1> <lon1> <lat2> <lon2>[/]")
+            return
+        from saleha.core.skills.omni_tools import planetary_route
+        out = planetary_route(lat1=parts[0], lon1=parts[1], lat2=parts[2], lon2=parts[3])
+        self.console.print(f"[bold green]{out}[/bold green]\n")
+
+    def _execute_evolve_command(self, args_str: str) -> None:
+        cycles = int(args_str) if args_str.strip().isdigit() else 1
+        self.console.print(f"\n[bold cyan]Executing Harness2 Self-Evolution:[/] [yellow]{cycles} cycle(s)[/]")
+        from saleha.core.skills.omni_tools import harness_evolve
+        out = harness_evolve(cycles=cycles)
+        self.console.print(f"[bold green]{out}[/bold green]\n")
+
     def _build_conversation_prompt(self, user_msg: str, max_turns: int = 8) -> str:
         """Renders recent history plus the new message into a single prompt.
 
@@ -610,6 +695,29 @@ class SwarmChatSession:
 
     def _generate_turn_response(self, user_msg: str) -> None:
         self.console.print("\n[bold magenta]Saleha AI[/bold magenta]:")
+
+        msg_l = user_msg.lower()
+        if any(w in msg_l for w in ("generate image", "image of", "draw ", "logo of", "tasveer", "photo of")):
+            from saleha.core.skills.omni_tools import generate_image
+            clean = user_msg.replace("generate image", "").replace("image of", "").replace("draw", "").strip()
+            img_res = generate_image(clean or user_msg)
+            self.console.print(f"[bold green]{img_res}[/bold green]\n")
+            self.history.append({"role": "assistant", "content": img_res})
+            return
+
+        if any(w in msg_l for w in ("synthesize circuit", "verilog", "hdl", "vhdl", "hardware circuit", "counter circuit", "fifo circuit", "uart circuit")):
+            from saleha.core.skills.omni_tools import silicon_synthesize
+            sil_res = silicon_synthesize(user_msg)
+            self.console.print(f"[bold green]{sil_res}[/bold green]\n")
+            self.history.append({"role": "assistant", "content": sil_res})
+            return
+
+        if any(w in msg_l for w in ("orbit calculate", "keplerian orbit", "satellite orbit", "orbital period", "escape velocity")):
+            from saleha.core.skills.omni_tools import planetary_orbit
+            orb_res = planetary_orbit(altitude_km=400.0)
+            self.console.print(f"[bold green]{orb_res}[/bold green]\n")
+            self.history.append({"role": "assistant", "content": orb_res})
+            return
 
         agent = self._get_chat_agent()
         prompt = self._build_conversation_prompt(user_msg)

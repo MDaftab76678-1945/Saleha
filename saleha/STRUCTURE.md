@@ -64,6 +64,7 @@ whole repo (~450 real references) was rewritten to the new dotted path.
 | `polyglot/` | `ts_interface_propagator` |
 | `vision/` | `headless_browser_renderer`, `visual_layout_auditor` |
 | `workflow/` | `bft_consensus_node`, `dsl`, `nodes`, `self_healing_node`, `triggers`, `verified_sandbox_node`, `workflow_engine` |
+| `a2a/` | `agent_card`, `router`, `task_lifecycle`, `x402_settlement` |
 
 **2026-09-29: the remaining 183 flat modules were moved into categories**,
 eleven existing ones plus fourteen new: `sandbox/ security/ review/ docs/

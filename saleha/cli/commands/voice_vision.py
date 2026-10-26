@@ -117,3 +117,49 @@ def design_vision_cli_cmd(prompt_or_path: str) -> None:
     console.print(Panel(spec.jsx_component, title='[bold cyan]React JSX[/]', border_style='cyan'))
     console.print(Panel(spec.css_styles, title='[bold magenta]Vanilla CSS[/]', border_style='magenta'))
 
+
+@cli.command('image')
+@click.argument('prompt')
+@click.option('--output', '-o', default=None, help='Output image path (.png, .svg, .webp)')
+@click.option('--format', '-f', default='png', type=click.Choice(['png', 'svg', 'webp']), help='Image output format')
+@click.option('--width', '-w', default=512, type=int, help='Image width in pixels')
+@click.option('--height', '-h', default=512, type=int, help='Image height in pixels')
+@click.option('--seed', '-s', default=None, type=int, help='Deterministic generation seed')
+@click.option('--json', 'as_json', is_flag=True, help='Output metadata as JSON')
+def image_cmd(prompt: str, output: Optional[str], format: str, width: int, height: int, seed: Optional[int], as_json: bool) -> None:
+    """Synthesize images, vector assets, and visual layouts from prompt.
+
+    Example: saleha image "planetary orbit with ring nebula" -f png -o orbit.png
+    """
+    from saleha.core.vision.image_generator import SalehaImageGenerator
+    gen = SalehaImageGenerator()
+    res = gen.generate(prompt=prompt, output_path=output, format=format, width=width, height=height, seed=seed)
+
+    if as_json:
+        payload = {
+            'prompt': res.prompt,
+            'output_path': res.output_path,
+            'width': res.width,
+            'height': res.height,
+            'format': res.format,
+            'bytes_written': res.bytes_written,
+            'generator_mode': res.generator_mode,
+            'seed': res.seed,
+            'success': res.success,
+            'error': res.error,
+        }
+        click.echo(json.dumps(payload, ensure_ascii=True))
+        return
+
+    if not res.success:
+        console.print(f'[bold red]Error generating image:[/] {res.error}')
+        sys.exit(1)
+
+    console.print(f'\n[bold cyan]Saleha Image Generator[/] -- [yellow]"{res.prompt}"[/]\n')
+    console.print(f'[bold green]Generated {res.format.upper()} image successfully[/bold green]')
+    console.print(f'  Output path  : {res.output_path}')
+    console.print(f'  Dimensions   : {res.width}x{res.height}')
+    console.print(f'  File size    : {res.bytes_written} bytes')
+    console.print(f'  Mode         : {res.generator_mode}')
+    console.print(f'  Seed         : 0x{res.seed:x}\n')
+

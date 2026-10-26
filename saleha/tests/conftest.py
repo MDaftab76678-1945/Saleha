@@ -40,6 +40,7 @@ os.environ.setdefault("SALEHA_TEST_MODE", "1")
 # as the user's own. Git still reads the real global config, so tests that
 # commit keep their identity.
 _real_home = os.path.expanduser("~")
+os.environ.setdefault("SALEHA_REAL_HOME", _real_home)
 _real_gitconfig = os.path.join(_real_home, ".gitconfig")
 if os.path.exists(_real_gitconfig):
     os.environ.setdefault("GIT_CONFIG_GLOBAL", _real_gitconfig)
