@@ -52,8 +52,20 @@ from saleha.core.telemetry.token_ledger import (
     TokenLedger,
     token_ledger,
 )
+from saleha.core.telemetry.contracts import (
+    AuditLogProtocol,
+    HardwareProfilerProtocol,
+    MetricsTrackerProtocol,
+    SessionTracerProtocol,
+    TokenAnalyticsProtocol,
+)
 
 __all__ = [
+    "AuditLogProtocol",
+    "HardwareProfilerProtocol",
+    "MetricsTrackerProtocol",
+    "SessionTracerProtocol",
+    "TokenAnalyticsProtocol",
     "SessionTracer",
     "session_tracer",
     "TraceSpan",
@@ -78,3 +90,4 @@ __all__ = [
     "ProfileMetrics",
     "performance_profiler",
 ]
+

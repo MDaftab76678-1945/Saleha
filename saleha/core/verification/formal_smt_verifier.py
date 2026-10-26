@@ -366,9 +366,24 @@ class FormalSMTVerifier:
                     f"Z3 found the guard(s) on '{names_fmt}' do not rule out zero (result: {result}).",
                 ))
 
+        type_ann_ids: Set[int] = set()
+        for a in func_node.args.args + getattr(func_node.args, "posonlyargs", []) + func_node.args.kwonlyargs:
+            if a.annotation:
+                for sub in ast.walk(a.annotation):
+                    type_ann_ids.add(id(sub))
+        if func_node.returns:
+            for sub in ast.walk(func_node.returns):
+                type_ann_ids.add(id(sub))
+        for n in ast.walk(func_node):
+            if isinstance(n, ast.AnnAssign) and n.annotation:
+                for sub in ast.walk(n.annotation):
+                    type_ann_ids.add(id(sub))
+
         index_checks: List[IndexBoundsCheck] = []
         for node in ast.walk(func_node):
             if not isinstance(node, ast.Subscript):
+                continue
+            if id(node) in type_ann_ids:
                 continue
             if not isinstance(node.value, ast.Name):
                 continue  # e.g. self.items[i] -- only bare-name sequences are handled
@@ -469,6 +484,18 @@ class FormalSMTVerifier:
             proof_duration_ms=duration,
             mathematical_certificate=cert,
         )
+
+    def verify_source(self, code: str) -> List[FormalProofContract]:
+        """Finds all functions in code and proves contracts for each."""
+        try:
+            tree = ast.parse(code)
+        except SyntaxError:
+            return []
+        contracts: List[FormalProofContract] = []
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                contracts.append(self.verify_function_contract(code, function_name=node.name))
+        return contracts
 
 
 formal_smt_verifier = FormalSMTVerifier()

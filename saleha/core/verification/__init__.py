@@ -44,6 +44,17 @@ from saleha.core.verification.ttc_solver import (
     TTCSolver,
     ttc_solver,
 )
+from saleha.core.verification.non_autoregressive_synthesizer import (
+    NonAutoregressiveSynthesizer,
+    SynthesisResult,
+    SynthesisSlot,
+    synthesizer,
+)
+from saleha.core.verification.z3_policy_prover import (
+    MathematicalProofCertificate,
+    PolicyVerdict,
+    Z3PolicyProver,
+)
 
 __all__ = [
     "QualityGuard",
@@ -51,7 +62,6 @@ __all__ = [
     "QualityReport",
     "QualityIssue",
     "TTCSolver",
-
     "ttc_solver",
     "TTCResult",
     "Trajectory",
@@ -66,4 +76,11 @@ __all__ = [
     "Apex97Validator",
     "apex_97_validator",
     "Apex97CertificationReport",
+    "Z3PolicyProver",
+    "PolicyVerdict",
+    "MathematicalProofCertificate",
+    "NonAutoregressiveSynthesizer",
+    "synthesizer",
+    "SynthesisResult",
+    "SynthesisSlot",
 ]
