@@ -104,6 +104,15 @@ class LoRATunerTests(unittest.TestCase):
         backend = self.tuner._detect_backend()
         self.assertIn(backend, ["transformers_peft", "unavailable"])
 
+    def test_resolve_hf_base_models(self) -> None:
+        self.assertEqual(self.tuner._resolve_hf_base("qwen2.5-coder:14b"), "Qwen/Qwen2.5-Coder-14B-Instruct")
+        self.assertEqual(self.tuner._resolve_hf_base("qwen2.5-coder:32b"), "Qwen/Qwen2.5-Coder-32B-Instruct")
+        self.assertEqual(self.tuner._resolve_hf_base("deepseek-r1:14b"), "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B")
+        self.assertEqual(self.tuner._resolve_hf_base("custom/my-model"), "custom/my-model")
+        with self.assertRaises(ValueError):
+            self.tuner._resolve_hf_base("nonexistent_unknown_model")
+
+
     def test_insufficient_data_returns_error(self) -> None:
         result = self.tuner.fine_tune()
         self.assertFalse(result.success)
