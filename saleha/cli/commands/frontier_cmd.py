@@ -548,26 +548,56 @@ frontier_group.add_command(slh_cmd, name="zeta")
     "YANG_MILLS",
     "POINCARE_BENCHMARK",
 ]), default=None, help="Execute end-to-end automated research campaign with adversarial counterexample hunting")
+@click.option("--discover", "discover_domain", type=click.Choice([
+    "RIEMANN_HYPOTHESIS",
+    "P_VS_NP",
+    "NAVIER_STOKES",
+    "BIRCH_SWINNERTON_DYER",
+    "HODGE_CONJECTURE",
+    "YANG_MILLS",
+    "POINCARE_BENCHMARK",
+]), default=None, help="Execute autonomous hypothesis mutation & evolutionary discovery cycle")
+@click.option("--export-lean", "export_lean_domain", type=click.Choice([
+    "RIEMANN_HYPOTHESIS",
+    "P_VS_NP",
+    "NAVIER_STOKES",
+    "BIRCH_SWINNERTON_DYER",
+    "HODGE_CONJECTURE",
+    "YANG_MILLS",
+    "POINCARE_BENCHMARK",
+]), default=None, help="Export domain theorem specification to formal Lean 4 Mathlib code")
 @click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
-def millennium_cmd(list_all: bool, benchmark: bool, cycle_domain: Optional[str], campaign_domain: Optional[str], as_json: bool) -> None:
-    """Execute Millennium Research OS v0.1 multi-domain mathematical research platform."""
+def millennium_cmd(
+    list_all: bool,
+    benchmark: bool,
+    cycle_domain: Optional[str],
+    campaign_domain: Optional[str],
+    discover_domain: Optional[str],
+    export_lean_domain: Optional[str],
+    as_json: bool,
+) -> None:
+    """Execute Millennium Research OS v0.2 multi-domain mathematical research platform."""
     from saleha.core.research.millennium_os import (
         MillenniumDomain,
         MillenniumRegistry,
         MillenniumResearchDirector,
         PoincareBenchmarkEngine,
         ResearchCandidate,
+        HypothesisEvolutionEngine,
+        FormalKernelExporter,
+        CandidateHypothesisGenerator,
     )
 
     director = MillenniumResearchDirector()
     problems = MillenniumRegistry.get_all_problems()
 
-    if list_all or (not benchmark and not cycle_domain and not campaign_domain):
+    if list_all or (not benchmark and not cycle_domain and not campaign_domain and not discover_domain and not export_lean_domain):
         if as_json:
             click.echo(json.dumps([p.to_dict() for p in problems.values()], indent=2))
             return
 
-        table = Table(title="Millennium Research OS v0.1 -- 7 Clay Millennium Problem Modules", border_style="cyan")
+        table = Table(title="Millennium Research OS v0.2 -- 7 Clay Millennium Problem Modules", border_style="cyan")
+
         table.add_column("Domain", style="bold cyan")
         table.add_column("Field of Mathematics", style="white")
         table.add_column("Status", style="bold")
@@ -633,6 +663,54 @@ def millennium_cmd(list_all: bool, benchmark: bool, cycle_domain: Optional[str],
                 h_table.add_row(h["candidate_id"], h["criterion"], str(h["samples"]), v_str, h["notes"])
             console.print(h_table)
         return
+
+    if discover_domain:
+        domain_enum = MillenniumDomain(discover_domain)
+        engine = HypothesisEvolutionEngine(max_archive_size=20)
+        res = engine.run_evolution_cycle(domain_enum, generations=2, mutations_per_gen=2)
+        if as_json:
+            click.echo(json.dumps(res, indent=2))
+            return
+
+        table = Table(title=f"Autonomous Hypothesis Evolution ({discover_domain})", border_style="cyan")
+        table.add_column("Evolution Metric", style="bold cyan")
+        table.add_column("Result", style="green")
+
+        table.add_row("Generations Simulated", str(res["generations_simulated"]))
+        table.add_row("Total Hypotheses Mutated", str(res["total_candidates_mutated"]))
+        table.add_row("Surviving Hypotheses", str(res["surviving_hypotheses_count"]))
+        table.add_row("Peak Fitness Score", f"{res['highest_fitness']:.1f} / 100.0")
+        table.add_row("Evolution Duration", f"{res['duration_ms']:.2f} ms")
+        console.print(table)
+        return
+
+    if export_lean_domain:
+        domain_enum = MillenniumDomain(export_lean_domain)
+        cands = CandidateHypothesisGenerator.generate_candidates(domain_enum)
+        lead_cand = cands[0] if cands else ResearchCandidate(id=f"{export_lean_domain.lower()}_spec", domain=domain_enum, statement="Specification")
+        export_res = FormalKernelExporter.export_candidate_to_lean4(lead_cand)
+        soundness = FormalKernelExporter.audit_lean_soundness(export_res.lean_code)
+        if as_json:
+            payload = {
+                "export": {
+                    "candidate_id": export_res.candidate_id,
+                    "domain": export_res.domain.value,
+                    "lean_code": export_res.lean_code,
+                    "has_sorry": export_res.has_sorry,
+                    "is_kernel_sound": export_res.is_kernel_sound,
+                },
+                "soundness_audit": soundness,
+            }
+            click.echo(json.dumps(payload, indent=2))
+            return
+
+        console.print(Panel(
+            export_res.lean_code,
+            title=f"[bold green]Formal Lean 4 Specification ({export_lean_domain})[/bold green]",
+            border_style="green",
+        ))
+        return
+
 
     if cycle_domain:
         domain_enum = MillenniumDomain(cycle_domain)

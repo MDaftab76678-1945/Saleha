@@ -23,11 +23,15 @@ from saleha.core.research.millennium_os.engines.navier_stokes_engine import Navi
 from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine, EllipticCurve, ECPoint
 from saleha.core.research.millennium_os.engines.hodge_engine import HodgeDiamond, HodgeEngine
 from saleha.core.research.millennium_os.engines.yang_mills_engine import YangMillsEngine
+from saleha.core.research.millennium_os.cross_domain_mapper import CrossDomainIsomorphismMapper
+from saleha.core.research.millennium_os.hypothesis_evolution import HypothesisEvolutionEngine, MutationOperator
+from saleha.core.research.millennium_os.formal_exporter import FormalKernelExporter
 from saleha.core.research.millennium_os.research_director import MillenniumResearchDirector
 from saleha.core.research.millennium_os.candidate_generator import CandidateHypothesisGenerator
 from saleha.core.research.millennium_os.counterexample_hunter import CounterexampleHunter
 import math
 import z3
+
 
 
 
@@ -503,6 +507,86 @@ def test_research_director_hodge_and_yang_mills_campaigns() -> None:
     assert ym_camp["candidates_evaluated"] == 3
     assert ym_camp["refuted_count"] == 0
     assert ym_camp["computational_evidence_count"] == 3
+
+
+def test_cross_domain_isomorphism_mapper() -> None:
+    # Test L-function duality (RH <-> BSD)
+    rh_bridges = CrossDomainIsomorphismMapper.get_bridges_for_domain(MillenniumDomain.RIEMANN_HYPOTHESIS)
+    assert len(rh_bridges) >= 1
+    strongest = CrossDomainIsomorphismMapper.find_strongest_bridge(MillenniumDomain.RIEMANN_HYPOTHESIS)
+    assert strongest is not None
+    assert strongest.target_domain == MillenniumDomain.BIRCH_SWINNERTON_DYER
+    assert strongest.transferability_score >= 0.90
+
+    # Test cross-pollination strategy recommendation
+    rec = CrossDomainIsomorphismMapper.suggest_cross_pollinated_strategy(MillenniumDomain.NAVIER_STOKES)
+    assert rec["has_isomorphism"] is True
+    assert rec["partner_domain"] == "POINCARE_BENCHMARK"
+    assert "Perelman" in rec["mathematical_rationale"]
+    assert len(rec["recommended_techniques"]) >= 1
+
+
+def test_hypothesis_evolution_engine() -> None:
+    engine = HypothesisEvolutionEngine(max_archive_size=10)
+    # Test mutation of a seed candidate
+    seeds = CandidateHypothesisGenerator.generate_candidates(MillenniumDomain.RIEMANN_HYPOTHESIS)
+    child, op, notes = engine.mutate_candidate(seeds[0], generation=1, mutation_idx=0)
+    assert child.id.startswith(seeds[0].id)
+    assert op == MutationOperator.PARAMETER_TIGHTENING
+    assert len(notes) > 0
+
+    # Run multi-generation evolution cycle
+    res = engine.run_evolution_cycle(MillenniumDomain.RIEMANN_HYPOTHESIS, generations=2, mutations_per_gen=2)
+    assert res["domain"] == "RIEMANN_HYPOTHESIS"
+    assert res["generations_simulated"] == 2
+    assert res["total_candidates_mutated"] >= 4
+    assert res["surviving_hypotheses_count"] >= 1
+    assert res["highest_fitness"] >= 90.0
+    assert len(res["top_hypotheses"]) >= 1
+
+
+def test_formal_kernel_exporter_lean4() -> None:
+    seeds = CandidateHypothesisGenerator.generate_candidates(MillenniumDomain.RIEMANN_HYPOTHESIS)
+    res = FormalKernelExporter.export_candidate_to_lean4(seeds[0])
+    assert res.candidate_id == seeds[0].id
+    assert res.domain == MillenniumDomain.RIEMANN_HYPOTHESIS
+    assert "import Mathlib" in res.lean_code
+    assert "theorem" in res.lean_code
+    assert res.has_sorry is True  # Open conjecture marked with sorry
+
+    # Soundness check on open conjecture
+    audit_open = FormalKernelExporter.audit_lean_soundness(res.lean_code)
+    assert audit_open["has_sorry_stub"] is True
+    assert audit_open["is_formally_closed_proof"] is False
+    assert audit_open["epistemic_level"] == "OPEN_CONJECTURE_SPECIFICATION"
+
+    # Soundness check on closed proof
+    closed_code = "theorem simple_id (p : Prop) (h : p) : p := by\n  exact h"
+    audit_closed = FormalKernelExporter.audit_lean_soundness(closed_code)
+    assert audit_closed["has_sorry_stub"] is False
+    assert audit_closed["is_formally_closed_proof"] is True
+    assert audit_closed["epistemic_level"] == "MACHINE_CHECKED_CLOSED_PROOF"
+
+
+def test_cli_frontier_millennium_discover_and_export_json() -> None:
+    runner = CliRunner()
+
+    # Test --discover
+    res_disc = runner.invoke(cli, ["frontier", "millennium", "--discover", "RIEMANN_HYPOTHESIS", "--json"])
+    assert res_disc.exit_code == 0
+    data_disc = json.loads(res_disc.output)
+    assert data_disc["domain"] == "RIEMANN_HYPOTHESIS"
+    assert "generations_simulated" in data_disc
+    assert "highest_fitness" in data_disc
+
+    # Test --export-lean
+    res_exp = runner.invoke(cli, ["frontier", "millennium", "--export-lean", "YANG_MILLS", "--json"])
+    assert res_exp.exit_code == 0
+    data_exp = json.loads(res_exp.output)
+    assert data_exp["export"]["domain"] == "YANG_MILLS"
+    assert "theorem" in data_exp["export"]["lean_code"]
+    assert "soundness_audit" in data_exp
+
 
 
 

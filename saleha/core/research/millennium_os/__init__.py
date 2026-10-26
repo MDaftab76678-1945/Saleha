@@ -24,6 +24,20 @@ from saleha.core.research.millennium_os.engines.navier_stokes_engine import Navi
 from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine, EllipticCurve, ECPoint
 from saleha.core.research.millennium_os.engines.hodge_engine import HodgeDiamond, HodgeEngine
 from saleha.core.research.millennium_os.engines.yang_mills_engine import YangMillsEngine, InstantonProfile
+from saleha.core.research.millennium_os.cross_domain_mapper import (
+    CrossDomainIsomorphismMapper,
+    DomainBridge,
+    IsomorphismType,
+)
+from saleha.core.research.millennium_os.hypothesis_evolution import (
+    HypothesisEvolutionEngine,
+    EvolvedHypothesis,
+    MutationOperator,
+)
+from saleha.core.research.millennium_os.formal_exporter import (
+    FormalKernelExporter,
+    LeanExportResult,
+)
 
 __all__ = [
     "MillenniumDomain",
@@ -47,5 +61,14 @@ __all__ = [
     "HodgeEngine",
     "YangMillsEngine",
     "InstantonProfile",
+    "CrossDomainIsomorphismMapper",
+    "DomainBridge",
+    "IsomorphismType",
+    "HypothesisEvolutionEngine",
+    "EvolvedHypothesis",
+    "MutationOperator",
+    "FormalKernelExporter",
+    "LeanExportResult",
 ]
+
 
