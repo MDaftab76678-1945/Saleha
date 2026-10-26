@@ -134,6 +134,30 @@ class StructuredReasoner:
         return ""
 
     @classmethod
+    def separate_thinking_stream(cls, raw_text: str) -> tuple[str, str]:
+        """
+        Cleanly separates internal reasoning (<think>...</think>) from clean code/payload.
+        Returns: (reasoning_trace, clean_payload)
+        """
+        reasoning = cls.extract_reasoning(raw_text)
+        clean = cls.strip_reasoning(raw_text)
+        return reasoning, clean
+
+    @classmethod
+    def compute_reasoning_budget(cls, complexity_score: float = 5.0, max_budget: int = 4096) -> int:
+        """
+        Dynamically computes thinking token headroom based on task complexity.
+        - Fast path (< 3.0): 0 tokens (pure greedy syntax/formatting speed)
+        - Moderate (3.0 <= score < 6.5): 1024 tokens (single-file logic/unit test)
+        - Deep (>= 6.5): 2048 to 4096 tokens (multi-file refactor / hard reasoning)
+        """
+        if complexity_score < 3.0:
+            return 0
+        if complexity_score < 6.5:
+            return min(1024, max_budget)
+        return min(max_budget, max(2048, int(512 * complexity_score)))
+
+    @classmethod
     def format_system_prompt_with_tools(cls, base_prompt: str, tools: List[Dict[str, Any]]) -> str:
         """Injects <tools> XML definitions and structured reasoning token constraints."""
         tools_xml_parts = ["<tools>"]

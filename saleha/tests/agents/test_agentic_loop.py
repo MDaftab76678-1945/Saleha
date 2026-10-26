@@ -23,6 +23,7 @@ class ScriptedAgent:
     def __init__(self, responses: list) -> None:
         self.responses = list(responses)
         self.prompts: list = []
+        self.disable_reasoning_calls: list = []
 
     def think(
         self,
@@ -33,6 +34,7 @@ class ScriptedAgent:
         **kwargs: Any,
     ) -> AgentResponse:
         self.prompts.append(prompt)
+        self.disable_reasoning_calls.append(disable_reasoning)
         if isinstance(self.responses[0], Exception):
             raise self.responses.pop(0)
         content = self.responses.pop(0)
@@ -513,7 +515,8 @@ class AgentLoopTests(unittest.TestCase):
         AgentLoop(agent=agent, root_dir=self.root).run(
             "explore", on_event=events.append)
         self.assertGreaterEqual(len(events), 2)
-        self.assertEqual(events[-1]["action"], "finish")
+        actions = [e["action"] for e in events]
+        self.assertEqual(actions[:2], ["list_dir", "finish"])
 
     def test_patch_file_tool(self) -> None:
         agent = ScriptedAgent([
@@ -2488,6 +2491,21 @@ class ProgressChecklistTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
             AgentLoop(agent=agent, root_dir=root, max_steps=2).run("describe the repo")
         self.assertNotIn("## Progress", agent.prompts[0])
+
+    def test_enable_thinking_mode(self) -> None:
+        raw_reply = "<think>Analyzing repository structure and invariants.</think>\n" + _tool_call("list_dir", path=".")
+        agent = ScriptedAgent([raw_reply, _finish("task complete")])
+        events: list = []
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
+            loop = AgentLoop(agent=agent, root_dir=root, max_steps=2, enable_thinking=True)
+            res = loop.run("inspect files", on_event=events.append)
+        self.assertTrue(res.success)
+        # When enable_thinking=True, disable_reasoning should be False
+        self.assertFalse(agent.disable_reasoning_calls[0])
+        # The thinking trace should be captured in events as action: think
+        think_events = [e for e in events if e.get("action") == "think"]
+        self.assertEqual(len(think_events), 1)
+        self.assertIn("Analyzing repository structure", think_events[0]["thought"])
 
 
 if __name__ == "__main__":

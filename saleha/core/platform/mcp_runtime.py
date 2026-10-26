@@ -342,21 +342,82 @@ class MCPManager:
         self._errors: Dict[str, str] = {}
         self._auto_attempted = False
 
+    def _parse_entry(self, name: str, item: Dict[str, Any]) -> Optional[ServerConfig]:
+        try:
+            transport = item.get("transport")
+            if not transport:
+                transport = "http" if item.get("url") else "stdio"
+            cfg = ServerConfig(
+                name=name,
+                transport=transport,
+                command=str(item.get("command") or ""),
+                args=[str(a) for a in item.get("args") or []],
+                env={str(k): str(v) for k, v in (item.get("env") or {}).items()},
+                url=str(item.get("url") or ""),
+                headers={str(k): str(v) for k, v in (item.get("headers") or {}).items()},
+                description=str(item.get("description") or ""),
+                source=str(item.get("source") or "custom"),
+                registry_version=str(item.get("registry_version") or ""),
+                registry_option=int(item.get("registry_option") or 0),
+                registry_values={str(k): str(v) for k, v in (item.get("registry_values") or {}).items()},
+            )
+            return cfg
+        except Exception:
+            return None
+
     # ---- stored servers
     def _load(self) -> Dict[str, ServerConfig]:
+        out: Dict[str, ServerConfig] = {}
+        # 1. Primary config path (~/.saleha/mcp_servers.json)
         try:
             with open(self.config_path, "r", encoding="utf-8") as fh:
                 raw = json.load(fh)
+            if isinstance(raw, list):
+                for item in raw:
+                    if isinstance(item, dict) and "name" in item:
+                        cfg = self._parse_entry(item["name"], item)
+                        if cfg:
+                            out[cfg.name] = cfg
+            elif isinstance(raw, dict):
+                servers = raw.get("mcpServers") if "mcpServers" in raw else raw
+                if isinstance(servers, dict):
+                    for name, item in servers.items():
+                        if isinstance(item, dict):
+                            cfg = self._parse_entry(name, item)
+                            if cfg:
+                                out[cfg.name] = cfg
         except (OSError, json.JSONDecodeError):
-            return {}
-        out = {}
-        for item in raw if isinstance(raw, list) else []:
-            try:
-                cfg = ServerConfig(**{k: v for k, v in item.items() if k in ServerConfig.__dataclass_fields__})
-                out[cfg.name] = cfg
-            except TypeError:
-                continue
+            pass
+
+        # 2. Workspace mcp_config.json / .mcp_config.json (only when using default global config path)
+        if self.config_path == DEFAULT_CONFIG_PATH:
+            for candidate in ("mcp_config.json", ".mcp_config.json", os.path.join(".saleha", "mcp_config.json")):
+                if os.path.isfile(candidate):
+                    try:
+                        with open(candidate, "r", encoding="utf-8") as fh:
+                            raw = json.load(fh)
+                        servers = raw.get("mcpServers") if (isinstance(raw, dict) and "mcpServers" in raw) else raw
+                        if isinstance(servers, dict):
+                            for name, item in servers.items():
+                                if isinstance(item, dict) and name not in out:
+                                    cfg = self._parse_entry(name, item)
+                                    if cfg:
+                                        out[cfg.name] = cfg
+                        elif isinstance(servers, list):
+                            for item in servers:
+                                if isinstance(item, dict) and "name" in item and item["name"] not in out:
+                                    cfg = self._parse_entry(item["name"], item)
+                                    if cfg:
+                                        out[cfg.name] = cfg
+                    except (OSError, json.JSONDecodeError):
+                        continue
         return out
+
+    def mount_omni_tools(self) -> None:
+        """Mount omni-domain tools into the global tool registry under first-class definitions."""
+        from saleha.core.skills.tool_calling import global_tool_registry
+        from saleha.core.skills.omni_tools import register_omni_tools
+        register_omni_tools(global_tool_registry)
 
     def _save(self, servers: Dict[str, ServerConfig]) -> None:
         os.makedirs(os.path.dirname(self.config_path) or ".", exist_ok=True)

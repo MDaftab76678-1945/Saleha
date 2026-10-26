@@ -26,6 +26,11 @@ from saleha.core.loop.recursive_solver import (
     RecursiveSolveResult,
     recursive_solver,
 )
+from saleha.core.loop.structured_reasoner import (
+    ParsedCognitiveTurn,
+    StructuredReasoner,
+    structured_reasoner,
+)
 from saleha.core.loop.tot_orchestrator import (
     ThoughtNode,
     ToTResult,
@@ -98,5 +103,43 @@ __all__ = [
     "RecursiveSolveResult",
     "DeliberationEngine",
     "deliberation_engine",
+    "HarnessSquaredEngine",
+    "harness_squared_engine",
+    "StructuredReasoner",
+    "structured_reasoner",
+    "ParsedCognitiveTurn",
+    "decide",
+    "self_loop",
+    "LivingCodeOrganism",
+    "ASTChromosome",
+    "SMTImmuneDefense",
+    "FreeEnergyMetabolicLoop",
+    "HolographicSuperpositionSynthesizer",
+    "SuperposedASTManifold",
+    "SuperpositionEigenstate",
+    "HolographicStateTensor",
+    "SymbolicInterferenceGate",
+    "WavefunctionCollapseCertificate",
 ]
+
+from saleha.core.loop.harness_squared_engine import (
+    HarnessSquaredEngine,
+    harness_squared_engine,
+)
+from saleha.core.loop.living_code_organism import (
+    ASTChromosome,
+    FreeEnergyMetabolicLoop,
+    LivingCodeOrganism,
+    SMTImmuneDefense,
+)
+from saleha.core.loop.holographic_superposition_engine import (
+    HolographicStateTensor,
+    HolographicSuperpositionSynthesizer,
+    SuperposedASTManifold,
+    SuperpositionEigenstate,
+    SymbolicInterferenceGate,
+    WavefunctionCollapseCertificate,
+)
+from saleha.core.loop import decide, self_loop
+
 

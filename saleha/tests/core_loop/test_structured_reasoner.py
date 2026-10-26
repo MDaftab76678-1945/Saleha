@@ -143,6 +143,23 @@ class TruncatedReasoningTests(unittest.TestCase):
             StructuredReasoner.extract_reasoning("<think>my truncated reasoning"),
             "my truncated reasoning")
 
+    def test_separate_thinking_stream(self) -> None:
+        raw = "<think>\nStep 1: Check constraints\nStep 2: Solve\n</think>\n\ndef add(a, b):\n    return a + b"
+        reasoning, clean = StructuredReasoner.separate_thinking_stream(raw)
+        self.assertIn("Step 1: Check constraints", reasoning)
+        self.assertNotIn("<think>", clean)
+        self.assertIn("def add(a, b):", clean)
+
+    def test_compute_reasoning_budget(self) -> None:
+        # Fast path
+        self.assertEqual(StructuredReasoner.compute_reasoning_budget(2.0), 0)
+        # Moderate path
+        self.assertEqual(StructuredReasoner.compute_reasoning_budget(5.0), 1024)
+        # Deep path
+        deep_budget = StructuredReasoner.compute_reasoning_budget(8.0)
+        self.assertGreaterEqual(deep_budget, 2048)
+        self.assertLessEqual(deep_budget, 4096)
+
     def test_agentic_loop_uses_the_shared_stripper(self) -> None:
         """
         agentic_loop.py carried its own three re.sub calls, all paired-only.

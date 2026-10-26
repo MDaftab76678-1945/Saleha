@@ -664,6 +664,16 @@ Never invent tool outputs. One block per reply. Be efficient."""
         "diagnose_causal_fault": '{"file": "<.py file>", "function": "<func name>", "test_code": "<optional reproducer>"}',
         "disassemble_bytecode": '{"path": "<.py file path>", "function": "<optional function name>"}',
         "scale_test_time_search": '{"file": "<.py file path>", "function": "<func name>", "error_feedback": "<optional error trace>"}',
+        "generate_image": '{"prompt": "<visual description>", "width": <int>, "height": <int>, "format": "png|svg|webp"}',
+        "silicon_synthesize": '{"spec": "<hardware description>", "target_freq_mhz": <float>, "bit_width": <int>}',
+        "planetary_orbit": '{"body": "<earth|mars|moon>", "altitude_km": <float>, "eccentricity": <float>}',
+        "planetary_route": '{"lat1": <float>, "lon1": <float>, "lat2": <float>, "lon2": <float>, "body": "<str>"}',
+        "harness_evolve": '{"cycles": <int>}',
+        "lst_query_refactor": '{"code": "<source code>", "query": "<node type or pattern>"}',
+        "scg_graph_analyze": '{"code": "<source code>"}',
+        "smt_verify_bounds": '{"indices": "<JSON list of ints>", "array_len": <int>}',
+        "tda_code_topology": '{"points_csv": "<JSON list of points>"}',
+        "minkowski_trajectory": '{"initial_coords": "<JSON list>", "target_coords": "<JSON list>", "steps": <int>}',
     }
 
     def __init__(self, agent: Any, root_dir: str = ".",
@@ -696,9 +706,11 @@ Never invent tool outputs. One block per reply. Be efficient."""
                  enable_grammar_guard: bool = True,
                  enable_sbfl_localization: bool = True,
                  enable_shadow_isolation: bool = False,
-                 enable_test_time_compute: bool = True) -> None:
+                 enable_test_time_compute: bool = True,
+                 enable_thinking: bool = False) -> None:
         self.agent = agent
         self.root_dir = os.path.abspath(root_dir)
+        self.enable_thinking = enable_thinking
         self.enable_prompt_cache_hierarchy = enable_prompt_cache_hierarchy
         self.enable_experiential_learning = enable_experiential_learning
         self.enable_grammar_guard = enable_grammar_guard
@@ -2610,6 +2622,17 @@ Never invent tool outputs. One block per reply. Be efficient."""
             result.steps.append(LoopStep(0, "tool-discovery", "", note))
             emit({"step": 0, "action": "tool-discovery", "observation": note})
 
+        # Omni-Domain & Frontier neuro-symbolic tools
+        try:
+            from saleha.core.skills.omni_tools import OMNI_TOOLS
+            from saleha.core.skills.tool_calling import global_tool_registry
+            for omni_name in OMNI_TOOLS:
+                tool_def = global_tool_registry.get(omni_name)
+                if tool_def and tool_def.handler:
+                    tools[omni_name] = tool_def.handler
+        except Exception:
+            pass
+
         # Profile-driven restriction: when allowed_tools is set, use the
         # intersection (fall back to the full set on an empty result, to
         # avoid a dead end).
@@ -2942,8 +2965,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
             # model's <think> block instead of racing it for the token
             # budget. Measured (pass 87): the same bug, same model, went
             # from 140.4s to 9.0s for the identical correct patch.
+            disable_reasoning = not getattr(self, "enable_thinking", False)
             resp: AgentResponse = self.agent.think(
-                prompt, complexity_score=7.0, disable_reasoning=True)
+                prompt, complexity_score=7.0, disable_reasoning=disable_reasoning)
             if not resp.success:
                 result.error = f"LLM error at step {step_no}: {resp.error_message}"
                 emit({"step": step_no, "action": "error", "observation": result.error})

@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 from saleha.core import self_loop
-from saleha.core.self_loop import SELFLOOP_TOOLS
+from saleha.core.loop.self_loop import SELFLOOP_TOOLS
 from saleha.core.skills.tool_calling import ToolRegistry
 
 
@@ -66,7 +66,7 @@ class SelfLoopTests(unittest.TestCase):
         sched = mock.Mock()
         sched.run_due_tasks.return_value = [{"task_id": "t"}]
         with mock.patch("saleha.core.daemons.task_scheduler.task_scheduler", sched), \
-                mock.patch("saleha.core.self_loop.daily_review", return_value={"ok": True}) as review:
+                mock.patch("saleha.core.loop.self_loop.daily_review", return_value={"ok": True}) as review:
             day = web_server.tick_once("")
             self.assertNotEqual(day, "")
             self.assertEqual(review.call_count, 1)
@@ -79,7 +79,7 @@ class SelfLoopTests(unittest.TestCase):
         from saleha.server import web_server
         with mock.patch("saleha.core.daemons.task_scheduler.task_scheduler") as sched:
             sched.run_due_tasks.side_effect = RuntimeError("boom")
-            with mock.patch("saleha.core.self_loop.daily_review", side_effect=RuntimeError("boom")):
+            with mock.patch("saleha.core.loop.self_loop.daily_review", side_effect=RuntimeError("boom")):
                 self.assertEqual(web_server.tick_once("2099-01-01"), "2099-01-01")
 
     def test_pip_check_reports_real_packages(self) -> None:
