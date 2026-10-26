@@ -40,6 +40,17 @@ from saleha.core.cognitive.persona_debate import (
     PersonaTurn,
     persona_debate_engine,
 )
+from saleha.core.cognitive.atomic_ast_tokenizer import (
+    AtomicASTMicroTokenizer,
+    MicroToken,
+    Opcode,
+)
+from saleha.core.cognitive.cpg_context_slicer import (
+    CPGContextSlicer,
+    HierarchicalContextSlice,
+    SlicedContextResult,
+    cpg_context_slicer,
+)
 from saleha.core.cognitive.soul_engine import SoulEngine, SoulPackage, soul_engine
 
 
@@ -97,6 +108,13 @@ class DualProcessCognition:
 dual_process_cognition = DualProcessCognition()
 
 
+from saleha.core.cognitive.digital_twin_world_model import (
+    CounterfactualTrajectory,
+    DigitalTwinSimulationReport,
+    DigitalTwinWorldModel,
+)
+
+
 __all__ = [
     "SoulEngine",
     "soul_engine",
@@ -119,7 +137,16 @@ __all__ = [
     "PadicValuationNode",
     "p_adic_valuation",
     "DualProcessCognition",
-
     "dual_process_cognition",
     "DualProcessThought",
+    "AtomicASTMicroTokenizer",
+    "MicroToken",
+    "Opcode",
+    "CPGContextSlicer",
+    "HierarchicalContextSlice",
+    "SlicedContextResult",
+    "cpg_context_slicer",
+    "DigitalTwinWorldModel",
+    "DigitalTwinSimulationReport",
+    "CounterfactualTrajectory",
 ]
