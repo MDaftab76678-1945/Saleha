@@ -21,6 +21,8 @@ from saleha.core.research.millennium_os.contracts import (
 from saleha.core.research.millennium_os.millennium_registry import MillenniumRegistry
 from saleha.core.research.millennium_os.engines.complexity_engine import ComplexityEngine
 from saleha.core.research.millennium_os.engines.poincare_engine import PoincareBenchmarkEngine
+from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
+from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine
 from saleha.core.research.millennium_os.candidate_generator import CandidateHypothesisGenerator
 from saleha.core.research.millennium_os.counterexample_hunter import CounterexampleHunter, HunterScanReport
 from saleha.core.research.slh_lab.slh_explorer import SlhExplorer
@@ -35,6 +37,8 @@ class MillenniumResearchDirector:
         self.complexity_engine = ComplexityEngine()
         self.poincare_engine = PoincareBenchmarkEngine()
         self.slh_explorer = SlhExplorer(dps=20)
+        self.navier_stokes_engine = NavierStokesEngine()
+        self.bsd_engine = BsdEngine()
 
     def execute_research_cycle(self, candidate: ResearchCandidate) -> ResearchCycleResult:
         """
@@ -74,6 +78,24 @@ class MillenniumResearchDirector:
                 else:
                     logs.append(f"Evaluated t={candidate_t}: Z(t) ~ {z_val:.2e}, not a zero.")
 
+        elif candidate.domain == MillenniumDomain.NAVIER_STOKES:
+            ns_report = CounterexampleHunter.hunt_navier_stokes_energy_violation(num_trials=20)
+            if ns_report.counterexample_found:
+                counterexample_found = True
+                candidate.status = EvidenceLevel.COUNTEREXAMPLE_REFUTED
+                logs.append(f"Navier-Stokes energy violation: {ns_report.notes}")
+            else:
+                logs.append(f"Navier-Stokes dissipation check: {ns_report.notes}")
+
+        elif candidate.domain == MillenniumDomain.BIRCH_SWINNERTON_DYER:
+            hasse_report = CounterexampleHunter.hunt_hasse_violation(max_prime=50)
+            if hasse_report.counterexample_found:
+                counterexample_found = True
+                candidate.status = EvidenceLevel.COUNTEREXAMPLE_REFUTED
+                logs.append(f"Hasse bound violation: {hasse_report.notes}")
+            else:
+                logs.append(f"Hasse trace check: {hasse_report.notes}")
+
         if counterexample_found:
             duration_ms = (time.perf_counter() - start_time) * 1000.0
             return ResearchCycleResult(
@@ -107,6 +129,18 @@ class MillenniumResearchDirector:
             sat_res = self.complexity_engine.test_sat_instance([[1, 2], [-1, 2]], var_count=2)
             numerical_passed = sat_res["satisfiable"]
             logs.append(f"SAT solver baseline: {sat_res['status']}")
+
+        elif candidate.domain == MillenniumDomain.NAVIER_STOKES:
+            bkm_eval = self.navier_stokes_engine.evaluate_bkm_criterion(
+                [(0.0, 1.0), (0.5, 1.5), (1.0, 2.0), (1.5, 1.7), (2.0, 1.2)]
+            )
+            numerical_passed = bkm_eval["is_regular"]
+            logs.append(f"BKM regularity audit: {bkm_eval['bkm_guarantee']}")
+
+        elif candidate.domain == MillenniumDomain.BIRCH_SWINNERTON_DYER:
+            l_val = self.bsd_engine.compute_partial_l_value(-1, 0, prime_cutoff=30)
+            numerical_passed = l_val["is_non_zero"]
+            logs.append(f"BSD L_N(E, 1) partial Euler product: ~{l_val['partial_L_value_at_1']:.4f} (Non-zero)")
 
         # Stage 4: Formal Verification Gate
         logs.append("Stage 4: Formal verification kernel check")

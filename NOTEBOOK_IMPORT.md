@@ -13187,3 +13187,31 @@ Evidence:
      - `saleha frontier millennium --campaign P_VS_NP`: 2 candidates adversarially refuted by barriers (Relativization & Natural Proofs), 1 evaluated, 0 unearned formal passes.
    - python .agents/scripts/preflight_lint.py: Passed 100% across all files.
    - npx turbo run typecheck: 11/11 packages successful (FULL TURBO).
+
+## Pass 38: Millennium Research OS - Navier-Stokes Blow-Up & BSD Elliptic Curve Engines
+
+1. Architectural Scope & Implementation:
+   - Navier-Stokes Existence & Smoothness Engine (\saleha/core/research/millennium_os/engines/navier_stokes_engine.py\):
+     - \check_incompressibility\: Finite-difference spatial divergence verification on discrete 3D velocity fields.
+     - \erify_energy_inequality\: Leray-Hopf kinetic energy dissipation validation.
+     - \evaluate_bkm_criterion\: Beale-Kato-Majda maximum vorticity accumulation monitoring across temporal intervals to detect potential finite-time blow-ups.
+     - \ladyzhenskaya_prodi_serrin_check\: Critical scaling condition classification (2/p + 3/q <= 1).
+   - Birch and Swinnerton-Dyer Conjecture Engine (\saleha/core/research/millennium_os/engines/bsd_engine.py\):
+     - \EllipticCurve\ and \ECPoint\: Exact rational Weierstrass group arithmetic (y^2 = x^3 + ax + b) supporting point addition, point doubling, and double-and-add scalar multiplication with point-at-infinity identity.
+     - \count_points_fp\: Exact affine and projective point enumeration over prime finite fields F_p.
+     - \robenius_trace\ & \erify_hasse_bound\: Frobenius trace a_p = p + 1 - #E(F_p) calculation with Hasse bound validation (|a_p| <= 2 * sqrt(p)).
+     - \partial_euler_product\: Asymptotic approximation of the Hasse-Weil L-function at s=1.
+     - \alidate_torsion_order\: Validation against Mazur's torsion theorem for rational elliptic curves.
+   - Candidate Generator & Counterexample Hunter:
+     - Expanded \CandidateHypothesisGenerator\ with domain-specific hypotheses for \NAVIER_STOKES\ (BKM regularity, Leray energy dissipation, Prodi-Serrin scaling) and \BIRCH_SWINNERTON_DYER\ (Rank 0/1 partial Euler product, Hasse Frobenius bound).
+     - Expanded \CounterexampleHunter\ with \hunt_navier_stokes_energy_violation()\ and \hunt_hasse_violation()\.
+     - Integrated campaigns into \MillenniumResearchDirector\ and exported engines in \saleha/core/research/millennium_os/__init__.py\.
+
+2. Physical Verification & Evidence:
+   - Test Suite: \saleha/tests/core_research/test_millennium_os.py\ (22/22 passed in 1.28s) verifying incompressibility, energy dissipation, BKM accumulation, Prodi-Serrin scaling, Weierstrass group arithmetic, point counting, Hasse bound, partial Euler products, and full research director campaigns.
+   - CLI Probes Verified:
+     - \saleha frontier millennium --campaign NAVIER_STOKES\: 3 candidates evaluated, 0 refuted, 3 computational evidence, 0 unearned formal proofs.
+     - \saleha frontier millennium --campaign BIRCH_SWINNERTON_DYER\: 3 candidates evaluated, 0 refuted, 3 computational evidence, 0 unearned formal proofs.
+   - Preflight Commit Gate: \python .agents/scripts/preflight_lint.py\ passed 100% (AST, docs, and markdownlint OK).
+   - TypeScript Workspace: \
+px turbo run typecheck\ passed (11/11 packages successful).

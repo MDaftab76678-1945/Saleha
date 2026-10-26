@@ -156,7 +156,148 @@ def test_candidate_generator_all_domains() -> None:
     assert poincare_cands[0].formal_proof_term is not None
 
     ns_cands = CandidateHypothesisGenerator.generate_candidates(MillenniumDomain.NAVIER_STOKES)
-    assert len(ns_cands) == 1
+    assert len(ns_cands) == 3
+    assert any(c.id == "ns_bkm_regularity" for c in ns_cands)
+
+    bsd_cands = CandidateHypothesisGenerator.generate_candidates(MillenniumDomain.BIRCH_SWINNERTON_DYER)
+    assert len(bsd_cands) == 3
+    assert any(c.id == "bsd_rank_0_criterion" for c in bsd_cands)
+
+
+def test_navier_stokes_engine_incompressibility_and_energy() -> None:
+    from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
+
+    engine = NavierStokesEngine(default_viscosity=0.01)
+
+    # 1. Solenoidal field: u = (y, -x, 0) -> du/dx = 0, dv/dy = 0, dw/dz = 0 -> div = 0
+    solenoidal = lambda x, y, z: (y, -x, 0.0)
+    grid = [(0.0, 0.0, 0.0), (1.0, 1.0, 1.0), (2.0, -1.0, 0.5)]
+    incomp_res = engine.check_incompressibility(solenoidal, grid)
+    assert incomp_res["is_solenoidal"] is True
+    assert incomp_res["max_divergence"] < 1e-5
+
+    # 2. Divergent field: u = (x, y, z) -> div = 3 != 0
+    divergent = lambda x, y, z: (x, y, z)
+    div_res = engine.check_incompressibility(divergent, grid)
+    assert div_res["is_solenoidal"] is False
+    assert div_res["max_divergence"] > 2.0
+
+    # 3. Energy inequality satisfaction (dissipative flow)
+    energy_ok = engine.verify_energy_inequality(initial_energy=10.0, current_energy=8.0, dissipation_integral=50.0)
+    assert energy_ok["satisfied"] is True
+    assert energy_ok["monotonically_decaying"] is True
+
+    # 4. Energy inequality violation (energy creation: 10.0 initial, 15.0 current)
+    energy_bad = engine.verify_energy_inequality(initial_energy=10.0, current_energy=15.0, dissipation_integral=10.0)
+    assert energy_bad["satisfied"] is False
+    assert energy_bad["monotonically_decaying"] is False
+
+
+def test_navier_stokes_bkm_and_prodi_serrin() -> None:
+    from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
+
+    engine = NavierStokesEngine(default_viscosity=1e-3)
+
+    # BKM evaluation on bounded regular flow
+    vorticity_history = [(0.0, 1.0), (1.0, 2.0), (2.0, 1.5)]
+    bkm = engine.evaluate_bkm_criterion(vorticity_history)
+    assert bkm["is_regular"] is True
+    assert bkm["integrated_vorticity"] > 0.0
+    assert "Beale-Kato-Majda" in bkm["bkm_guarantee"]
+
+    # Prodi-Serrin scaling check
+    subcrit = engine.ladyzhenskaya_prodi_serrin_check(p_time=4.0, q_space=4.0)  # 2/4 + 3/4 = 1.25 (supercritical)
+    assert subcrit["is_regularity_class"] is False
+
+    critical = engine.ladyzhenskaya_prodi_serrin_check(p_time=4.0, q_space=6.0)  # 2/4 + 3/6 = 0.5 + 0.5 = 1.0 (critical)
+    assert critical["is_regularity_class"] is True
+    assert "Critical" in critical["classification"]
+
+
+def test_bsd_elliptic_curve_group_law() -> None:
+    from saleha.core.research.millennium_os.engines.bsd_engine import EllipticCurve, ECPoint
+
+    # Curve y^2 = x^3 - x (A = -1, B = 0), discriminant Δ = -16(-4) = 64 != 0
+    curve = EllipticCurve(a=-1, b=0)
+    p_inf = ECPoint(is_infinity=True)
+
+    # Known rational 2-torsion points on y^2 = x^3 - x: (0, 0), (1, 0), (-1, 0)
+    p0 = ECPoint(x=0.0, y=0.0, is_infinity=False)
+    p1 = ECPoint(x=1.0, y=0.0, is_infinity=False)
+    p_minus1 = ECPoint(x=-1.0, y=0.0, is_infinity=False)
+
+    assert curve.contains_point(p0) is True
+    assert curve.contains_point(p1) is True
+    assert curve.contains_point(p_minus1) is True
+
+    # Identity law: P + O = P
+    assert curve.add_points(p0, p_inf) == p0
+    assert curve.add_points(p_inf, p0) == p0
+
+    # 2-torsion doubling: 2 * (0, 0) = O
+    double_p0 = curve.scalar_multiply(2, p0)
+    assert double_p0.is_infinity is True
+
+    # Addition of two 2-torsion points: (0, 0) + (1, 0) = (-1, 0)
+    sum_pts = curve.add_points(p0, p1)
+    assert abs(sum_pts.x - (-1.0)) < 1e-6
+    assert abs(sum_pts.y - 0.0) < 1e-6
+
+
+def test_bsd_point_counting_hasse_and_partial_l() -> None:
+    from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine
+
+    # Curve y^2 = x^3 - x over F_3:
+    # x=0 -> y^2=0 (1 pt: (0,0))
+    # x=1 -> y^2=0 (1 pt: (1,0))
+    # x=2 -> y^2=8=2 mod 3 (no residues since y^2 mod 3 in {0, 1})
+    # plus point at infinity O -> total 4 points
+    pts_3 = BsdEngine.count_points_fp(a=-1, b=0, p=3)
+    assert pts_3 == 4
+    ap_3 = BsdEngine.compute_ap(a=-1, b=0, p=3)
+    assert ap_3 == 3 + 1 - 4  # 0
+
+    # Hasse bound holds across primes
+    for p in [2, 3, 5, 7, 11, 13, 17, 19]:
+        holds, ap, bound = BsdEngine.verify_hasse_bound(a=-1, b=0, p=p)
+        assert holds is True
+        assert abs(ap) <= bound
+
+    # Partial L-value at s=1 for y^2 = x^3 - x (rank 0, L(E, 1) != 0)
+    l_res = BsdEngine.compute_partial_l_value(a=-1, b=0, prime_cutoff=40)
+    assert l_res["is_non_zero"] is True
+    assert l_res["partial_L_value_at_1"] > 0.1
+
+    # Mazur torsion audit
+    assert BsdEngine.audit_mazur_torsion(4)["is_admissible_by_mazur"] is True
+    assert BsdEngine.audit_mazur_torsion(11)["is_admissible_by_mazur"] is False
+    assert BsdEngine.audit_mazur_torsion(17)["is_admissible_by_mazur"] is False
+
+
+def test_counterexample_hunter_ns_and_bsd() -> None:
+    ns_rep = CounterexampleHunter.hunt_navier_stokes_energy_violation(num_trials=25)
+    assert ns_rep.counterexample_found is False
+    assert ns_rep.samples_checked == 25
+
+    hasse_rep = CounterexampleHunter.hunt_hasse_violation(max_prime=30)
+    assert hasse_rep.counterexample_found is False
+    assert hasse_rep.samples_checked > 0
+
+
+def test_research_director_ns_and_bsd_campaigns() -> None:
+    director = MillenniumResearchDirector()
+
+    # Navier-Stokes campaign
+    ns_rep = director.run_automated_campaign(MillenniumDomain.NAVIER_STOKES, max_candidates=1)
+    assert ns_rep["domain"] == "NAVIER_STOKES"
+    assert ns_rep["candidates_evaluated"] == 1
+    assert ns_rep["computational_evidence_count"] == 1
+
+    # BSD campaign
+    bsd_rep = director.run_automated_campaign(MillenniumDomain.BIRCH_SWINNERTON_DYER, max_candidates=1)
+    assert bsd_rep["domain"] == "BIRCH_SWINNERTON_DYER"
+    assert bsd_rep["candidates_evaluated"] == 1
+    assert bsd_rep["computational_evidence_count"] == 1
 
 
 def test_counterexample_hunter_sigma_function() -> None:
@@ -224,4 +365,5 @@ def test_cli_frontier_millennium_campaign_json() -> None:
     assert data["domain"] == "RIEMANN_HYPOTHESIS"
     assert "hunter_scans" in data
     assert "cycle_results" in data
+
 

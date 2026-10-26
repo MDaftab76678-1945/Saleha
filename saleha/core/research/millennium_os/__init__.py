@@ -20,6 +20,8 @@ from saleha.core.research.millennium_os.counterexample_hunter import Counterexam
 from saleha.core.research.millennium_os.research_director import MillenniumResearchDirector
 from saleha.core.research.millennium_os.engines.complexity_engine import ComplexityEngine
 from saleha.core.research.millennium_os.engines.poincare_engine import PoincareBenchmarkEngine
+from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
+from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine, EllipticCurve, ECPoint
 
 __all__ = [
     "MillenniumDomain",
@@ -35,4 +37,8 @@ __all__ = [
     "HunterScanReport",
     "ComplexityEngine",
     "PoincareBenchmarkEngine",
+    "NavierStokesEngine",
+    "BsdEngine",
+    "EllipticCurve",
+    "ECPoint",
 ]
