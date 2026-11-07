@@ -145,6 +145,11 @@ class CrossDomainIsomorphismMapper:
     ]
 
     @classmethod
+    def list_all_bridges(cls) -> List[DomainBridge]:
+        """Return all pre-configured cross-domain structural isomorphism bridges."""
+        return list(cls.BRIDGES)
+
+    @classmethod
     def get_bridges_for_domain(cls, domain: MillenniumDomain) -> List[DomainBridge]:
         """Find all structural bridges connecting a given domain to other Millennium problems."""
         return [

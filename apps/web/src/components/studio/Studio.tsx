@@ -11,6 +11,7 @@ import { SettingsView, ThemePref } from "./SettingsView";
 import { SwarmView } from "./SwarmView";
 import { MetricsView } from "./MetricsView";
 import { ApiKeysView } from "./ApiKeysView";
+import { MillenniumView } from "./MillenniumView";
 import { Sidebar, View } from "./Sidebar";
 import { ApiKeyModal, ErrorNote, FONT, GetCodeModal, Mark, PALETTES, ThemeContext } from "./ui";
 import { SalehaLogo } from "./SalehaLogo";
@@ -287,6 +288,8 @@ export function Studio({ connection, onConnectionChange, onUnauthorized, engine,
     );
   } else if (view === "metrics") {
     main = <MetricsView connection={connection} />;
+  } else if (view === "millennium") {
+    main = <MillenniumView connection={connection} />;
   } else if (view === "apikeys") {
     main = <ApiKeysView />;
   } else if (view === "chat" && current) {
@@ -318,6 +321,7 @@ export function Studio({ connection, onConnectionChange, onUnauthorized, engine,
           onAgents={() => setView("agents")}
           onFix={() => newChat("fix")}
           onSwarm={() => setView("swarm")}
+          onMillennium={() => setView("millennium")}
           onMetrics={() => setView("metrics")}
           onApiKeys={() => setView("apikeys")}
           onSettings={() => setView("settings")}
@@ -355,6 +359,7 @@ export function Studio({ connection, onConnectionChange, onUnauthorized, engine,
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 12.5, color: palette.textFaint, fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.06em" }}>
                   {view === "swarm" ? "Autonomous Swarm" :
+                   view === "millennium" ? "Millennium Research OS" :
                    view === "metrics" ? "Telemetry & Safety" :
                    view === "apikeys" ? "Developer Gateway" :
                    view === "agents" ? "Agent Roster" :
@@ -365,6 +370,7 @@ export function Studio({ connection, onConnectionChange, onUnauthorized, engine,
                 <span style={{ fontSize: 14, fontWeight: 600, color: palette.text }}>
                   {view === "chat" && current ? current.title :
                    view === "swarm" ? "BFT Consensus Topology" :
+                   view === "millennium" ? "Formal Prover & CEGIS" :
                    view === "metrics" ? "Command Center" :
                    view === "apikeys" ? "Access Credentials" :
                    view === "agents" ? "Active Specialists" :

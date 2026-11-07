@@ -1,12 +1,12 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Activity, BarChart3, Bot, ChevronsUpDown, Key, Moon, MoreHorizontal, PanelLeft, Plus, Search, Settings, Sun, Trash2, Wrench, X } from "lucide-react";
+import { Activity, BarChart3, Bot, ChevronsUpDown, Compass, Key, Moon, MoreHorizontal, PanelLeft, Plus, Search, Settings, Sun, Trash2, Wrench, X } from "lucide-react";
 import type { Chat } from "./chats";
 import { FONT, IconButton, Mark, Menu, MenuItem, useTheme } from "./ui";
 import { SalehaLogo } from "./SalehaLogo";
 
-export type View = "home" | "chat" | "swarm" | "metrics" | "apikeys" | "agents" | "settings";
+export type View = "home" | "chat" | "swarm" | "metrics" | "apikeys" | "agents" | "settings" | "millennium";
 
 function NavRow({ icon, label, active, onClick, strong }: { icon: React.ReactNode; label: string; active?: boolean; onClick: () => void; strong?: boolean }) {
   const t = useTheme();
@@ -54,6 +54,7 @@ function ChatRow({ chat, active, onOpen, onDelete }: { chat: Chat; active: boole
 export function Sidebar(p: {
   collapsed: boolean; setCollapsed: (v: boolean) => void; view: View; fixMode: boolean; currentChatId: string; chats: Chat[];
   onNew: () => void; onAgents: () => void; onFix: () => void; onSwarm: () => void; onMetrics: () => void; onApiKeys: () => void; onSettings: () => void;
+  onMillennium: () => void;
   onOpenChat: (id: string) => void; onDeleteChat: (id: string) => void;
   statusOk: boolean; statusLabel: string; dark: boolean; toggleDark: () => void;
 }) {
@@ -78,6 +79,7 @@ export function Sidebar(p: {
         {topIcons}
         <IconButton title="New chat" onClick={p.onNew}><Plus size={18} strokeWidth={1.8} /></IconButton>
         <IconButton title="Swarm DAG" active={p.view === "swarm"} onClick={p.onSwarm}><Bot size={18} strokeWidth={1.7} /></IconButton>
+        <IconButton title="Millennium OS" active={p.view === "millennium"} onClick={p.onMillennium}><Compass size={18} strokeWidth={1.7} /></IconButton>
         <IconButton title="Metrics & Safety" active={p.view === "metrics"} onClick={p.onMetrics}><BarChart3 size={18} strokeWidth={1.7} /></IconButton>
         <IconButton title="API Keys" active={p.view === "apikeys"} onClick={p.onApiKeys}><Key size={18} strokeWidth={1.7} /></IconButton>
         <IconButton title="Fix tests" onClick={p.onFix}><Wrench size={17} strokeWidth={1.7} /></IconButton>
@@ -98,6 +100,7 @@ export function Sidebar(p: {
         <NavRow strong icon={<span style={{ width: 22, height: 22, borderRadius: "50%", background: t.selected, display: "grid", placeItems: "center" }}><Plus size={15} strokeWidth={2} /></span>}
           label="New prompt" active={p.view === "home" && !p.fixMode} onClick={p.onNew} />
         <NavRow icon={<Bot size={17} strokeWidth={1.7} />} label="Autonomous Swarm" active={p.view === "swarm"} onClick={p.onSwarm} />
+        <NavRow icon={<Compass size={17} strokeWidth={1.7} />} label="Millennium OS" active={p.view === "millennium"} onClick={p.onMillennium} />
         <NavRow icon={<BarChart3 size={17} strokeWidth={1.7} />} label="Metrics & Telemetry" active={p.view === "metrics"} onClick={p.onMetrics} />
         <NavRow icon={<Key size={17} strokeWidth={1.7} />} label="API Keys & Gateway" active={p.view === "apikeys"} onClick={p.onApiKeys} />
         <NavRow icon={<Wrench size={17} strokeWidth={1.7} />} label="Fix repository" active={p.view === "home" && p.fixMode} onClick={p.onFix} />

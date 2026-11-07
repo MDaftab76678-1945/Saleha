@@ -436,6 +436,8 @@ _MOD_TO_SUBPACKAGE = {
     "lossless_semantic_tree": "cognitive", "syntax_code_graph": "cognitive",
     "differentiable_smt_verifier": "verification", "topological_persistence_kernel": "research",
     "cgfuse_neural_symbolic": "training", "minkowski_spacetime_evolution": "research",
+    "evidence_graph": "verification", "semantic_bridge": "verification",
+    "fencing_token": "swarm", "dynamic_topology_router": "swarm",
 }
 
 

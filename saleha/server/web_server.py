@@ -512,6 +512,11 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
             if agents_api.handle_get(self, path, parsed):
                 return
 
+        if path.startswith("/api/research/millennium/"):
+            from saleha.server import millennium_api
+            if millennium_api.handle_get(self, path, parsed):
+                return
+
         if self._handle_collab_get(path, parsed):
             return
 
@@ -997,6 +1002,11 @@ class SalehaAPIHandler(BaseHTTPRequestHandler):
             from saleha.server import agents_api
             agents_api.tool_store()
             if agents_api.handle_post(self, path, parsed, payload):
+                return
+
+        if path.startswith("/api/research/millennium/"):
+            from saleha.server import millennium_api
+            if millennium_api.handle_post(self, path, parsed, payload):
                 return
 
         if path == "/api/settings/providers":

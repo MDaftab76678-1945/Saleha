@@ -38,6 +38,17 @@ from saleha.core.research.millennium_os.formal_exporter import (
     FormalKernelExporter,
     LeanExportResult,
 )
+from saleha.core.research.millennium_os.cegis_engine import (
+    MillenniumCegisEngine,
+    CegisIterationRecord,
+    CegisSynthesisResult,
+)
+from saleha.core.research.millennium_os.autonomous_prover import (
+    AutonomousConjectureProver,
+    AutonomousProverStepRecord,
+    VerifiedConjectureReceipt,
+    AutonomousProverReport,
+)
 
 __all__ = [
     "MillenniumDomain",
@@ -69,6 +80,13 @@ __all__ = [
     "MutationOperator",
     "FormalKernelExporter",
     "LeanExportResult",
+    "MillenniumCegisEngine",
+    "CegisIterationRecord",
+    "CegisSynthesisResult",
+    "AutonomousConjectureProver",
+    "AutonomousProverStepRecord",
+    "VerifiedConjectureReceipt",
+    "AutonomousProverReport",
 ]
 
 

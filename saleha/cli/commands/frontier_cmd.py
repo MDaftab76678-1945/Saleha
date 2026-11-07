@@ -566,6 +566,25 @@ frontier_group.add_command(slh_cmd, name="zeta")
     "YANG_MILLS",
     "POINCARE_BENCHMARK",
 ]), default=None, help="Export domain theorem specification to formal Lean 4 Mathlib code")
+@click.option("--cegis", "cegis_spec", type=click.Choice([
+    "YANG_MILLS_BPS_BOUND",
+    "BSD_HASSE_BOUND",
+    "NAVIER_STOKES_ENERGY_DECAY",
+    "HODGE_LEFSCHETZ_BOUND",
+    "RIEMANN_ROBIN_BOUND",
+    "P_VS_NP_BARRIER_FRACTION",
+    "POINCARE_PERELMAN_ENTROPY",
+]), default=None, help="Execute Counterexample-Guided Inductive Synthesis (CEGIS) loop with Z3 and Lean 4")
+@click.option("--prove", "prove_domain", type=click.Choice([
+    "ALL",
+    "RIEMANN_HYPOTHESIS",
+    "P_VS_NP",
+    "NAVIER_STOKES",
+    "BIRCH_SWINNERTON_DYER",
+    "HODGE_CONJECTURE",
+    "YANG_MILLS",
+    "POINCARE_BENCHMARK",
+]), default=None, help="Execute autonomous conjecture proving loop (isomorphism mapping + evolution + CEGIS + Lean 4)")
 @click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
 def millennium_cmd(
     list_all: bool,
@@ -574,6 +593,8 @@ def millennium_cmd(
     campaign_domain: Optional[str],
     discover_domain: Optional[str],
     export_lean_domain: Optional[str],
+    cegis_spec: Optional[str],
+    prove_domain: Optional[str],
     as_json: bool,
 ) -> None:
     """Execute Millennium Research OS v0.2 multi-domain mathematical research platform."""
@@ -586,12 +607,14 @@ def millennium_cmd(
         HypothesisEvolutionEngine,
         FormalKernelExporter,
         CandidateHypothesisGenerator,
+        MillenniumCegisEngine,
+        AutonomousConjectureProver,
     )
 
     director = MillenniumResearchDirector()
     problems = MillenniumRegistry.get_all_problems()
 
-    if list_all or (not benchmark and not cycle_domain and not campaign_domain and not discover_domain and not export_lean_domain):
+    if list_all or (not benchmark and not cycle_domain and not campaign_domain and not discover_domain and not export_lean_domain and not cegis_spec and not prove_domain):
         if as_json:
             click.echo(json.dumps([p.to_dict() for p in problems.values()], indent=2))
             return
@@ -711,6 +734,77 @@ def millennium_cmd(
         ))
         return
 
+    if cegis_spec:
+        cegis_res = director.run_cegis_verification(cegis_spec)
+        if as_json:
+            click.echo(json.dumps(cegis_res, indent=2))
+            return
+
+        c_table = Table(title=f"CEGIS Mathematical Synthesis & SMT Proof ({cegis_spec})", border_style="green")
+        c_table.add_column("Synthesis Property", style="bold green")
+        c_table.add_column("Outcome", style="white")
+
+        c_table.add_row("Specification", str(cegis_res["spec_name"]))
+        c_table.add_row("Domain", str(cegis_res["domain"]))
+        c_table.add_row(
+            "SMT Formal Verification",
+            "[green]VERIFIED (UNSAT)[/green]" if cegis_res["verified"] else "[red]UNVERIFIED[/red]",
+        )
+        c_table.add_row("Certified Parameter Bound", str(cegis_res["certified_parameter"]))
+        c_table.add_row("Synthesis Iterations", str(cegis_res["iterations_count"]))
+        c_table.add_row("Counterexamples Refuted", str(cegis_res["counterexamples_count"]))
+        hash_str = str(cegis_res["proof_receipt_hash"])[:16] + "..." if cegis_res["proof_receipt_hash"] else "None"
+        c_table.add_row("Proof Receipt SHA256", hash_str)
+        c_table.add_row("Execution Duration", f"{cegis_res['total_duration_ms']:.2f} ms")
+        console.print(c_table)
+
+        if cegis_res.get("lean4_export"):
+            console.print(Panel(
+                cegis_res["lean4_export"],
+                title="[bold cyan]Synthesized Lean 4 / Mathlib Theorem[/bold cyan]",
+                border_style="cyan",
+            ))
+        return
+
+    if prove_domain:
+        target_domains = None
+        if prove_domain != "ALL":
+            target_domains = [MillenniumDomain(prove_domain)]
+        prover_rep = director.run_autonomous_proving_campaign(target_domains=target_domains, generations=2)
+        if as_json:
+            click.echo(json.dumps(prover_rep, indent=2))
+            return
+
+        p_table = Table(title=f"Autonomous Conjecture Proving Campaign ({prove_domain})", border_style="bold green")
+        p_table.add_column("Campaign Metric", style="bold green")
+        p_table.add_column("Result", style="white")
+
+        p_table.add_row("Campaign ID", str(prover_rep["campaign_id"]))
+        p_table.add_row("Domains Analyzed", ", ".join(prover_rep["target_domains"]))
+        p_table.add_row("Hypotheses Evolved", str(prover_rep["hypotheses_generated"]))
+        p_table.add_row("Counterexamples Refuted", str(prover_rep["counterexamples_refuted"]))
+        p_table.add_row("Theorems Certified (UNSAT)", f"[bold green]{prover_rep['theorems_proved']}[/bold green]")
+        p_table.add_row("Total Campaign Duration", f"{prover_rep['total_duration_ms']:.2f} ms")
+        console.print(p_table)
+
+        if prover_rep["verified_receipts"]:
+            r_table = Table(title="Formally Verified Theorems & Cryptographic Proof Receipts", border_style="cyan")
+            r_table.add_column("Theorem ID", style="bold cyan")
+            r_table.add_column("Domain", style="yellow")
+            r_table.add_column("Certified Bound", style="green")
+            r_table.add_column("Proof Receipt SHA256", style="magenta")
+            r_table.add_column("Machine Checked", style="white")
+
+            for rec in prover_rep["verified_receipts"]:
+                r_table.add_row(
+                    str(rec["conjecture_id"]),
+                    str(rec["domain"]),
+                    str(rec["certified_parameter"]),
+                    str(rec["proof_receipt_hash"])[:16] + "...",
+                    "[green]YES (No sorry)[/green]" if rec["is_machine_checked"] else "[yellow]CONDITIONAL[/yellow]",
+                )
+            console.print(r_table)
+        return
 
     if cycle_domain:
         domain_enum = MillenniumDomain(cycle_domain)

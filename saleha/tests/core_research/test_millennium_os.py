@@ -250,6 +250,7 @@ def test_bsd_elliptic_curve_group_law() -> None:
 
     # Addition of two 2-torsion points: (0, 0) + (1, 0) = (-1, 0)
     sum_pts = curve.add_points(p0, p1)
+    assert sum_pts.x is not None and sum_pts.y is not None
     assert abs(sum_pts.x - (-1.0)) < 1e-6
     assert abs(sum_pts.y - 0.0) < 1e-6
 
@@ -586,6 +587,112 @@ def test_cli_frontier_millennium_discover_and_export_json() -> None:
     assert data_exp["export"]["domain"] == "YANG_MILLS"
     assert "theorem" in data_exp["export"]["lean_code"]
     assert "soundness_audit" in data_exp
+
+
+def test_cegis_engine_yang_mills_bps_synthesis() -> None:
+    from saleha.core.research.millennium_os.cegis_engine import MillenniumCegisEngine
+
+    engine = MillenniumCegisEngine()
+    res = engine.synthesize("YANG_MILLS_BPS_BOUND", max_iterations=5, initial_guess=50.0)
+
+    assert res.spec_name == "YANG_MILLS_BPS_BOUND"
+    assert res.domain.value == "YANG_MILLS"
+    assert res.verified is True
+    assert res.certified_parameter is not None
+    assert abs(res.certified_parameter - (4.0 * (math.pi**2))) < 0.05
+    assert len(res.accumulated_counterexamples) >= 1
+    assert res.lean4_export is not None
+    assert "theorem yang_mills_bps_cegis_certified" in res.lean4_export
+    assert res.proof_receipt_hash is not None
+
+
+def test_cegis_engine_bsd_hasse_and_ns_energy() -> None:
+    from saleha.core.research.millennium_os.cegis_engine import MillenniumCegisEngine
+
+    engine = MillenniumCegisEngine()
+
+    # BSD Hasse bound
+    bsd_res = engine.synthesize("BSD_HASSE_BOUND", max_iterations=5, initial_guess=1.0)
+    assert bsd_res.verified is True
+    assert bsd_res.certified_parameter == 2.0
+    assert len(bsd_res.accumulated_counterexamples) >= 1
+    assert bsd_res.lean4_export is not None
+    assert "theorem bsd_hasse_cegis_certified" in bsd_res.lean4_export
+
+    # Navier-Stokes Energy Decay
+    ns_res = engine.synthesize("NAVIER_STOKES_ENERGY_DECAY", max_iterations=5, initial_guess=0.7)
+    assert ns_res.verified is True
+    assert ns_res.certified_parameter == 1.0
+    assert len(ns_res.accumulated_counterexamples) >= 1
+    assert ns_res.lean4_export is not None
+    assert "theorem navier_stokes_energy_cegis_certified" in ns_res.lean4_export
+
+
+def test_cegis_engine_hodge_and_robin() -> None:
+    from saleha.core.research.millennium_os.cegis_engine import MillenniumCegisEngine
+
+    engine = MillenniumCegisEngine()
+
+    # Hodge Lefschetz bound
+    hodge_res = engine.synthesize("HODGE_LEFSCHETZ_BOUND", max_iterations=5, initial_guess=0.5)
+    assert hodge_res.verified is True
+    assert hodge_res.certified_parameter == 1.0
+    assert len(hodge_res.accumulated_counterexamples) >= 1
+
+    # Riemann Robin bound
+    robin_res = engine.synthesize("RIEMANN_ROBIN_BOUND", max_iterations=5, initial_guess=1.2)
+    assert robin_res.verified is True
+    assert robin_res.certified_parameter is not None
+    assert abs(robin_res.certified_parameter - math.exp(0.5772156649)) < 0.05
+
+
+def test_cli_frontier_millennium_cegis_json() -> None:
+    runner = CliRunner()
+    res = runner.invoke(cli, ["frontier", "millennium", "--cegis", "YANG_MILLS_BPS_BOUND", "--json"])
+    assert res.exit_code == 0
+    data = json.loads(res.output)
+    assert data["spec_name"] == "YANG_MILLS_BPS_BOUND"
+    assert data["verified"] is True
+    assert data["certified_parameter"] is not None
+    assert data["proof_receipt_hash"] is not None
+
+
+def test_autonomous_conjecture_prover_campaign() -> None:
+    from saleha.core.research.millennium_os.autonomous_prover import AutonomousConjectureProver
+    from saleha.core.research.millennium_os.contracts import MillenniumDomain
+
+    prover = AutonomousConjectureProver()
+    rep = prover.run_conjecture_proving_campaign(
+        target_domains=[MillenniumDomain.YANG_MILLS, MillenniumDomain.NAVIER_STOKES],
+        generations=1,
+    )
+
+    assert rep.campaign_id.startswith("campaign_auto_prover_")
+    assert len(rep.target_domains) == 2
+    assert rep.theorems_proved == 2
+    assert len(rep.verified_receipts) == 2
+    assert rep.hypotheses_generated >= 2
+    assert len(rep.step_records) >= 6
+
+    # Verify receipt authenticity
+    for receipt in rep.verified_receipts:
+        assert receipt.is_machine_checked is True
+        assert "theorem" in receipt.lean4_theorem_code
+        assert len(receipt.proof_receipt_hash) == 64  # SHA256 length
+
+
+def test_cli_frontier_millennium_prove_json() -> None:
+    runner = CliRunner()
+    res = runner.invoke(cli, ["frontier", "millennium", "--prove", "YANG_MILLS", "--json"])
+    assert res.exit_code == 0
+    data = json.loads(res.output)
+    assert data["theorems_proved"] >= 1
+    assert data["target_domains"] == ["YANG_MILLS"]
+    assert len(data["verified_receipts"]) >= 1
+    receipt = data["verified_receipts"][0]
+    assert receipt["domain"] == "YANG_MILLS"
+    assert receipt["is_machine_checked"] is True
+    assert len(receipt["proof_receipt_hash"]) == 64
 
 
 

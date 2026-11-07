@@ -28,6 +28,8 @@ from saleha.core.research.millennium_os.engines.yang_mills_engine import YangMil
 from saleha.core.research.millennium_os.candidate_generator import CandidateHypothesisGenerator
 from saleha.core.research.millennium_os.counterexample_hunter import CounterexampleHunter, HunterScanReport
 from saleha.core.research.slh_lab.slh_explorer import SlhExplorer
+from saleha.core.research.millennium_os.cegis_engine import MillenniumCegisEngine
+from saleha.core.research.millennium_os.autonomous_prover import AutonomousConjectureProver
 
 
 class MillenniumResearchDirector:
@@ -43,6 +45,8 @@ class MillenniumResearchDirector:
         self.bsd_engine = BsdEngine()
         self.hodge_engine = HodgeEngine()
         self.yang_mills_engine = YangMillsEngine()
+        self.cegis_engine = MillenniumCegisEngine()
+        self.autonomous_prover = AutonomousConjectureProver(cegis_engine=self.cegis_engine)
 
     def execute_research_cycle(self, candidate: ResearchCandidate) -> ResearchCycleResult:
         """
@@ -260,4 +264,28 @@ class MillenniumResearchDirector:
             "computational_evidence_count": sum(1 for c in cycle_results if c["final_status"] == "COMPUTATIONAL_EVIDENCE"),
             "formally_verified_count": sum(1 for c in cycle_results if c["final_status"] == "FORMALLY_VERIFIED"),
         }
+
+    def run_cegis_verification(
+        self, spec_name: str, max_iterations: int = 10, initial_guess: Optional[float] = None
+    ) -> Dict[str, Any]:
+        """
+        Synthesize parameter bounds and formally verify a Millennium invariant via CEGIS.
+        """
+        res = self.cegis_engine.synthesize(
+            spec_name=spec_name, max_iterations=max_iterations, initial_guess=initial_guess
+        )
+        return res.to_dict()
+
+    def run_autonomous_proving_campaign(
+        self,
+        target_domains: Optional[List[MillenniumDomain]] = None,
+        generations: int = 2,
+    ) -> Dict[str, Any]:
+        """
+        Execute an end-to-end autonomous conjecture proving campaign across domains.
+        """
+        rep = self.autonomous_prover.run_conjecture_proving_campaign(
+            target_domains=target_domains, generations=generations
+        )
+        return rep.to_dict()
 
