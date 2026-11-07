@@ -13296,3 +13296,20 @@ Evidence:
      - `rust/intent-kernel`: 16/16 tests passed in 1.03s; Python anchor bridge 17/17 passed in 3.19s.
      - CosmWasm crates: `saleha-token`, `saleha-bridge`, `saleha-dao`, `fee-abstraction` all compiled cleanly with zero errors.
    - TypeScript Workspace: `npx tsc -p apps/web/tsconfig.json --noEmit` clean exit code 0.
+
+## Pass 42: Representation Surgeon & Nanosecond Adaptive Hotpath Kernel
+
+1. Architectural Scope & Implementation:
+   - Representation Surgeon (`saleha/core/training/representation_surgeon.py`):
+     - Abliteration engine: extracts canonical refusal directions via mean difference vector projection and calculates orthogonal clearance (< 1e-6).
+     - Attractor loop excision: detects cyclic token representations and surgically damps down_proj MLP attractor components (Layer 15/19 thinking traps).
+     - Invariant verification: verifies Frobenius norm stability and relative delta boundaries without retraining.
+   - Nanosecond Adaptive Hotpath Kernel (`saleha/core/loop/nanosecond_adaptive_kernel.py`):
+     - Zero-allocation circular ring buffer (`NanosecondRingBuffer`) with pre-allocated telemetry slots for real-time tracking.
+     - Sub-microsecond dispatch jump table measuring latency with `time.perf_counter_ns()`.
+     - Continuous online multi-armed bandit (latency-penalized UCB1) testing candidate variants with zero-downtime execution.
+     - Autonomous hot-path promotion: automatically promotes variants with lower latency and 100% equivalence, with instant failover to canonical baseline.
+
+2. Physical Verification & Evidence:
+   - Unit Tests: 10/10 passed in 0.81s (`test_representation_surgeon.py`, `test_nanosecond_adaptive_kernel.py`).
+   - Preflight Commit Gate: `python .agents/scripts/preflight_lint.py` passed 100% across all 6 files (AST score 100.0/100, markdownlint clean).

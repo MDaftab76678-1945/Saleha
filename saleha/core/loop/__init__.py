@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from saleha.core.loop.agentic_loop import AgentLoop, LoopResult, LoopStep
 from saleha.core.loop.deliberation_engine import (
@@ -59,7 +59,13 @@ class MakerCheckerLoop(AgentLoop):
     3. Loop Cycle Detection: Detects repetitive tool call ping-pongs and terminates cleanly.
     """
 
-    def __init__(self, *args, critic_agent=None, enable_checkpoints: bool = True, **kwargs):
+    def __init__(
+        self,
+        *args: Any,
+        critic_agent: Optional[Any] = None,
+        enable_checkpoints: bool = True,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.critic_agent = critic_agent
         self.enable_checkpoints = enable_checkpoints
@@ -120,6 +126,10 @@ __all__ = [
     "HolographicStateTensor",
     "SymbolicInterferenceGate",
     "WavefunctionCollapseCertificate",
+    "NanosecondAdaptiveKernel",
+    "NanosecondRingBuffer",
+    "TelemetrySlot",
+    "VariantProfile",
 ]
 
 from saleha.core.loop.harness_squared_engine import (
@@ -139,6 +149,12 @@ from saleha.core.loop.holographic_superposition_engine import (
     SuperpositionEigenstate,
     SymbolicInterferenceGate,
     WavefunctionCollapseCertificate,
+)
+from saleha.core.loop.nanosecond_adaptive_kernel import (
+    NanosecondAdaptiveKernel,
+    NanosecondRingBuffer,
+    TelemetrySlot,
+    VariantProfile,
 )
 from saleha.core.loop import decide, self_loop
 

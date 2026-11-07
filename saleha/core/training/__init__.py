@@ -20,6 +20,14 @@ from saleha.core.training.quantum_cube_surgery import (
     factorize_into_3d_cube,
     get_quantum_cube_classes,
 )
+from saleha.core.training.representation_surgeon import (
+    RepresentationSurgeon,
+    SurgeryReport,
+    compute_refusal_direction,
+    detect_attractor_loop,
+    excise_thinking_loop_trap,
+    project_out_direction,
+)
 from saleha.core.training.rlvr_dataset_ingester import (
     BilingualAnchorDatasetGenerator,
     RLVRDatasetIngester,
@@ -42,10 +50,16 @@ __all__ = [
     "RLVRDatasetIngester",
     "RLVRIngestionResult",
     "RLVRSample",
+    "RepresentationSurgeon",
+    "SurgeryReport",
     "apply_quantum_cube_surgery",
     "compile_golden_ratio_dataset",
+    "compute_refusal_direction",
+    "detect_attractor_loop",
+    "excise_thinking_loop_trap",
     "factorize_into_3d_cube",
     "get_quantum_cube_classes",
+    "project_out_direction",
 ]
 
 
