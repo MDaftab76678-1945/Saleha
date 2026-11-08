@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import math
+import re
 import time
 from dataclasses import dataclass, field
 from typing import List, Optional
@@ -99,6 +100,21 @@ class MCTSSearchEngine:
 
         if seed_code:
             candidates.append(seed_code)
+            # Structural and operator mutations of the target seed code
+            op_pairs = [
+                (" + ", " * "), (" + ", " - "),
+                (" - ", " + "), (" - ", " * "),
+                (" * ", " + "), (" * ", " / "),
+                (" / ", " // "), (" // ", " / "),
+                (" == ", " != "), (" != ", " == "),
+                (" > ", " >= "), (" < ", " <= "),
+                (" >= ", " > "), (" <= ", " < "),
+            ]
+            for old_op, new_op in op_pairs:
+                if old_op in seed_code:
+                    mutated = seed_code.replace(old_op, new_op, 1)
+                    if mutated not in candidates:
+                        candidates.append(mutated)
 
         # 1. Attempt LLM generation if target model is explicitly provided
         if target_model:
@@ -208,7 +224,23 @@ def solve(input_data: Any) -> Dict[str, Any]:
 
         # 3. Ground-Truth Test Sandbox Run
         if test_suite:
-            ok, err = run_in_subprocess(node.code_candidate, test_suite)
+            # Clean local imports and auto-invoke defined test_ functions
+            executable_test = test_suite
+            defined_funcs = re.findall(r"def\s+([a-zA-Z0-9_]+)\s*\(", node.code_candidate)
+            for fn in defined_funcs:
+                executable_test = re.sub(
+                    rf"^\s*from\s+[\w\.]+\s+import\s+.*?\b{fn}\b.*$",
+                    f"# {fn} provided by candidate",
+                    executable_test,
+                    flags=re.MULTILINE,
+                )
+            test_funcs = re.findall(r"def\s+(test_[a-zA-Z0-9_]+)\s*\(", executable_test)
+            if test_funcs:
+                calls = [tf for tf in test_funcs if not re.search(rf"^(?!\s*def\s+)\s*{tf}\(\)", executable_test, re.MULTILINE)]
+                if calls:
+                    executable_test += "\n\n# Auto-invoked test suite\n" + "\n".join(f"{tf}()" for tf in calls) + "\n"
+
+            ok, err = run_in_subprocess(node.code_candidate, executable_test)
             node.passed_tests = ok
             if ok:
                 node.test_error = ""

@@ -217,11 +217,20 @@ class VDDOrchestrator:
             red_exit = cmd_exit
             red_err = cmd_out
             if not active_reproducer:
-                # Synthesize reproducer script from goal and target file
-                active_reproducer = self.synthesizer.generate_template_reproducer(
-                    goal=goal,
-                    target_file=resolved_target,
-                )
+                # Check if test_command cites an existing test script
+                for part in test_command:
+                    cand_test = self.root / part
+                    if cand_test.is_file() and part.endswith(".py"):
+                        try:
+                            active_reproducer = cand_test.read_text(encoding="utf-8")
+                            break
+                        except OSError:
+                            pass
+                if not active_reproducer:
+                    active_reproducer = self.synthesizer.generate_template_reproducer(
+                        goal=goal,
+                        target_file=resolved_target,
+                    )
 
         if not test_command:
             if not active_reproducer:
