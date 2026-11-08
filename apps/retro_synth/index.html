@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Saleha Retro Web Synthesizer</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="synth-container">
+        <header>
+            <h1>Saleha Retro Web Synthesizer</h1>
+            <p class="subtitle">Autonomous 100% Offline Web Audio Engine</p>
+        </header>
+
+        <div class="controls-panel">
+            <div class="control-group">
+                <label>Waveform</label>
+                <select id="waveType">
+                    <option value="sine">Sine (Pure)</option>
+                    <option value="square">Square (Chiptune)</option>
+                    <option value="sawtooth" selected>Sawtooth (Aggressive)</option>
+                    <option value="triangle">Triangle (Soft)</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Filter Cutoff (Hz): <span id="cutoffVal">1200</span></label>
+                <input type="range" id="cutoff" min="100" max="8000" value="1200">
+            </div>
+            <div class="control-group">
+                <label>Volume: <span id="volumeVal">70</span>%</label>
+                <input type="range" id="volume" min="0" max="100" value="70">
+            </div>
+            <div class="control-group button-group">
+                <button id="arpeggiatorBtn" class="action-btn">Toggle Arpeggiator</button>
+            </div>
+        </div>
+
+        <div class="visualizer-box">
+            <canvas id="scopeCanvas" width="700" height="150"></canvas>
+        </div>
+
+        <div class="keyboard" id="pianoKeyboard">
+            <!-- Keys dynamically injected by app.js -->
+        </div>
+
+        <footer>
+            <span>Generated live by Saleha Autonomous Engine</span>
+            <span class="badge">Zero Cloud API Required</span>
+        </footer>
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>

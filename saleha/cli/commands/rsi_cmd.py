@@ -1,0 +1,164 @@
+"""
+CLI: `saleha rsi` -- Autonomous Recursive Self-Improvement (RSI) Engine.
+
+Executes closed-loop multi-generational evolution of runtime algorithms and kernels:
+- MAP-Elites stepping-stone mutation exploration
+- Dual formal SMT equivalence proofs (Z3) and sandbox test execution
+- Atomic hotpath promotion via NanosecondAdaptiveKernel
+- Cryptographic audit trail logging
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Optional
+
+import click
+from rich.panel import Panel
+from rich.table import Table
+
+from saleha.cli.commands import cli, console
+
+
+@cli.group("rsi")
+def rsi_group() -> None:
+    """Autonomous Recursive Self-Improvement (RSI) engine commands."""
+    pass
+
+
+@rsi_group.command("run")
+@click.option("--file", "-f", "target_file", default=None, type=click.Path(exists=True, dir_okay=False), help="Target Python file containing function to self-improve")
+@click.option("--function", "-fn", default="calc", help="Function name to optimize (default: calc)")
+@click.option("--generations", "-g", default=3, type=click.IntRange(1, 20), help="Number of evolutionary generations (default: 3)")
+@click.option("--tests", "-t", default="", help="Inline test code string or path to test file")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON summary")
+def rsi_run_cmd(target_file: Optional[str], function: str, generations: int, tests: str, as_json: bool) -> None:
+    """Run an autonomous Recursive Self-Improvement (RSI) campaign on a function."""
+    from saleha.core.rsi.rsi_engine import RecursiveSelfImprovementEngine
+
+    source_code = ""
+    if target_file:
+        source_code = Path(target_file).read_text(encoding="utf-8")
+    else:
+        # Default representative baseline arithmetic kernel
+        source_code = (
+            f"def {function}(x):\n"
+            f"    # Baseline recursive/arithmetic kernel\n"
+            f"    return x + (10 * 5) - (20 // 4)\n"
+        )
+
+    test_suite = tests
+    if tests and Path(tests).is_file():
+        test_suite = Path(tests).read_text(encoding="utf-8")
+    elif not test_suite:
+        test_suite = (
+            f"def run_tests():\n"
+            f"    assert {function}(5) == 50\n"
+            f"    assert {function}(0) == 45\n"
+        )
+
+    if not as_json:
+        console.print(
+            Panel(
+                f"[bold white]Target Function:[/] [cyan]{function}[/]\n"
+                f"[bold white]Evolutionary Generations:[/] [magenta]{generations}[/]\n"
+                f"[bold white]Verification Gate:[/] [green]Dual SMT Formal Proof (Z3) + Sandbox Execution[/]",
+                title="[bold green]Saleha Recursive Self-Improvement (RSI) Engine[/]",
+                border_style="green",
+                safe_box=True,
+            )
+        )
+
+    engine = RecursiveSelfImprovementEngine(
+        source_code=source_code,
+        test_suite=test_suite,
+        function_name=function,
+    )
+
+    results = engine.run_campaign(generations=generations)
+
+    if as_json:
+        payload = {
+            "function": function,
+            "generations": generations,
+            "final_winner_id": engine.active_winner_id,
+            "final_code": engine.active_code,
+            "results": [
+                {
+                    "generation": r.generation,
+                    "winner_id": r.active_winner_id,
+                    "explored": r.total_candidates_explored,
+                    "verified": r.verified_candidates_count,
+                    "speedup": r.best_speedup_ratio,
+                    "promoted": r.promoted_new_winner,
+                }
+                for r in results
+            ],
+        }
+        click.echo(json.dumps(payload, indent=2))
+        return
+
+    table = Table(title="RSI Generational Progression", safe_box=True, show_header=True)
+    table.add_column("Gen", style="cyan bold", justify="center")
+    table.add_column("Active Winner ID", style="magenta")
+    table.add_column("Variants Explored", justify="center")
+    table.add_column("Verified Clean", justify="center", style="green")
+    table.add_column("Speedup Ratio", justify="right", style="yellow bold")
+    table.add_column("Promoted?", justify="center", style="bold")
+
+    for r in results:
+        promoted_str = "[bold green]YES[/]" if r.promoted_new_winner else "[dim]NO[/]"
+        table.add_row(
+            str(r.generation),
+            r.active_winner_id,
+            str(r.total_candidates_explored),
+            str(r.verified_candidates_count),
+            f"{r.best_speedup_ratio:.2f}x",
+            promoted_str,
+        )
+
+    console.print(table)
+    console.print(f"\n[bold green]Final Evolved Code ([cyan]{engine.active_winner_id}[/]):[/]")
+    console.print(f"```python\n{engine.active_code}\n```")
+
+
+@rsi_group.command("audit")
+@click.option("--limit", "-n", default=10, help="Maximum recent audit records to display (default: 10)")
+def rsi_audit_cmd(limit: int) -> None:
+    """Display the cryptographic audit ledger of recursive self-improvements."""
+    from saleha.core.platform.path_utils import get_saleha_home
+
+    ledger_path = get_saleha_home() / "rsi_audit_ledger.jsonl"
+    if not ledger_path.exists():
+        fallback_path = Path(".saleha") / "rsi_audit_ledger.jsonl"
+        if fallback_path.exists():
+            ledger_path = fallback_path
+        else:
+            console.print("[yellow]No RSI audit records found yet.[/]")
+            return
+
+    lines = ledger_path.read_text(encoding="utf-8").strip().splitlines()
+    recent = lines[-limit:] if limit > 0 else lines
+
+    table = Table(title="RSI Cryptographic Audit Ledger", safe_box=True, show_header=True)
+    table.add_column("Gen", justify="center", style="cyan bold")
+    table.add_column("Winner ID", style="magenta")
+    table.add_column("Speedup", justify="right", style="yellow")
+    table.add_column("Verified / Total", justify="center")
+    table.add_column("SHA-256 Digest", style="dim")
+
+    for raw in reversed(recent):
+        try:
+            entry = json.loads(raw)
+            table.add_row(
+                str(entry.get("generation", "?")),
+                str(entry.get("winner_id", "?")),
+                f"{entry.get('speedup_ratio', 1.0):.2f}x",
+                f"{entry.get('verified_candidates', 0)}/{entry.get('total_candidates', 0)}",
+                entry.get("winner_code_sha256", "")[:16] + "...",
+            )
+        except Exception:
+            pass
+
+    console.print(table)

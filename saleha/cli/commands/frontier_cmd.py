@@ -849,5 +849,66 @@ def millennium_cmd(
         ))
 
 
+@frontier_group.command(name="benchmark")
+@click.option("--domain", "-d", default=None, type=click.Choice(["aime", "gpqa", "arc_agi", "simple_qa", "mmlu_pro", "swe_bench", "frontier_math"]), help="Specific frontier benchmark domain to evaluate")
+@click.option("--model", "-m", default=None, help="Target Ollama model (e.g. qwen2.5-coder:3b)")
+@click.option("--json", "as_json", is_flag=True, help="Output machine-readable JSON")
+def frontier_benchmark_cmd(domain: Optional[str], model: Optional[str], as_json: bool) -> None:
+    """Run Universal Frontier Evaluation across AIME, GPQA, ARC-AGI, SimpleQA, MMLU-Pro, SWE-bench, and FrontierMath."""
+    from saleha.core.harness.frontier_eval_harness import BenchmarkDomain, frontier_eval_harness
+
+    domain_enum = BenchmarkDomain(domain) if domain else None
+    report = frontier_eval_harness.run_suite(domain=domain_enum)
+
+    if as_json:
+        payload = {
+            "domain": report.domain.value if report.domain else "all",
+            "total_tasks": report.total_tasks,
+            "solved_tasks": report.solved_tasks,
+            "pass_rate": report.pass_rate,
+            "refusal_count": report.refusal_count,
+            "hallucination_count": report.hallucination_count,
+            "avg_latency_sec": report.avg_latency_sec,
+            "outcomes": [
+                {
+                    "task_id": o.task_id,
+                    "domain": o.domain.value,
+                    "passed": o.passed,
+                    "candidate": str(o.candidate_answer)[:80],
+                    "formal_proof_verified": o.formal_proof_verified,
+                    "duration_sec": o.duration_sec,
+                    "error": o.error,
+                }
+                for o in report.outcomes
+            ],
+        }
+        click.echo(json.dumps(payload, indent=2))
+        return
+
+    b_table = Table(title=f"Saleha Universal Frontier Benchmark Report ({domain or 'All Domains'})", border_style="cyan")
+    b_table.add_column("Task ID", style="bold cyan")
+    b_table.add_column("Domain", style="dim")
+    b_table.add_column("Result", style="bold")
+    b_table.add_column("Formal Proof", style="magenta")
+    b_table.add_column("Latency", style="yellow")
+
+    for o in report.outcomes:
+        res_str = "[green]PASS[/green]" if o.passed else "[red]FAIL[/red]"
+        proof_str = "[green]Z3-VERIFIED[/green]" if o.formal_proof_verified else "[dim]-[/dim]"
+        b_table.add_row(o.task_id, o.domain.value, res_str, proof_str, f"{o.duration_sec:.3f}s")
+
+    console.print(b_table)
+    console.print(Panel(
+        f"[bold cyan]Pass Rate:[/] [bold green]{report.pass_rate}%[/bold green] ({report.solved_tasks}/{report.total_tasks})\n"
+        f"[bold cyan]Refusals (Honest Refusal Rate):[/] {report.refusal_count}\n"
+        f"[bold cyan]Hallucinations Caught:[/] {report.hallucination_count}\n"
+        f"[bold cyan]Average Latency:[/] {report.avg_latency_sec:.3f}s per task\n"
+        f"[dim]Standards: AIME Olympiad, GPQA PhD Science, ARC-AGI Matrix, SimpleQA Factuality, MMLU-Pro 10-choice, SWE-bench[/dim]",
+        title="[bold green]Frontier Evaluation Summary[/bold green]",
+        border_style="green",
+    ))
+
+
+
 
 

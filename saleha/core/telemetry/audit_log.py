@@ -43,9 +43,12 @@ class AuditLog:
             "success": success,
             "exit_code": exit_code,
         }
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
         return entry
 
     def recent(self, n: int = 20) -> List[Dict[str, Any]]:

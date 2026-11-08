@@ -664,6 +664,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
         "diagnose_causal_fault": '{"file": "<.py file>", "function": "<func name>", "test_code": "<optional reproducer>"}',
         "disassemble_bytecode": '{"path": "<.py file path>", "function": "<optional function name>"}',
         "scale_test_time_search": '{"file": "<.py file path>", "function": "<func name>", "error_feedback": "<optional error trace>"}',
+        "mcts_search": '{"prompt": "<problem description>", "test_code": "<optional python assertions>"}',
+        "synthesize_reproducer": '{"goal": "<bug description>", "target_file": "<optional file path>"}',
+        "verify_blast_radius": '{"modified_file": "<file that was changed>"}',
         "generate_image": '{"prompt": "<visual description>", "width": <int>, "height": <int>, "format": "png|svg|webp"}',
         "silicon_synthesize": '{"spec": "<hardware description>", "target_freq_mhz": <float>, "bit_width": <int>}',
         "planetary_orbit": '{"body": "<earth|mars|moon>", "altitude_km": <float>, "eccentricity": <float>}',
@@ -752,6 +755,15 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 self.test_time_engine = TestTimeComputeEngine(workspace_root=self.root_dir)
             except Exception:
                 self.test_time_engine = None
+
+        try:
+            from saleha.core.loop.nanosecond_adaptive_kernel import NanosecondAdaptiveKernel
+            self.hotpath_kernel = NanosecondAdaptiveKernel(
+                function_name="agent_tool_dispatch",
+                canonical_variant=lambda fn, kw: fn(**kw),
+            )
+        except Exception:
+            self.hotpath_kernel = None
         # Opt-in MCP wiring: when SALEHA_MCP_AUTOSTART names configured
         # servers (e.g. "rea"), start them once per process so their tools
         # are in the registry before the first step. Unset = no-op.
@@ -1669,6 +1681,64 @@ Never invent tool outputs. One block per reply. Be efficient."""
                     f"0 passed all tests. Audit trail: {len(res.audit_trail)} branches logged.")
         except Exception as e:
             return f"test-time search error: {e}"
+
+    def _tool_mcts_search(self, prompt: str, test_code: str = "") -> str:
+        """Execute Monte Carlo Tree Search across candidate branches with ground-truth test execution."""
+        from saleha.core.loop.mcts_search_engine import mcts_search_engine
+        try:
+            target_model = getattr(self.agent, "model_name", None) or "qwen2.5-coder:3b"
+            res = mcts_search_engine.search(
+                prompt,
+                test_suite=test_code if test_code else None,
+                num_branches=4,
+                model=target_model,
+            )
+            if res.verified_clean:
+                return (
+                    f"MCTS search SUCCESS ({res.search_duration_ms:.1f}ms): verified clean winner "
+                    f"({res.passed_branches_count}/{res.total_branches_explored} passed):\n"
+                    f"```python\n{res.winner_code}\n```"
+                )
+            return (
+                f"MCTS search explored {res.total_branches_explored} branches in {res.search_duration_ms:.1f}ms "
+                f"({res.passed_branches_count} passed tests). Best candidate:\n"
+                f"```python\n{res.winner_code}\n```"
+            )
+        except Exception as e:
+            return f"MCTS search error: {e}"
+
+    def _tool_synthesize_reproducer(self, goal: str, target_file: str = "") -> str:
+        """Synthesizes a minimal reproducer script and executes it on current code to prove bug existence."""
+        from saleha.core.verification.reproducer_synthesizer import ReproducerSynthesizer
+        try:
+            synth = ReproducerSynthesizer(root_dir=self.root_dir)
+            template = synth.generate_template_reproducer(goal=goal, target_file=target_file)
+            res = synth.evaluate_reproducer(template, goal=goal, target_module=target_file)
+            return (
+                f"Reproducer synthesis: {res.summary}\n"
+                f"Is valid reproducer: {res.is_valid_reproducer} (pre-fix exit code: {res.pre_fix_exit_code})\n"
+                f"```python\n{res.reproducer_code}\n```"
+            )
+        except Exception as e:
+            return f"reproducer synthesis error: {e}"
+
+    def _tool_verify_blast_radius(self, modified_file: str) -> str:
+        """Verifies cross-file blast radius and asserts all importing dependants preserve interfaces."""
+        from saleha.core.verification.blast_radius_guard import BlastRadiusGuard
+        try:
+            guard = BlastRadiusGuard(root_dir=self.root_dir)
+            report = guard.verify_blast_radius(modified_file)
+            broken_str = ""
+            if report.broken_importers:
+                broken_str = "\nBroken dependants:\n" + "\n".join(f"  - {f}: {err}" for f, err in report.broken_importers)
+            return (
+                f"Blast radius report for '{report.modified_file}':\n"
+                f"Status: {'SAFE' if report.safe else 'UNSAFE'} (severity: {report.severity})\n"
+                f"Total dependants: {report.total_dependants} | Broken: {report.broken_dependants_count}\n"
+                f"{report.summary}{broken_str}"
+            )
+        except Exception as e:
+            return f"blast radius verification error: {e}"
 
     def _tool_write_file(self, path: str, content: str) -> str:
         if not self.allow_write:
@@ -2604,6 +2674,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
             "diagnose_causal_fault": self._tool_diagnose_causal_fault,
             "disassemble_bytecode": self._tool_disassemble_bytecode,
             "scale_test_time_search": self._tool_scale_test_time_search,
+            "mcts_search": self._tool_mcts_search,
+            "synthesize_reproducer": self._tool_synthesize_reproducer,
+            "verify_blast_radius": self._tool_verify_blast_radius,
         }
         if self.allow_write:
             tools["rollback_to_checkpoint"] = self._tool_rollback_to_checkpoint
@@ -3560,7 +3633,10 @@ Never invent tool outputs. One block per reply. Be efficient."""
                         # must then restore that file, not the model's.
                         pre_patch_rel, pre_patch_text = searched_pre or (pre_patch_rel, pre_patch_text)
                     else:
-                        raw_observation = str(handler(**args))
+                        if getattr(self, "hotpath_kernel", None) is not None:
+                            raw_observation = str(self.hotpath_kernel.execute(handler, args))
+                        else:
+                            raw_observation = str(handler(**args))
                     if hasattr(self, "observation_folder"):
                         fold_res = self.observation_folder.fold(
                             raw_observation, tool_name=tool_name, max_chars=self.max_observation_chars

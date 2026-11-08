@@ -82,13 +82,17 @@ class CodeExecutor:
             return f"{danger.description} (pattern: '{danger.pattern}')"
         return None
 
-    def _prepare_temp_file(self, code: str) -> str:
-
+    def _prepare_temp_file(self, code: str, cwd: Optional[str] = None) -> str:
         """Writes code to a secure temporary Python file."""
+        script_code = code
+        if cwd:
+            norm_cwd = os.path.abspath(cwd).replace("\\", "/")
+            header = f"import sys\nif {repr(norm_cwd)} not in sys.path:\n    sys.path.insert(0, {repr(norm_cwd)})\n"
+            script_code = header + code
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".py", delete=False, encoding="utf-8"
         ) as f:
-            f.write(code)
+            f.write(script_code)
             return f.name
 
     def execute(
@@ -97,6 +101,7 @@ class CodeExecutor:
         timeout: Optional[int] = None,
         allow_dangerous: bool = False,
         language: str = "python",
+        cwd: Optional[str] = None,
     ) -> ExecutionResult:
         """Executes code in isolated environment (Docker or host subprocess, or Polyglot sandbox) and returns ExecutionResult."""
         effective_timeout = timeout if timeout is not None else self.timeout
@@ -133,7 +138,7 @@ class CodeExecutor:
                     success=False, output="", error="", exit_code=-1, blocked=True, block_reason=reason,
                 )
 
-        temp_file = self._prepare_temp_file(code)
+        temp_file = self._prepare_temp_file(code, cwd=cwd)
         backend, backend_reason = resolve_backend()
         if backend == "none":
             if self.audit_log:
@@ -156,6 +161,12 @@ class CodeExecutor:
                     )
             run_cmd = build_docker_command(temp_file) if backend == "docker" else [self.python_cmd, temp_file]
 
+            exec_env = os.environ.copy()
+            if cwd:
+                norm_cwd = os.path.abspath(cwd)
+                existing_pp = exec_env.get("PYTHONPATH", "")
+                exec_env["PYTHONPATH"] = f"{norm_cwd}{os.pathsep}{existing_pp}" if existing_pp else norm_cwd
+
             if backend == "docker":
                 result = subprocess.run(
                     run_cmd,
@@ -164,7 +175,8 @@ class CodeExecutor:
                     encoding="utf-8",
                     errors="replace",
                     timeout=effective_timeout,
-                    cwd=os.path.dirname(temp_file),
+                    cwd=cwd or os.path.dirname(temp_file),
+                    env=exec_env,
                 )
                 stdout_text = result.stdout
                 stderr_text = result.stderr
@@ -176,7 +188,8 @@ class CodeExecutor:
                 run_res = sandbox.run_isolated(
                     cmd=run_cmd,
                     timeout_sec=float(effective_timeout),
-                    cwd=os.path.dirname(temp_file),
+                    cwd=cwd or os.path.dirname(temp_file),
+                    env=exec_env,
                 )
                 stdout_text = run_res.output
                 stderr_text = run_res.error

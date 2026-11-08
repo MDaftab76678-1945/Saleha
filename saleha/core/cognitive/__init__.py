@@ -52,6 +52,14 @@ from saleha.core.cognitive.cpg_context_slicer import (
     cpg_context_slicer,
 )
 from saleha.core.cognitive.soul_engine import SoulEngine, SoulPackage, soul_engine
+from saleha.core.cognitive.recurrent_depth_engine import (
+    AlgorithmicCircuitInjector,
+    HybridContextRing,
+    LatentObstacleRemover,
+    LoopedTransformerEngine,
+    RecurrentDepthConfig,
+    RecurrentForwardResult,
+)
 
 
 @dataclass

@@ -10,6 +10,11 @@ from saleha.core.training.golden_ratio_mixer import (
     GoldenRatioDatasetMixer,
     MinHashLSHDeduplicator,
 )
+from saleha.core.training.live_micro_lora import (
+    LiveMicroLoRAEngine,
+    MicroLoRAPatch,
+    PatchApplicationResult,
+)
 from saleha.core.training.local_qlora_trainer import (
     LocalQLoRAConfig,
     LocalQLoRAResult,

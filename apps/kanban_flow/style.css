@@ -1,0 +1,63 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+    background: #0f172a;
+    color: #f1f5f9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 24px;
+}
+.app-layout { max-width: 1200px; margin: 0 auto; }
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #1e293b;
+    padding-bottom: 20px;
+    margin-bottom: 24px;
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.badge { background: #0369a1; color: #38bdf8; font-size: 11px; padding: 4px 8px; border-radius: 9999px; font-weight: bold; }
+.header-actions { display: flex; gap: 8px; }
+#taskInput {
+    background: #1e293b;
+    border: 1px solid #334155;
+    color: white;
+    padding: 8px 14px;
+    border-radius: 6px;
+    outline: none;
+    width: 260px;
+}
+#addTaskBtn {
+    background: #0284c7;
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.board-columns {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+}
+.column {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 16px;
+    min-height: 480px;
+}
+.column-header { display: flex; justify-content: space-between; margin-bottom: 16px; }
+.counter { background: #334155; padding: 2px 8px; border-radius: 9999px; font-size: 12px; }
+.cards-list { display: flex; flex-direction: column; gap: 10px; min-height: 400px; }
+.card {
+    background: #0f172a;
+    border: 1px solid #334155;
+    padding: 14px;
+    border-radius: 8px;
+    cursor: grab;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.card button { background: transparent; border: none; color: #ef4444; cursor: pointer; }

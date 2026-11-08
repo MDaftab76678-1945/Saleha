@@ -733,16 +733,100 @@ def run_container_cli_cmd(code_or_file: str, timeout: float) -> None:
 @click.option('--test-command', '-t', default=None, help='Verification command, e.g. "pytest -q"')
 @click.option('--auto-pr', is_flag=True, help='Open a Pull Request on GitHub')
 @click.option('--json', 'as_json', is_flag=True, help='Print machine-readable JSON response')
+@click.option('--vdd', is_flag=True, help='Enforce Verification-Driven Development (Red -> Green -> Blast Radius)')
+@click.option('--target-file', default=None, help='Target file to patch under VDD')
 def solve_cmd(goal_or_issue: str, root_dir: str, model: str, max_steps: int,
               branch: Optional[str], test_command: Optional[str],
-              auto_pr: bool, as_json: bool) -> None:
+              auto_pr: bool, as_json: bool, vdd: bool = False,
+              target_file: Optional[str] = None) -> None:
     """Autonomously investigate, patch, test, and resolve a software issue or task.
 
     Can take a numeric GitHub issue ('42'), issue URL, or natural language goal:
         saleha solve 42 --test-command "pytest -q"
         saleha solve "Fix division by zero in calc.py" --test-command "pytest tests/test_calc.py"
+        saleha solve "Fix multiplication bug in calc.py" --vdd
     """
     import shlex
+
+    test_argv = shlex.split(test_command) if test_command else None
+
+    if vdd:
+        from saleha.core.loop.vdd_orchestrator import VDDOrchestrator
+        orchestrator = VDDOrchestrator(root_dir=root_dir)
+
+        if not as_json:
+            console.print(Panel.fit(
+                f"[bold cyan]🎯 Task / Issue:[/] {goal_or_issue}\n"
+                f"[bold cyan]📁 Root:[/] {os.path.abspath(root_dir)}\n"
+                f"[bold cyan]🛡️ Mode:[/] [bold magenta]Verification-Driven Development (VDD)[/]\n"
+                f"[bold cyan]📄 Target File:[/] {target_file or '(auto-detect)'}\n"
+                f"[bold cyan]🧪 Test Command:[/] {test_command or '(synthesize reproducer)'}",
+                title="[bold green]Saleha VDD Autonomous Software Engineer[/]",
+                border_style="magenta",
+            ))
+
+        def _on_vdd_event(ev: Dict[str, Any]) -> None:
+            if not as_json:
+                phase = ev.get("phase", "")
+                msg = ev.get("message", "")
+                console.print(f"[bold magenta][{phase}][/] {msg}")
+
+        vdd_res = orchestrator.run(
+            goal=goal_or_issue,
+            target_file=target_file,
+            test_command=test_argv,
+            auto_commit=True,
+            on_event=_on_vdd_event,
+        )
+
+        if as_json:
+            payload = {
+                "success": vdd_res.success,
+                "phase_reached": vdd_res.phase_reached,
+                "goal": vdd_res.goal,
+                "target_file": vdd_res.target_file,
+                "red_verified": vdd_res.red_verified,
+                "red_exit_code": vdd_res.red_exit_code,
+                "green_verified": vdd_res.green_verified,
+                "green_exit_code": vdd_res.green_exit_code,
+                "blast_radius_safe": vdd_res.blast_radius_safe,
+                "importers_checked": vdd_res.importers_checked,
+                "diff": {
+                    "file_path": vdd_res.diff_result.file_path,
+                    "change_summary": vdd_res.diff_result.change_summary,
+                    "unified_diff": vdd_res.diff_result.unified_diff,
+                } if vdd_res.diff_result else None,
+                "audit_hash": vdd_res.audit_hash,
+                "commit_hash": vdd_res.commit_hash,
+                "summary": vdd_res.summary,
+                "error": vdd_res.error,
+            }
+            click.echo(json.dumps(payload, ensure_ascii=True))
+            if not vdd_res.success:
+                raise click.exceptions.Exit(1)
+            return
+
+        colour = "green" if vdd_res.success else "red"
+        console.print(Panel(
+            f"[bold {colour}]{vdd_res.summary}[/]\n"
+            f"  • Target File : [cyan]{vdd_res.target_file}[/]\n"
+            f"  • Phase       : [yellow]{vdd_res.phase_reached}[/]\n"
+            f"  • Red Phase   : [{'green' if vdd_res.red_verified else 'red'}]{'VERIFIED (failed before fix)' if vdd_res.red_verified else 'NOT VERIFIED'}[/]\n"
+            f"  • Green Phase : [{'green' if vdd_res.green_verified else 'red'}]{'VERIFIED (passed post fix)' if vdd_res.green_verified else 'FAILED'}[/]\n"
+            f"  • Blast Radius: [{'green' if vdd_res.blast_radius_safe else 'red'}]{'SAFE (0 broken dependants)' if vdd_res.blast_radius_safe else 'VIOLATION DETECTED'}[/]\n"
+            f"  • Audit Hash  : [dim]{vdd_res.audit_hash}[/]"
+            + (f"\n  • Commit Hash : [cyan]{vdd_res.commit_hash}[/]" if vdd_res.commit_hash else ""),
+            title="[bold green]✅ VDD Resolution Verified[/]" if vdd_res.success else "[bold red]❌ VDD Verification Failed[/]",
+            border_style=colour,
+        ))
+
+        if vdd_res.diff_result and vdd_res.diff_result.unified_diff:
+            console.print("\n[bold cyan]Applied Unified Diff:[/]")
+            console.print(Syntax(vdd_res.diff_result.unified_diff, "diff", theme="monokai"))
+
+        if not vdd_res.success:
+            raise click.exceptions.Exit(1)
+        return
 
     from saleha.core.github.issue_resolver import IssueResolver
 

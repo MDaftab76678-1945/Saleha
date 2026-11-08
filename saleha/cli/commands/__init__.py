@@ -422,6 +422,7 @@ from saleha.cli.commands import (  # noqa: E402
     alignment_cmd,  # noqa: F401
     autonomous_cmd,  # noqa: F401
     clone_cmd,  # noqa: F401
+    app_cmd,  # noqa: F401
     cloud_cmd,  # noqa: F401
     core_agentic,  # noqa: F401
     deploy_infra,  # noqa: F401
@@ -441,7 +442,9 @@ from saleha.cli.commands import (  # noqa: E402
     native_kernel_cmd,  # noqa: F401
     octopus_cmd,  # noqa: F401
     quality_security,  # noqa: F401
+    recurrent_depth_cmd,  # noqa: F401
     research_experimental,  # noqa: F401
+    rsi_cmd,  # noqa: F401
     sandbox_exec,  # noqa: F401
     scaffold,  # noqa: F401
     scheduler,  # noqa: F401

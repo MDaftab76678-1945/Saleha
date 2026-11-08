@@ -135,3 +135,4 @@ def test_nanosecond_kernel_error_resilience_fallback() -> None:
     assert summary["variants"]["buggy"]["calls"] >= 1
     # Buggy variant recorded failure but caller did not crash
     assert summary["variants"]["buggy"]["success_rate"] < 1.0
+

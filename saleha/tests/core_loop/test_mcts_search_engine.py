@@ -74,3 +74,32 @@ def solve(input_data: Any) -> Dict[str, Any]:
         assert child.total_reward == 0.8
         assert root.visits == 1
         assert root.total_reward == 0.8
+
+    def test_search_with_ground_truth_test_suite_passing(self) -> None:
+        seed = '''def solve(x):
+    return x * 2
+'''
+        test_suite = "assert solve(5) == 10\nassert solve(0) == 0\n"
+        res = self.engine.search(
+            task_prompt="Double an integer",
+            test_suite=test_suite,
+            num_branches=2,
+            seed_code=seed,
+        )
+        assert res.passed_branches_count >= 1
+        assert res.winner_code == seed
+        assert res.verified_clean is True
+
+    def test_search_with_failing_test_suite_isolates_error(self) -> None:
+        seed = '''def solve(x):
+    return x + 1
+'''
+        failing_test = "assert solve(5) == 99999\n"
+        res = self.engine.search(
+            task_prompt="Multiply by 10",
+            test_suite=failing_test,
+            num_branches=2,
+            seed_code=seed,
+        )
+        assert res.passed_branches_count == 0
+        assert res.verified_clean is False

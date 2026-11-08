@@ -167,7 +167,10 @@ class NanosecondAdaptiveKernel:
         profile = self.variants.get(selected_id) or self.variants["canonical"]
 
         # Approximate structural input hash
-        in_hash = hash(args) if args else 0
+        try:
+            in_hash = hash(args) if args else 0
+        except TypeError:
+            in_hash = hash(str(args)) if args else 0
 
         t0 = time.perf_counter_ns()
         success = True
@@ -250,3 +253,4 @@ class NanosecondAdaptiveKernel:
             "total_calls": self.ring_buffer.total_records,
             "variants": profiles_info,
         }
+
