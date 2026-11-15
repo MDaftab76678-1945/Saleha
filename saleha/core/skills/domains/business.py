@@ -331,8 +331,11 @@ def deadline_from_trigger(context: Dict[str, Any]) -> Dict[str, Any]:
     picking one.
     """
     trigger = _parse_date(context.get("trigger_date"), "trigger_date")
+    raw_days = context.get("days")
+    if raw_days is None:
+        raise ValueError("missing required input: days (an integer)")
     try:
-        days = int(context.get("days"))
+        days = int(raw_days)
     except (TypeError, ValueError) as exc:
         raise ValueError("missing required input: days (an integer)") from exc
     if days < 0:

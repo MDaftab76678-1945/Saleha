@@ -168,6 +168,19 @@ class ToolRegistry:
     def get_schemas(self) -> List[Dict[str, Any]]:
         return [t.to_json_schema() for t in self._tools.values()]
 
+    def render_hermes_xml(self) -> str:
+        """Renders tool schemas formatted in Hermes-standard <tools> XML tags."""
+        schemas = self.get_schemas()
+        return (
+            "<tools>\n"
+            f"{json.dumps(schemas, indent=2)}\n"
+            "</tools>\n\n"
+            "To invoke a tool, respond with:\n"
+            "<tool_call>\n"
+            '{"name": "tool_name", "arguments": {"arg": "value"}}\n'
+            "</tool_call>"
+        )
+
     def add_pre_hook(self, hook: PreHookCallable) -> None:
         """Appends a global pre-execution hook."""
         self._pre_hooks.append(hook)
@@ -500,18 +513,13 @@ class ToolCallingLoop:
             if parsed:
                 return ToolCall(tool_name=parsed.name, arguments=parsed.arguments)
 
-        # 2. Check markdown code fence format
-        match = re.search(r"```(?:tool_call|json)\s*(\{.*?\})\s*```", text, re.DOTALL)
-        if not match:
-            return None
-        try:
-            data = json.loads(match.group(1))
-            tool_name = data.get("tool") or data.get("name")
-            args = data.get("args") or data.get("arguments") or {}
-            if tool_name and isinstance(args, dict):
-                return ToolCall(tool_name=tool_name, arguments=args)
-        except (json.JSONDecodeError, KeyError, TypeError):
-            return None
+        # 2. Every other shape a small model writes (bare object, python dict
+        # literal, tool name as the JSON key, `name:`/`arguments:` block).
+        # Shared with the agent loop so the two parsers cannot drift apart.
+        from saleha.core.loop.lenient_json import extract_call_object
+        found = extract_call_object(text)
+        if found:
+            return ToolCall(tool_name=found[0], arguments=found[1])
         return None
 
     def execute_and_format(self, text: str) -> Optional[ToolResult]:
@@ -526,3 +534,10 @@ ToolDispatcher = ToolCallingLoop
 
 # Global tool registry instance
 global_tool_registry = ToolRegistry()
+
+
+def render_hermes_xml(registry: Optional[ToolRegistry] = None) -> str:
+    """Convenience top-level function to render Hermes XML schema from a registry."""
+    reg = registry or global_tool_registry
+    return reg.render_hermes_xml()
+

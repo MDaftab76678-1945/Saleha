@@ -94,6 +94,15 @@ class SelfLoopTests(unittest.TestCase):
         for name in SELFLOOP_TOOLS:
             self.assertIsNotNone(reg.get(name), name)
 
+    def test_frontier_standards_audit_verifies_paradigms(self) -> None:
+        findings = self_loop.frontier_standards_audit()
+        self.assertGreaterEqual(len(findings), 4)
+        titles = [f["title"] for f in findings]
+        self.assertTrue(any("Hermes 3 XML Tool Schema" in t for t in titles))
+        self.assertTrue(any("Claude Code Harness Invariant" in t for t in titles))
+        self.assertTrue(any("Test-Time Verification" in t for t in titles))
+        self.assertTrue(any("Trajectory Skill Synthesizer" in t for t in titles))
+
 
 if __name__ == "__main__":
     unittest.main()

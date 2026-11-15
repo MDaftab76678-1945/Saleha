@@ -427,7 +427,9 @@ class ToolForge:
             # green for something that could not run where it was going.
             staged_tool_path = os.path.join(self.tools_dir, f"{tool_name}.py")
             tool_pre_existed = os.path.exists(staged_tool_path)
-            tmp_dir = tempfile.mkdtemp()
+            scratch_dir = os.path.join(REPO_ROOT, "scratch")
+            os.makedirs(scratch_dir, exist_ok=True)
+            tmp_dir = tempfile.mkdtemp(dir=scratch_dir)
             tmp_test_path = os.path.join(tmp_dir, f"test_{tool_name}.py")
 
             try:
@@ -443,7 +445,7 @@ class ToolForge:
                 env["PYTHONPATH"] = REPO_ROOT
 
                 proc = subprocess.run(
-                    [sys.executable, "-m", "pytest", tmp_test_path, "-q", "--no-header"],
+                    [sys.executable, "-m", "pytest", tmp_test_path, "-q", "--no-header", "-p", "no:cacheprovider"],
                     cwd=REPO_ROOT,
                     capture_output=True,
                     text=True,
@@ -468,7 +470,7 @@ class ToolForge:
                         with open(tmp_test_path, "w", encoding="utf-8") as f:
                             f.write(pruned_test_code)
                         retry = subprocess.run(
-                            [sys.executable, "-m", "pytest", tmp_test_path, "-q", "--no-header"],
+                            [sys.executable, "-m", "pytest", tmp_test_path, "-q", "--no-header", "-p", "no:cacheprovider"],
                             cwd=REPO_ROOT,
                             capture_output=True,
                             text=True,

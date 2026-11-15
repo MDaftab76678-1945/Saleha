@@ -60,8 +60,8 @@ def get_quantum_cube_classes() -> Tuple[Any, Any, Any]:
             return (torch.round(w / scale).clamp(-1.0, 1.0) * scale).to(w.dtype)
 
         @staticmethod
-        def backward(ctx: Any, grad_output: torch.Tensor) -> torch.Tensor:
-            return grad_output
+        def backward(ctx: Any, *grad_outputs: Any) -> Any:
+            return grad_outputs[0] if grad_outputs else None
 
     class QuantumCubeLinear(nn.Module):
         """

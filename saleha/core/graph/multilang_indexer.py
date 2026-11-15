@@ -145,4 +145,3 @@ def _collect(pattern: "re.Pattern[str]", group: int, content: str,
                 lines.append(line)
             if candidate in record_as_type and candidate not in skip_if_type:
                 skip_if_type.add(candidate)
-    return found

@@ -316,6 +316,13 @@ class DecisionEngine:
 
     def _consult_model(self, question: str, options: Sequence[str], reason: str,
                        signals: Dict[str, float]) -> Decision:
+        if self._model_backend is None:
+            decision = Decision(
+                question=question, choice=options[0], confidence=0.0,
+                backend="heuristic", options=list(options), signals=signals,
+                reason="no model backend available")
+            self.decisions.append(decision)
+            return decision
         prompt = (
             f"Question: {question}\n"
             f"Choose exactly one of: {', '.join(options)}\n"

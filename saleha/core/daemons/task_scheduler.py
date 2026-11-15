@@ -165,11 +165,14 @@ class TaskSchedulerEngine:
         self._tasks = tasks
 
     def _save(self) -> None:
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        tmp = f"{self.path}.tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({tid: asdict(t) for tid, t in self._tasks.items()}, f, indent=2)
-        os.replace(tmp, self.path)
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            tmp = f"{self.path}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({tid: asdict(t) for tid, t in self._tasks.items()}, f, indent=2)
+            os.replace(tmp, self.path)
+        except OSError:
+            pass
 
     def _init_default_schedules(self):
         # Seeded OFF. A team run costs minutes of local LLM each; firing

@@ -75,7 +75,7 @@ def _match_rate(model: str) -> tuple:
     return (0.0, 0.0)
 
 
-def price_tokens(model: str, prompt_tokens: int, completion_tokens: int) -> Dict[str, float]:
+def price_tokens(model: str, prompt_tokens: int, completion_tokens: int) -> Dict[str, Any]:
     """Cost in USD for a call. Split prompt/completion because they price differently."""
     prompt_rate, completion_rate = _match_rate(model)
     prompt_cost = prompt_tokens / 1_000_000.0 * prompt_rate
@@ -132,7 +132,7 @@ class CostGovernor:
 
     def __init__(self, max_cost_usd: float = 0.0, max_tokens: int = 0,
                  clock: Optional[Callable[[], float]] = None,
-                 persist_path: Optional[str] = _UNSET) -> None:
+                 persist_path: Any = _UNSET) -> None:
         self.max_cost_usd = float(max_cost_usd or 0.0)
         self.max_tokens = int(max_tokens or 0)
         self._clock = clock or time.time

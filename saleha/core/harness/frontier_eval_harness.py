@@ -19,7 +19,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, cast
 
 import z3
 
@@ -408,7 +408,7 @@ class FrontierEvalHarness:
 
         # Formal Z3 SMT proof check
         solver = z3.Solver()
-        x = z3.Int("x")
+        x = cast(Any, z3.Int("x"))
         solver.add(x == candidate)
         solver.add(x * x + 7 == 32768)
 

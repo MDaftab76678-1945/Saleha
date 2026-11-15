@@ -14,7 +14,7 @@ import json
 import math
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 import z3
 
@@ -161,11 +161,11 @@ class MillenniumCegisEngine:
 
         for iteration in range(1, max_iterations + 1):
             iter_start = time.perf_counter()
-            q = z3.Real("q")
-            g = z3.Real("g")
-            action = z3.Real("action")
-            c_param = z3.RealVal(str(round(c_cand, 6)))
-            c_phys = z3.RealVal(str(round(c_true, 6)))
+            q = cast(Any, z3.Real("q"))
+            g = cast(Any, z3.Real("g"))
+            action = cast(Any, z3.Real("action"))
+            c_param = cast(Any, z3.RealVal(str(round(c_cand, 6))))
+            c_phys = cast(Any, z3.RealVal(str(round(c_true, 6))))
 
             solver = z3.Solver()
             solver.add(q >= 1.0)

@@ -226,7 +226,8 @@ def cyclomatic_complexity(context: Dict[str, Any]) -> Dict[str, Any]:
                 decisions.append(f"boolop@L{child.lineno}")
             elif isinstance(child, ast.comprehension):
                 complexity += 1 + len(child.ifs)
-                decisions.append(f"comprehension@L{child.lineno}")
+                line = getattr(child, "lineno", getattr(node, "lineno", 0))
+                decisions.append(f"comprehension@L{line}")
             elif isinstance(child, ast.IfExp):
                 complexity += 1
                 decisions.append(f"ternary@L{child.lineno}")

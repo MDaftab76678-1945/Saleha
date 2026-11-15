@@ -283,7 +283,7 @@ class RecursiveSelfImprovementEngine:
             if not old_ret or not new_ret:
                 return True  # Fall back to empirical tests for complex non-trivial bodies
 
-            def _to_z3(expr: ast.expr, x: z3.ArithRef) -> Optional[z3.ArithRef]:
+            def _to_z3(expr: ast.expr, x: Any) -> Any:
                 if isinstance(expr, ast.Name):
                     return x
                 if isinstance(expr, ast.Constant) and isinstance(expr.value, (int, float)):

@@ -93,7 +93,7 @@ def lcs_sequence(context: Dict[str, Any]) -> Dict[str, Any]:
     return {"status": "ok", "length": rows[height][width], "a": left, "b": right}
 
 
-def _kruskal_edges(vertices: List[str], edges: List[Dict[str, Any]]) -> Tuple[int, List[List[str]]]:
+def _kruskal_edges(vertices: List[str], edges: List[Dict[str, Any]]) -> Tuple[float, List[List[str]]]:
     """Total weight and adjacency of the minimum spanning tree over `edges`.
 
     An edge is `{"u": ..., "v": ..., "weight": ...}` or `{"nodes": [u, v],

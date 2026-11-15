@@ -98,7 +98,7 @@ def _analyzer_target(
     if target.is_dir():
         if (target / "package.json").is_file():
             return (_JS_ANALYZER, {"input_path": str(target.resolve())}), None
-        return (None, None), None
+        return None, None
     suffix = target.suffix.lower()
     if target.name.endswith(".asar"):
         return (_JS_ANALYZER, {"input_path": str(target.resolve())}), None

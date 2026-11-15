@@ -51,7 +51,7 @@ def main() -> int:
     print(f"Dataset: {args.dataset_path} | Max Seq Len: {args.max_seq_len} | Epochs: {args.epochs}")
 
     # 1. Tokenizer setup & atomic reasoning token preservation
-    tokenizer = AutoTokenizer.from_pretrained(args.model_id, trust_remote_code=True)
+    tokenizer: Any = AutoTokenizer.from_pretrained(args.model_id, trust_remote_code=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 

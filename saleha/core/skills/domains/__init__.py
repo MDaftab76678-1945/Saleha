@@ -14,7 +14,7 @@ function and the tests that would catch it being wrong.
 from __future__ import annotations
 
 import importlib
-from typing import Dict, List
+from typing import Any, Dict, List
 
 MODULES: List[str] = [
     "engineering",
@@ -137,7 +137,7 @@ DOMAIN_SKILLS: Dict[str, tuple] = {
 }
 
 
-def collect(handlers: Dict[str, object], tests: Dict[str, str]) -> None:
+def collect(handlers: Dict[str, Any], tests: Dict[str, str]) -> None:
     """Merge every domain module's HANDLERS and TESTS into the two registries."""
     for name in MODULES:
         module = importlib.import_module(f"{__name__}.{name}")
@@ -147,7 +147,7 @@ def collect(handlers: Dict[str, object], tests: Dict[str, str]) -> None:
 
 def handler_names() -> List[str]:
     """Every domain skill name that has a handler, without running any tests."""
-    handlers: Dict[str, object] = {}
+    handlers: Dict[str, Any] = {}
     tests: Dict[str, str] = {}
     collect(handlers, tests)
     return sorted(handlers)
@@ -155,20 +155,20 @@ def handler_names() -> List[str]:
 
 def handler_without_tests() -> List[str]:
     """Handlers with no test block -- these can never be attached."""
-    handlers: Dict[str, object] = {}
+    handlers: Dict[str, Any] = {}
     tests: Dict[str, str] = {}
     collect(handlers, tests)
     return sorted(set(handlers) - set(tests))
 
 
-def skills_missing_from(catalog: object) -> List[str]:
+def skills_missing_from(catalog: Any) -> List[str]:
     """Declared domain skills the catalog does not carry yet."""
     return sorted(name for name in DOMAIN_SKILLS if name not in catalog.list_skill_names())
 
 
 def unverified_domain_skills() -> List[str]:
     """Domain skills with no handler: these run as a work order, never verified."""
-    handlers: Dict[str, object] = {}
+    handlers: Dict[str, Any] = {}
     tests: Dict[str, str] = {}
     collect(handlers, tests)
     return sorted(name for name in DOMAIN_SKILLS if name not in handlers)
