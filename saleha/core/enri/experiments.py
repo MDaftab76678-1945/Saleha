@@ -9,7 +9,7 @@ from __future__ import annotations
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any
 
 from saleha.core.enri.enri_simulator import ENRISimulator
 from saleha.core.enri.knowledge_engine import ENRIKnowledgeEngine
@@ -29,7 +29,7 @@ class ExperimentResult:
     baseline_metric: float
     enri_metric: float
     enri_outperforms: bool
-    details: Dict[str, Any]
+    details: dict[str, Any]
 
 
 def run_e1_event_vs_token() -> ExperimentResult:
@@ -38,8 +38,8 @@ def run_e1_event_vs_token() -> ExperimentResult:
     streams = [
         [("cpu", "heat", "high"), ("fan", "cool", "normal")],  # final: normal
         [("fan", "cool", "normal"), ("cpu", "heat", "high")],  # final: high
-        [("mem", "alloc", "full"), ("gc", "free", "ok")],      # final: ok
-        [("gc", "free", "ok"), ("mem", "alloc", "full")],      # final: full
+        [("mem", "alloc", "full"), ("gc", "free", "ok")],  # final: ok
+        [("gc", "free", "ok"), ("mem", "alloc", "full")],  # final: full
     ]
     expected = ["normal", "high", "ok", "full"]
 
@@ -88,8 +88,12 @@ def run_e2_dynamic_vs_static_topology() -> ExperimentResult:
     static_sim = ENRISimulator()
     dynamic_sim = ENRISimulator()
     for src, tgt, rel, weight in edges:
-        static_sim.step(subject=src, action="observe", obj=tgt, context={"relation": rel, "weight": weight})
-        dynamic_sim.step(subject=src, action="observe", obj=tgt, context={"relation": rel, "weight": weight})
+        static_sim.step(
+            subject=src, action="observe", obj=tgt, context={"relation": rel, "weight": weight}
+        )
+        dynamic_sim.step(
+            subject=src, action="observe", obj=tgt, context={"relation": rel, "weight": weight}
+        )
 
     static_cost = static_sim.topology.measure(prediction_loss=0.0).structural_cost
     pruned = dynamic_sim.topology.prune_below(0.2)
@@ -133,7 +137,7 @@ def run_e4_persistent_topology_memory() -> ExperimentResult:
     sim.topology.upsert_edge("a", "noise", "spurious", weight=0.1)
 
     filtration = sim.topology.persistent_homology_summary(thresholds=(0.05, 0.5, 0.85))
-    # At 0.5 and 0.85, the noise node disconnects (betti_0=2) while the core 3-cycle persists (betti_1=1).
+    # At 0.5/0.85, noise disconnects (betti_0=2) while core 3-cycle persists (betti_1=1).
     cycle_persists = all(pt.betti_1_cycles == 1 for pt in filtration)
     noise_filtered = filtration[0].betti_0_components == 1 and filtration[2].betti_0_components == 2
     enri_score = float(cycle_persists and noise_filtered)
@@ -144,7 +148,11 @@ def run_e4_persistent_topology_memory() -> ExperimentResult:
         baseline_metric=flat_baseline,
         enri_metric=enri_score,
         enri_outperforms=enri_score > flat_baseline,
-        details={"filtration": [(p.threshold, p.betti_0_components, p.betti_1_cycles) for p in filtration]},
+        details={
+            "filtration": [
+                (p.threshold, p.betti_0_components, p.betti_1_cycles) for p in filtration
+            ]
+        },
     )
 
 
@@ -157,7 +165,9 @@ def run_e5_causal_vs_correlational() -> ExperimentResult:
         failing_state={"load": 90, "threshold": 50, "healthy": True, "noise": 999},
         custom_lattices={"threshold": [100], "load": [90], "noise": [0, 1]},
     )
-    enri_score = 1.0 if (diag.is_causally_proven and diag.root_cause_variable == "threshold") else 0.0
+    enri_score = (
+        1.0 if (diag.is_causally_proven and diag.root_cause_variable == "threshold") else 0.0
+    )
     # Correlational baseline picks the largest magnitude variable ("noise" = 999).
     baseline_pick = "noise"
     baseline_score = 1.0 if baseline_pick == "threshold" else 0.0
@@ -224,7 +234,9 @@ def run_e9_event_triggered_vs_polling() -> ExperimentResult:
     sim = ENRISimulator()
     for t in range(ticks):
         if t in meaningful_ticks:
-            sim.step(subject="stream", action="meaningful_event", compute_cost=1.0, timestamp=float(t))
+            sim.step(
+                subject="stream", action="meaningful_event", compute_cost=1.0, timestamp=float(t)
+            )
     enri_compute = sim.resources.compute_used
 
     return ExperimentResult(
@@ -249,7 +261,9 @@ def run_e10_resource_adaptive() -> ExperimentResult:
             blocked = True
             break
 
-    enri_respected = 1.0 if (blocked and sim.resources.compute_used <= budget.max_compute_units) else 0.0
+    enri_respected = (
+        1.0 if (blocked and sim.resources.compute_used <= budget.max_compute_units) else 0.0
+    )
     unbounded_respected = 0.0
     return ExperimentResult(
         experiment_id="E10",
@@ -267,16 +281,18 @@ def run_e8_distributed_cognition() -> ExperimentResult:
     # Sparse evidence (only 2 arms) must refuse consensus; blind single-model accepts.
     sparse_outcome = mind.run_consensus_cycle({"candidate_count": 1, "blast_radius": 0.2})
     # Full valid evidence (6+ arms) reaches BFT quorum consensus.
-    full_outcome = mind.run_consensus_cycle({
-        "candidate_count": 2,
-        "blast_radius": 0.2,
-        "formal_verified": True,
-        "memory_trace_ok": True,
-        "kuramoto_r": 0.85,
-        "realities_converged": 4,
-        "vulnerabilities_detected": 0,
-        "rtl_synthesized": True,
-    })
+    full_outcome = mind.run_consensus_cycle(
+        {
+            "candidate_count": 2,
+            "blast_radius": 0.2,
+            "formal_verified": True,
+            "memory_trace_ok": True,
+            "kuramoto_r": 0.85,
+            "realities_converged": 4,
+            "vulnerabilities_detected": 0,
+            "rtl_synthesized": True,
+        }
+    )
 
     enri_honest = float(
         sparse_outcome.central_decision == "INSUFFICIENT_EVIDENCE"
@@ -299,9 +315,21 @@ def run_e8_distributed_cognition() -> ExperimentResult:
 def run_e11_small_plus_search_vs_single_shot() -> ExperimentResult:
     """E11: Small noisy generator + test-time search + HDC compounding vs single-shot guess."""
     tasks = [
-        ("go slice append race", ["wrong_1", "wrong_2", "copy_slice_before_append"], "copy_slice_before_append"),
-        ("rust borrow checker loop", ["wrong_a", "clone_or_split_borrow", "wrong_b"], "clone_or_split_borrow"),
-        ("python cp1252 console", ["wrong_x", "wrong_y", "set_utf8_io_encoding"], "set_utf8_io_encoding"),
+        (
+            "go slice append race",
+            ["wrong_1", "wrong_2", "copy_slice_before_append"],
+            "copy_slice_before_append",
+        ),
+        (
+            "rust borrow checker loop",
+            ["wrong_a", "clone_or_split_borrow", "wrong_b"],
+            "clone_or_split_borrow",
+        ),
+        (
+            "python cp1252 console",
+            ["wrong_x", "wrong_y", "set_utf8_io_encoding"],
+            "set_utf8_io_encoding",
+        ),
     ]
 
     # Single-shot baseline takes candidate[0] only (0/3 here).
@@ -338,7 +366,7 @@ def run_e11_small_plus_search_vs_single_shot() -> ExperimentResult:
     )
 
 
-def run_all_experiments() -> Tuple[ExperimentResult, ...]:
+def run_all_experiments() -> tuple[ExperimentResult, ...]:
     """Execute all implemented falsifiable ENRI experiments."""
     return (
         run_e1_event_vs_token(),

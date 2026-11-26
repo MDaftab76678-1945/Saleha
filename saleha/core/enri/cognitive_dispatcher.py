@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from saleha.core.enri.enri_simulator import ENRISimulator
 from saleha.core.enri.knowledge_engine import ENRIKnowledgeEngine
@@ -32,14 +32,14 @@ class DispatchOutcome:
     capability: str
     resource_tier: str
     step_report: SubstrateStepReport
-    consensus: Optional[OctopusConsensusOutcome]
-    research_report: Optional[DeepResearchReport]
-    evolution_result: Optional[EvolutionResult]
+    consensus: OctopusConsensusOutcome | None
+    research_report: DeepResearchReport | None
+    evolution_result: EvolutionResult | None
     free_tier_available: int
-    recommendations: Tuple[str, ...]
+    recommendations: tuple[str, ...]
 
 
-_CAPABILITY_KEYWORDS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+_CAPABILITY_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("error_diagnosis", ("fix", "bug", "error", "crash", "fail", "trace", "debug")),
     ("architecture_design", ("architect", "design", "dna", "evolve", "schema", "refactor")),
     ("research_discovery", ("research", "hypothesis", "topology", "theory", "discover", "prove")),
@@ -52,13 +52,18 @@ class ENRICognitiveDispatcher:
 
     def __init__(
         self,
-        budget: Optional[ResourceBudget] = None,
-        hdc_path: Optional[Path] = None,
-        repo_root: Optional[Path] = None,
-        quota_ledger: Optional[QuotaLedger] = None,
+        budget: ResourceBudget | None = None,
+        hdc_path: Path | None = None,
+        repo_root: Path | None = None,
+        quota_ledger: QuotaLedger | None = None,
+        model_family: str = "",
     ) -> None:
         self.simulator = ENRISimulator(budget=budget)
-        self.bridge = ENRISubstrateBridge(simulator=self.simulator, hdc_path=hdc_path)
+        self.bridge = ENRISubstrateBridge(
+            simulator=self.simulator,
+            hdc_path=hdc_path,
+            model_family=model_family,
+        )
         self.knowledge = ENRIKnowledgeEngine(
             hdc=self.bridge.hdc,
             topology=self.simulator.topology,
@@ -108,8 +113,8 @@ class ENRICognitiveDispatcher:
         self,
         capability: str,
         goal: str,
-        ctx: Dict[str, Any],
-    ) -> Optional[DeepResearchReport]:
+        ctx: dict[str, Any],
+    ) -> DeepResearchReport | None:
         """Run grounded AST research when capability is research_discovery."""
         if capability != "research_discovery" or not ctx.get("execute_research", False):
             return None
@@ -127,8 +132,8 @@ class ENRICognitiveDispatcher:
     def _maybe_run_evolution(
         self,
         capability: str,
-        ctx: Dict[str, Any],
-    ) -> Optional[EvolutionResult]:
+        ctx: dict[str, Any],
+    ) -> EvolutionResult | None:
         """Run twin-gated Digital DNA evolution when patch and check are provided."""
         if capability != "architecture_design":
             return None
@@ -151,9 +156,9 @@ class ENRICognitiveDispatcher:
     def dispatch(
         self,
         goal: str,
-        context: Optional[Dict[str, Any]] = None,
-        node_beliefs: Optional[Dict[str, List[float]]] = None,
-        octopus_evidence: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
+        node_beliefs: dict[str, list[float]] | None = None,
+        octopus_evidence: dict[str, Any] | None = None,
         compute_cost: float = 1.0,
     ) -> DispatchOutcome:
         """Process and execute any goal through ENRI and Saleha's real engines."""
@@ -172,7 +177,7 @@ class ENRICognitiveDispatcher:
             node_beliefs=node_beliefs,
         )
 
-        consensus: Optional[OctopusConsensusOutcome] = None
+        consensus: OctopusConsensusOutcome | None = None
         if capability == "distributed_reasoning" or octopus_evidence is not None:
             consensus = self.octopus.run_consensus_cycle(octopus_evidence or {})
 
@@ -186,7 +191,7 @@ class ENRICognitiveDispatcher:
             free_available=free_avail,
         )
 
-        recs: List[str] = [f"capability={capability}", f"tier={tier}"]
+        recs: list[str] = [f"capability={capability}", f"tier={tier}"]
         if report.causal_diagnosis is not None and report.causal_diagnosis.is_causally_proven:
             recs.append(f"causal_root={report.causal_diagnosis.root_cause_variable}")
         if report.sheaf_obstructions:

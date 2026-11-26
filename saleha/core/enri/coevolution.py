@@ -6,8 +6,14 @@ Digital DNA mutation/rollback into a bounded self-improving loop.
 
 from __future__ import annotations
 
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Callable, Dict, Sequence, Tuple
+from pathlib import Path
 
 from saleha.core.enri.enri_simulator import ENRISimulator
 from saleha.core.enri.recursive_evaluator import EvaluationMetrics
@@ -29,8 +35,8 @@ class CoEvolutionReport:
 
 def run_coevolution_cycle(
     simulator: ENRISimulator,
-    evaluator_fn: Callable[[Dict[str, object]], EvaluationMetrics],
-    candidate_mutations: Sequence[Tuple[str, object, str | None]],
+    evaluator_fn: Callable[[dict[str, object]], EvaluationMetrics],
+    candidate_mutations: Sequence[tuple[str, object, str | None]],
 ) -> CoEvolutionReport:
     """Autonomously test candidate mutations and keep only verified improvements."""
     initial_hash = simulator.dna.active.version_hash
@@ -69,4 +75,107 @@ def run_coevolution_cycle(
         mutations_accepted=accepted,
         mutations_rejected=rejected,
         improved=baseline.performance > initial_perf,
+    )
+
+
+@dataclass(frozen=True)
+class AlgorithmTournamentResult:
+    """Measured AlphaEvolve-style benchmark result across candidate implementations."""
+
+    winner_label: str
+    winner_source: str
+    baseline_ms: float
+    winner_ms: float
+    speedup: float
+    candidates_tested: int
+    candidates_passed: int
+
+
+def run_algorithm_tournament(
+    module_name: str,
+    baseline_source: str,
+    candidates: Sequence[tuple[str, str]],
+    bench_script: str,
+    timeout_s: float = 15.0,
+) -> AlgorithmTournamentResult:
+    """Benchmark candidate algorithms in isolated subdirs; pick fastest passing one."""
+    best_label = "baseline"
+    best_src = baseline_source
+    baseline_ms = float("inf")
+    best_ms = float("inf")
+    passed_count = 0
+
+    all_entries: list[tuple[str, str]] = [("baseline", baseline_source), *candidates]
+    for label, src in all_entries:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / f"{module_name}.py").write_text(src, encoding="utf-8")
+            (root / "run_bench.py").write_text(bench_script, encoding="utf-8")
+            t0 = time.perf_counter_ns()
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "run_bench.py"],
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_s,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                continue
+            elapsed_ms = (time.perf_counter_ns() - t0) / 1_000_000.0
+            if proc.returncode != 0:
+                continue
+            passed_count += 1
+            if label == "baseline":
+                baseline_ms = elapsed_ms
+            if elapsed_ms < best_ms:
+                best_ms = elapsed_ms
+                best_label = label
+                best_src = src
+
+    if baseline_ms == float("inf"):
+        baseline_ms = best_ms if best_ms != float("inf") else 0.0
+    if best_ms == float("inf"):
+        best_ms = 0.0
+    speedup = (baseline_ms / best_ms) if (best_ms > 0.0 and baseline_ms > 0.0) else 1.0
+    return AlgorithmTournamentResult(
+        winner_label=best_label,
+        winner_source=best_src,
+        baseline_ms=round(baseline_ms, 3),
+        winner_ms=round(best_ms, 3),
+        speedup=round(speedup, 3),
+        candidates_tested=len(all_entries),
+        candidates_passed=passed_count,
+    )
+
+
+def evolve_algorithm_with_llm(
+    module_name: str,
+    baseline_source: str,
+    bench_script: str,
+    generator_fn: Callable[[str], str],
+    num_candidates: int = 2,
+    timeout_s: float = 15.0,
+) -> AlgorithmTournamentResult:
+    """Ask a model generator for faster implementations and run a timed tournament."""
+    candidates: list[tuple[str, str]] = []
+    prompt = (
+        f"Optimize this Python module `{module_name}.py` for maximum speed while "
+        "preserving exact semantics and function signatures. Output ONLY a ```python block.\n\n"
+        + baseline_source
+    )
+    for idx in range(max(1, num_candidates)):
+        raw = generator_fn(prompt)
+        match = re.search(r"```(?:python)?\s*\n(.*?)```", raw or "", re.DOTALL)
+        code = (match.group(1) if match else (raw or "")).strip()
+        if code:
+            candidates.append((f"llm_cand_{idx + 1}", code + "\n"))
+
+    return run_algorithm_tournament(
+        module_name=module_name,
+        baseline_source=baseline_source,
+        candidates=candidates,
+        bench_script=bench_script,
+        timeout_s=timeout_s,
     )

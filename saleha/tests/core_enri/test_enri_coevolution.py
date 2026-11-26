@@ -27,9 +27,9 @@ def test_model_c_coevolution_improves_and_rejects_regressions() -> None:
         simulator=sim,
         evaluator_fn=eval_policy,
         candidate_mutations=[
-            ("prune_threshold", 0.90, None),            # must reject (unsafe)
-            ("prune_threshold", 0.40, "auto_pruner"),   # must accept (0.72 -> 0.90)
-            ("prune_threshold", 0.15, None),            # must reject (no gain)
+            ("prune_threshold", 0.90, None),  # must reject (unsafe)
+            ("prune_threshold", 0.40, "auto_pruner"),  # must accept (0.72 -> 0.90)
+            ("prune_threshold", 0.15, None),  # must reject (no gain)
         ],
     )
 

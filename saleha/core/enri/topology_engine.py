@@ -7,10 +7,9 @@ Maintains evolving graph G_t = (V, E, W) with structural cost:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Set, Tuple
 
 
-def _uf_find(parent: Dict[str, str], x: str) -> str:
+def _uf_find(parent: dict[str, str], x: str) -> str:
     while parent[x] != x:
         parent[x] = parent[parent[x]]
         x = parent[x]
@@ -32,7 +31,7 @@ class TopologyEdge:
 class HypergraphEdge:
     """Joint k-ary relation connecting 2 or more entities simultaneously."""
 
-    nodes: Tuple[str, ...]
+    nodes: tuple[str, ...]
     relation: str
     weight: float = 1.0
 
@@ -64,14 +63,14 @@ class TopologyEngine:
     def __init__(self, lambda_complexity: float = 0.05, lambda_instability: float = 0.1) -> None:
         self.lambda_complexity = lambda_complexity
         self.lambda_instability = lambda_instability
-        self._nodes: Set[str] = set()
-        self._edges: Dict[Tuple[str, str, str], TopologyEdge] = {}
-        self._hyperedges: Dict[Tuple[Tuple[str, ...], str], HypergraphEdge] = {}
+        self._nodes: set[str] = set()
+        self._edges: dict[tuple[str, str, str], TopologyEdge] = {}
+        self._hyperedges: dict[tuple[tuple[str, ...], str], HypergraphEdge] = {}
         self._churn_count: int = 0
 
     def add_hyperedge(
         self,
-        nodes: Tuple[str, ...],
+        nodes: tuple[str, ...],
         relation: str,
         weight: float = 1.0,
     ) -> HypergraphEdge:
@@ -86,20 +85,20 @@ class TopologyEngine:
         self._churn_count += 1
         return he
 
-    def hyperedges(self) -> Tuple[HypergraphEdge, ...]:
+    def hyperedges(self) -> tuple[HypergraphEdge, ...]:
         """Return all registered hyperedges in deterministic order."""
         return tuple(self._hyperedges[k] for k in sorted(self._hyperedges))
 
     def persistent_homology_summary(
         self,
-        thresholds: Tuple[float, ...] = (0.2, 0.5, 0.8),
-    ) -> Tuple[PersistencePoint, ...]:
+        thresholds: tuple[float, ...] = (0.2, 0.5, 0.8),
+    ) -> tuple[PersistencePoint, ...]:
         """Compute Betti-0 (components) and Betti-1 (cycles) across weight thresholds."""
-        results: List[PersistencePoint] = []
+        results: list[PersistencePoint] = []
         nodes = sorted(self._nodes)
         for thr in thresholds:
             active = [e for e in self._edges.values() if e.weight >= thr]
-            parent: Dict[str, str] = {n: n for n in nodes}
+            parent: dict[str, str] = {n: n for n in nodes}
 
             for e in active:
                 ra, rb = _uf_find(parent, e.source), _uf_find(parent, e.target)
@@ -142,7 +141,9 @@ class TopologyEngine:
         key = (source, target, relation)
         existing = self._edges.get(key)
         if existing is None:
-            edge = TopologyEdge(source=source, target=target, relation=relation, weight=float(weight))
+            edge = TopologyEdge(
+                source=source, target=target, relation=relation, weight=float(weight)
+            )
             self._edges[key] = edge
             self._churn_count += 1
             return edge
@@ -151,7 +152,7 @@ class TopologyEngine:
         self._churn_count += 1
         return existing
 
-    def neighbors(self, node_id: str) -> List[TopologyEdge]:
+    def neighbors(self, node_id: str) -> list[TopologyEdge]:
         """Return outgoing edges from node_id in deterministic order."""
         out = [edge for (src, _, _), edge in self._edges.items() if src == node_id]
         out.sort(key=lambda e: (e.target, e.relation))
@@ -184,7 +185,7 @@ class TopologyEngine:
             structural_cost=structural_cost,
         )
 
-    def snapshot(self) -> Dict[str, object]:
+    def snapshot(self) -> dict[str, object]:
         """Return a deterministic serializable snapshot of the topology."""
         edges = sorted(
             (
@@ -205,7 +206,7 @@ class TopologyEngine:
             "churn_count": self._churn_count,
         }
 
-    def restore(self, snap: Dict[str, object]) -> None:
+    def restore(self, snap: dict[str, object]) -> None:
         """Restore topology state from a snapshot."""
         nodes = snap.get("nodes", [])
         edges = snap.get("edges", [])

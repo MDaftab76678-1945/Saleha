@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -34,8 +34,8 @@ class AdaptiveMemory:
     """Deterministic key-value memory that detects and logs value conflicts."""
 
     def __init__(self) -> None:
-        self._entries: Dict[str, MemoryEntry] = {}
-        self._conflicts: List[MemoryConflict] = []
+        self._entries: dict[str, MemoryEntry] = {}
+        self._conflicts: list[MemoryConflict] = []
 
     def write(
         self,
@@ -43,7 +43,7 @@ class AdaptiveMemory:
         value: Any,
         confidence: float = 1.0,
         event_id: str = "",
-    ) -> Optional[MemoryConflict]:
+    ) -> MemoryConflict | None:
         """Store a value; if it conflicts with an existing value, record a conflict."""
         if not key:
             raise ValueError("Memory key must be non-empty")
@@ -89,15 +89,15 @@ class AdaptiveMemory:
         self._conflicts.append(conflict)
         return conflict
 
-    def read(self, key: str) -> Optional[MemoryEntry]:
+    def read(self, key: str) -> MemoryEntry | None:
         """Retrieve a memory entry by key."""
         return self._entries.get(key)
 
-    def conflicts(self) -> Tuple[MemoryConflict, ...]:
+    def conflicts(self) -> tuple[MemoryConflict, ...]:
         """Return all recorded memory conflicts."""
         return tuple(self._conflicts)
 
-    def snapshot(self) -> Dict[str, Any]:
+    def snapshot(self) -> dict[str, Any]:
         """Return a deterministic serializable snapshot."""
         return {
             "entries": {

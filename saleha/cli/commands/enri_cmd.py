@@ -191,5 +191,45 @@ def enri_research(as_json: bool) -> None:
     table.add_column("Class")
     table.add_column("Loaded")
     for r in results:
-        table.add_row(r.key, r.domain, r.class_name, "[green]YES[/]" if r.loaded else f"[red]NO ({r.error})[/]")
+        table.add_row(
+            r.key,
+            r.domain,
+            r.class_name,
+            "[green]YES[/]" if r.loaded else f"[red]NO ({r.error})[/]",
+        )
     console.print(table)
+
+
+@enri_group.command(name="omni")
+@click.option(
+    "--protein",
+    default="MVLSPADKTNVKAAWGKVGAHAGEYGAEALERMFLSFPTTKTYFPHFDLSH",
+    help="Amino-acid sequence.",
+)
+@click.option("--ik-x", default=1.2, type=float, help="2-DOF target X.")
+@click.option("--ik-y", default=0.9, type=float, help="2-DOF target Y.")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable output.")
+def enri_omni(protein: str, ik_x: float, ik_y: float, as_json: bool) -> None:
+    """Run local ENRI Omni Studio scientific & multimodal diagnostics."""
+    from dataclasses import asdict
+
+    from saleha.core.enri import SalehaOmniStudio
+
+    studio = SalehaOmniStudio()
+    prof = studio.analyze_protein_sequence(protein)
+    ik = studio.solve_robotics_2dof_ik(ik_x, ik_y)
+    wx = studio.estimate_weather_physics(temp_c=22.0, humidity_pct=65.0, wind_kmh=12.0)
+    payload = {
+        "vision_model": studio.detect_local_vision_model(),
+        "protein": asdict(prof),
+        "robotics_ik": asdict(ik),
+        "weather_physics": asdict(wx),
+    }
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+    console.print(
+        f"Protein len={prof.length} MW={prof.molecular_weight_da}Da | "
+        f"IK reachable={ik.reachable} err={ik.end_effector_error} | "
+        f"Dewpoint={wx.dewpoint_c}C"
+    )

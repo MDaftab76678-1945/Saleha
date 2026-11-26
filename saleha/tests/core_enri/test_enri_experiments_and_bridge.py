@@ -64,3 +64,26 @@ def test_falsifiable_experiments_all_measured() -> None:
     assert ids == {"E1", "E2", "E3", "E4", "E5", "E6/E7", "E8", "E9", "E10", "E11"}
     for res in results:
         assert res.enri_outperforms is True, f"{res.experiment_id} failed to outperform: {res}"
+
+
+def test_model_family_hdc_isolation_and_lazy_imports() -> None:
+    import subprocess
+    import sys
+
+    from saleha.core.enri import ENRISubstrateBridge, isolated_hdc_path
+
+    p1 = isolated_hdc_path("qwen2.5-coder:3b")
+    p2 = isolated_hdc_path("qwen3.5:4b")
+    assert p1 != p2
+    assert "qwen2.5-coder_3b" in p1.name
+    assert ENRISubstrateBridge(model_family="qwen2.5-coder:3b").hdc.storage_path == p1
+
+    # Verify PEP 562 lazy import: importing saleha.core.enri does not eagerly import experiments
+    code = (
+        "import sys, saleha.core.enri; "
+        "assert 'saleha.core.enri.experiments' not in sys.modules; "
+        "from saleha.core.enri import ENRISimulator; "
+        "assert 'saleha.core.enri.enri_simulator' in sys.modules"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr

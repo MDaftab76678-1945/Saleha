@@ -9,18 +9,18 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
-from typing import Any, Dict, Tuple
+from typing import Any
 
 
 @dataclass(frozen=True)
 class ENRIGenome:
     """Content-addressed architecture genome D = (M, T, P, K, R, V)."""
 
-    modules: Tuple[str, ...]
-    connections: Tuple[Tuple[str, str], ...]
-    parameters: Dict[str, Any] = field(default_factory=dict)
-    capabilities: Tuple[str, ...] = ()
-    resource_limits: Dict[str, float] = field(default_factory=dict)
+    modules: tuple[str, ...]
+    connections: tuple[tuple[str, str], ...]
+    parameters: dict[str, Any] = field(default_factory=dict)
+    capabilities: tuple[str, ...] = ()
+    resource_limits: dict[str, float] = field(default_factory=dict)
     parent_hash: str = ""
     version_hash: str = ""
 
@@ -54,7 +54,7 @@ class ENRIDNAManager:
         return self._lineage[-1]
 
     @property
-    def lineage(self) -> Tuple[ENRIGenome, ...]:
+    def lineage(self) -> tuple[ENRIGenome, ...]:
         """Return the full active lineage from genesis to current."""
         return tuple(self._lineage)
 

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
-from typing import Optional
+from enum import StrEnum
 
 
-class ErrorClass(str, Enum):
+class ErrorClass(StrEnum):
     """Prediction Error Propagation Engine (PEPE) error taxonomy."""
 
     NONE = "none"
@@ -70,7 +69,7 @@ class RecursiveEvaluator:
         self,
         baseline: EvaluationMetrics,
         candidate: EvaluationMetrics,
-        budget_limit: Optional[float] = None,
+        budget_limit: float | None = None,
     ) -> GateDecision:
         """Verify candidate against performance, safety, and resource-cost invariants."""
         limit = self.max_resource_cost if budget_limit is None else float(budget_limit)
@@ -83,7 +82,9 @@ class RecursiveEvaluator:
         if candidate.resource_cost > limit:
             return GateDecision(
                 accepted=False,
-                reason=f"resource_cost_exceeds_budget ({candidate.resource_cost:.3f} > {limit:.3f})",
+                reason=(
+                    f"resource_cost_exceeds_budget ({candidate.resource_cost:.3f} > {limit:.3f})"
+                ),
                 error_class=ErrorClass.ARCHITECTURE_ERROR,
             )
         if candidate.performance <= baseline.performance:

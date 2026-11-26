@@ -10,7 +10,6 @@ import json
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Set
 
 from saleha.core.memory.hdc_memory import HDCMemoryStore
 
@@ -34,8 +33,8 @@ def export_verified_trajectories(
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    seen: Set[str] = set()
-    rows: List[Dict[str, str]] = []
+    seen: set[str] = set()
+    rows: list[dict[str, str]] = []
     skipped = 0
 
     for rec in hdc.memories:
@@ -48,13 +47,15 @@ def export_verified_trajectories(
             skipped += 1
             continue
         seen.add(key)
-        rows.append({
-            "prompt": prompt,
-            "completion": completion,
-            "file_context": str(rec.get("file_context", "")),
-            "genome_hash": genome_hash,
-            "verified": "true",
-        })
+        rows.append(
+            {
+                "prompt": prompt,
+                "completion": completion,
+                "file_context": str(rec.get("file_context", "")),
+                "genome_hash": genome_hash,
+                "verified": "true",
+            }
+        )
 
     with out.open("w", encoding="utf-8") as fh:
         for row in rows:
@@ -74,7 +75,7 @@ class QLoRALaunchResult:
 
     did_run: bool
     weights_updated: bool
-    exit_code: Optional[int]
+    exit_code: int | None
     reason: str
     adapter_dir: Path
 
@@ -96,14 +97,18 @@ def launch_qlora_training(
     if not py.is_file():
         return QLoRALaunchResult(False, False, None, f"missing_train_python: {py}", out_dir)
     if not execute:
-        return QLoRALaunchResult(False, False, None, "dry_run_only (pass execute=True to train)", out_dir)
+        return QLoRALaunchResult(
+            False, False, None, "dry_run_only (pass execute=True to train)", out_dir
+        )
 
     cmd = [
         str(py),
         "-c",
         (
-            "from saleha.core.training.local_qlora_trainer import LocalQLoRAConfig, run_local_qlora; "
-            f"res = run_local_qlora(LocalQLoRAConfig(dataset_path={str(ds)!r}, output_dir={str(out_dir)!r})); "
+            "from saleha.core.training.local_qlora_trainer import ("
+            "LocalQLoRAConfig, run_local_qlora); "
+            f"res = run_local_qlora(LocalQLoRAConfig("
+            f"dataset_path={str(ds)!r}, output_dir={str(out_dir)!r})); "
             "raise SystemExit(0 if res.success else 1)"
         ),
     ]

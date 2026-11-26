@@ -15,9 +15,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, List, Optional, Sequence, Tuple
 
 from saleha.core.memory.hdc_memory import HDCMemoryStore
 
@@ -28,7 +28,7 @@ class MorphogenesisResult:
 
     applied: bool
     did_run: bool
-    exit_code: Optional[int]
+    exit_code: int | None
     reason: str
     before_sha256: str
     after_sha256: str
@@ -76,7 +76,9 @@ def verify_and_apply_module_rewrite(
         shutil.copytree(
             root,
             sandbox_root,
-            ignore=shutil.ignore_patterns(".git", ".venv", ".venv_train", "__pycache__", ".pytest_cache"),
+            ignore=shutil.ignore_patterns(
+                ".git", ".venv", ".venv_train", "__pycache__", ".pytest_cache"
+            ),
         )
         sandbox_target = sandbox_root / rel_target
         sandbox_target.write_text(candidate_source, encoding="utf-8")
@@ -129,11 +131,11 @@ def verify_and_apply_module_rewrite(
 
 def synthesize_best_rewrite(
     target_file: Path,
-    candidates: Sequence[Tuple[str, str]],
+    candidates: Sequence[tuple[str, str]],
     workspace_root: Path,
     test_command: Sequence[str],
     timeout_s: float = 30.0,
-) -> Tuple[Optional[str], MorphogenesisResult]:
+) -> tuple[str | None, MorphogenesisResult]:
     """Try multiple (label, source) candidates and apply the first verified one."""
     last_result = MorphogenesisResult(
         applied=False,
@@ -158,7 +160,7 @@ def synthesize_best_rewrite(
 
 
 def verify_and_apply_multi_file_rewrite(
-    file_rewrites: Sequence[Tuple[Path, str]],
+    file_rewrites: Sequence[tuple[Path, str]],
     workspace_root: Path,
     test_command: Sequence[str],
     timeout_s: float = 30.0,
@@ -168,7 +170,7 @@ def verify_and_apply_multi_file_rewrite(
     if not file_rewrites:
         raise ValueError("file_rewrites must be non-empty")
 
-    originals: list[Tuple[Path, str, str]] = []
+    originals: list[tuple[Path, str, str]] = []
     for target_file, cand_src in file_rewrites:
         target = Path(target_file).resolve()
         if not target.is_file():
@@ -194,7 +196,9 @@ def verify_and_apply_multi_file_rewrite(
         shutil.copytree(
             root,
             sandbox_root,
-            ignore=shutil.ignore_patterns(".git", ".venv", ".venv_train", "__pycache__", ".pytest_cache"),
+            ignore=shutil.ignore_patterns(
+                ".git", ".venv", ".venv_train", "__pycache__", ".pytest_cache"
+            ),
         )
         for target, _, cand_src in originals:
             sandbox_target = sandbox_root / target.relative_to(root)
@@ -253,7 +257,7 @@ class SelfHealingRewriteResult:
     solved: bool
     attempts: int
     final_result: MorphogenesisResult
-    history: Tuple[str, ...]
+    history: tuple[str, ...]
     compounded_to_hdc: bool = False
 
 
@@ -264,7 +268,7 @@ def self_healing_rewrite(
     generator_fn: Callable[[int, str, str], str],
     max_attempts: int = 3,
     timeout_s: float = 30.0,
-    hdc: Optional[HDCMemoryStore] = None,
+    hdc: HDCMemoryStore | None = None,
     bug_signature: str = "",
 ) -> SelfHealingRewriteResult:
     """Iteratively repair target_file using real pytest stdout/stderr feedback."""
@@ -273,7 +277,7 @@ def self_healing_rewrite(
     prev_code = original_src
     last_feedback = ""
     seen_hashes: set[str] = set()
-    history: List[str] = []
+    history: list[str] = []
     last_res = MorphogenesisResult(
         applied=False,
         did_run=False,

@@ -8,9 +8,9 @@ Replaces parametric weight memorization with:
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional, Sequence, Tuple
 
 from saleha.core.enri.resource_controller import ResourceController
 from saleha.core.enri.topology_engine import TopologyEngine
@@ -24,9 +24,9 @@ class KnowledgeContext:
 
     goal: str
     language_brief: str
-    recalled_solution: Optional[str]
+    recalled_solution: str | None
     recalled_score: float
-    topology_neighbors: Tuple[str, ...]
+    topology_neighbors: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ class SearchVerifyResult:
     """Outcome of Test-Time Best-of-N search and experience compounding."""
 
     solved: bool
-    solution: Optional[str]
+    solution: str | None
     attempts: int
     recalled_from_hdc: bool
     compounded: bool
@@ -48,7 +48,7 @@ class ENRIKnowledgeEngine:
         hdc: HDCMemoryStore,
         topology: TopologyEngine,
         resources: ResourceController,
-        repo_root: Optional[Path] = None,
+        repo_root: Path | None = None,
     ) -> None:
         self.hdc = hdc
         self.topology = topology
@@ -59,7 +59,7 @@ class ENRIKnowledgeEngine:
         """Retrieve externalized language semantics, HDC recall, and topology context."""
         lang_brief = brief_for_goal(str(self.repo_root), goal, max_languages=2)
         matches = self.hdc.query_memory(goal, top_k=1)
-        recalled_sol: Optional[str] = None
+        recalled_sol: str | None = None
         recalled_score = 0.0
         if matches:
             score, record = matches[0]
@@ -68,8 +68,7 @@ class ENRIKnowledgeEngine:
                 recalled_score = float(score)
 
         neighbors = tuple(
-            f"{edge.relation}->{edge.target}"
-            for edge in self.topology.neighbors("enri_knowledge")
+            f"{edge.relation}->{edge.target}" for edge in self.topology.neighbors("enri_knowledge")
         )
         return KnowledgeContext(
             goal=goal,

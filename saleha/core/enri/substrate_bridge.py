@@ -8,9 +8,10 @@ Connects:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from saleha.core.enri.enri_simulator import ENRISimulator, StepResult
 from saleha.core.enri.recursive_evaluator import ErrorClass
@@ -27,10 +28,18 @@ class SubstrateStepReport:
     """Combined ENRI simulator step + real substrate diagnostics."""
 
     step: StepResult
-    causal_diagnosis: Optional[CausalDiagnosis]
-    hdc_recall: Optional[Dict[str, Any]]
+    causal_diagnosis: CausalDiagnosis | None
+    hdc_recall: dict[str, Any] | None
     sheaf_dirichlet_energy: float
-    sheaf_obstructions: Tuple[Tuple[str, str, float], ...]
+    sheaf_obstructions: tuple[tuple[str, str, float], ...]
+
+
+def isolated_hdc_path(model_family: str) -> Path:
+    """Build a model-family-isolated HDC storage path (ORCHESTRATOR.md rule 3)."""
+    safe = re.sub(r"[^a-zA-Z0-9._-]+", "_", (model_family or "").strip()).strip("_")
+    if not safe:
+        return Path(".saleha/hdc_memory.json")
+    return Path(f".saleha/hdc_memory_{safe}.json")
 
 
 class ENRISubstrateBridge:
@@ -38,11 +47,17 @@ class ENRISubstrateBridge:
 
     def __init__(
         self,
-        simulator: Optional[ENRISimulator] = None,
-        hdc_path: Optional[Path] = None,
+        simulator: ENRISimulator | None = None,
+        hdc_path: Path | None = None,
+        model_family: str = "",
     ) -> None:
         self.simulator = simulator or ENRISimulator()
-        self.hdc = HDCMemoryStore(storage_path=hdc_path) if hdc_path else HDCMemoryStore()
+        resolved_hdc = (
+            hdc_path
+            if hdc_path is not None
+            else (isolated_hdc_path(model_family) if model_family.strip() else None)
+        )
+        self.hdc = HDCMemoryStore(storage_path=resolved_hdc) if resolved_hdc else HDCMemoryStore()
         self.causal = CausalInterventionalDebugger()
 
     def process_diagnostic_event(
@@ -50,9 +65,9 @@ class ENRISubstrateBridge:
         subject: str,
         action: str,
         obj: str = "",
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
         compute_cost: float = 1.0,
-        node_beliefs: Optional[Dict[str, List[float]]] = None,
+        node_beliefs: dict[str, list[float]] | None = None,
     ) -> SubstrateStepReport:
         """Run an ENRI step and enrich it with causal, HDC, and sheaf checks."""
         ctx = dict(context) if context is not None else {}
@@ -64,7 +79,7 @@ class ENRISubstrateBridge:
             compute_cost=compute_cost,
         )
 
-        diagnosis: Optional[CausalDiagnosis] = None
+        diagnosis: CausalDiagnosis | None = None
         if "boolean_expr" in ctx and "failing_state" in ctx:
             diagnosis = self.causal.diagnose_expression_failure(
                 boolean_expr=str(ctx["boolean_expr"]),
@@ -81,7 +96,7 @@ class ENRISubstrateBridge:
                     active_genome_hash=step.active_genome_hash,
                 )
 
-        hdc_match: Optional[Dict[str, Any]] = None
+        hdc_match: dict[str, Any] | None = None
         signature = str(ctx.get("bug_signature", "")).strip()
         if signature:
             matches = self.hdc.query_memory(signature, top_k=1)
@@ -102,9 +117,9 @@ class ENRISubstrateBridge:
 
     def evaluate_topology_sheaf(
         self,
-        node_beliefs: Dict[str, List[float]],
+        node_beliefs: dict[str, list[float]],
         dim: int = 2,
-    ) -> Tuple[float, Tuple[Tuple[str, str, float], ...]]:
+    ) -> tuple[float, tuple[tuple[str, str, float], ...]]:
         """Measure Sheaf Dirichlet energy and obstructions over the current topology."""
         snap = self.simulator.topology.snapshot()
         nodes = snap.get("nodes", [])

@@ -97,7 +97,10 @@ def test_multi_file_morphogenesis_atomic_rollback_and_apply(tmp_path: Path) -> N
     )
 
     fail_res = verify_and_apply_multi_file_rewrite(
-        file_rewrites=[(a_py, "def val():\n    return 2\n"), (b_py, "from a import val\ndef doubled():\n    return val() * 2\n")],
+        file_rewrites=[
+            (a_py, "def val():\n    return 2\n"),
+            (b_py, "from a import val\ndef doubled():\n    return val() * 2\n"),
+        ],
         workspace_root=ws,
         test_command=["{python}", "-m", "pytest", "-q"],
     )
@@ -105,7 +108,10 @@ def test_multi_file_morphogenesis_atomic_rollback_and_apply(tmp_path: Path) -> N
     assert "return 1" in a_py.read_text(encoding="utf-8")
 
     ok_res = verify_and_apply_multi_file_rewrite(
-        file_rewrites=[(a_py, "def val():\n    return 5\n"), (b_py, "from a import val\ndef doubled():\n    return val() * 2\n")],
+        file_rewrites=[
+            (a_py, "def val():\n    return 5\n"),
+            (b_py, "from a import val\ndef doubled():\n    return val() * 2\n"),
+        ],
         workspace_root=ws,
         test_command=["{python}", "-m", "pytest", "-q"],
     )

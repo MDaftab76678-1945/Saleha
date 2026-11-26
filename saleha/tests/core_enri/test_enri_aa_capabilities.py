@@ -13,7 +13,7 @@ from saleha.core.enri import (
 
 
 def test_long_context_retrieval_and_harvey_anti_hallucination_gate() -> None:
-    filler = ("Standard compliance clause for regional operations. " * 40)
+    filler = "Standard compliance clause for regional operations. " * 40
     long_doc = filler + "Clause 42: Liability cap is strictly 50000 USD under Section 9. " + filler
     chunks = chunk_long_document(long_doc, chunk_size=400, overlap=50)
     assert len(chunks) >= 8
@@ -42,14 +42,19 @@ def test_long_context_retrieval_and_harvey_anti_hallucination_gate() -> None:
 
 
 def test_csv_analyst_itbench_topology_and_ifbench_constraints() -> None:
-    csv_data = (
-        "dept,region,spend\n"
-        "eng,us,120.5\n"
-        "eng,eu,79.5\n"
-        "sales,us,50.0\n"
+    csv_data = "dept,region,spend\neng,us,120.5\neng,eu,79.5\nsales,us,50.0\n"
+    assert (
+        analyze_csv_metric(
+            csv_data, value_col="spend", agg="sum", filter_col="dept", filter_val="eng"
+        )
+        == 200.0
     )
-    assert analyze_csv_metric(csv_data, value_col="spend", agg="sum", filter_col="dept", filter_val="eng") == 200.0
-    assert analyze_csv_metric(csv_data, value_col="spend", agg="mean", filter_col="region", filter_val="us") == 85.25
+    assert (
+        analyze_csv_metric(
+            csv_data, value_col="spend", agg="mean", filter_col="region", filter_val="us"
+        )
+        == 85.25
+    )
 
     roots = localize_incident_root_cause(
         dependencies=[

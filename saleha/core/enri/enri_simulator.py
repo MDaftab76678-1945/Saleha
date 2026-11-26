@@ -10,7 +10,7 @@ resource budget enforcement.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
 from saleha.core.enri.adaptive_memory import AdaptiveMemory, MemoryConflict
 from saleha.core.enri.digital_dna import ENRIDNAManager, ENRIGenome
@@ -30,7 +30,7 @@ class StepResult:
     """Observable result of processing a single ENRI event."""
 
     event: ENRIEvent
-    conflict: Optional[MemoryConflict]
+    conflict: MemoryConflict | None
     error_class: ErrorClass
     topology_metrics: TopologyMetrics
     compute_used: float
@@ -64,8 +64,8 @@ class ENRISimulator:
 
     def __init__(
         self,
-        budget: Optional[ResourceBudget] = None,
-        genome: Optional[ENRIGenome] = None,
+        budget: ResourceBudget | None = None,
+        genome: ENRIGenome | None = None,
         min_safety: float = 0.8,
     ) -> None:
         self.events = EventEngine()
@@ -84,9 +84,9 @@ class ENRISimulator:
         subject: str,
         action: str,
         obj: str = "",
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
         compute_cost: float = 1.0,
-        timestamp: Optional[float] = None,
+        timestamp: float | None = None,
     ) -> StepResult:
         """Advance state I_t -> I_{t+1} on one event, failing closed on budget violation."""
         ctx = dict(context) if context is not None else {}
@@ -101,7 +101,7 @@ class ENRISimulator:
             context=ctx,
         )
 
-        conflict: Optional[MemoryConflict] = None
+        conflict: MemoryConflict | None = None
         if "memory_key" in ctx and "memory_value" in ctx:
             conflict = self.memory.write(
                 key=str(ctx["memory_key"]),
@@ -126,14 +126,17 @@ class ENRISimulator:
                 predicted=ctx["predicted"],
                 observed=ctx["observed"],
                 has_memory_conflict=conflict is not None,
-                repeated_failures=self._consecutive_failures + (1 if ctx["predicted"] != ctx["observed"] else 0),
+                repeated_failures=self._consecutive_failures
+                + (1 if ctx["predicted"] != ctx["observed"] else 0),
             )
             if error_class == ErrorClass.NONE:
                 self._consecutive_failures = 0
             else:
                 self._consecutive_failures += 1
 
-        pred_loss = float(ctx.get("prediction_loss", 1.0 if error_class != ErrorClass.NONE else 0.0))
+        pred_loss = float(
+            ctx.get("prediction_loss", 1.0 if error_class != ErrorClass.NONE else 0.0)
+        )
         metrics = self.topology.measure(prediction_loss=pred_loss)
 
         return StepResult(
@@ -151,8 +154,8 @@ class ENRISimulator:
         new_value: Any,
         baseline: EvaluationMetrics,
         candidate_metrics: EvaluationMetrics,
-        extra_module: Optional[str] = None,
-    ) -> Tuple[GateDecision, ENRIGenome]:
+        extra_module: str | None = None,
+    ) -> tuple[GateDecision, ENRIGenome]:
         """Attempt a gated genome mutation; keep active genome unchanged on rejection."""
         candidate = self.dna.propose_parameter_mutation(
             param_key=param_key,
@@ -181,7 +184,7 @@ class ENRISimulator:
             )
         return decision, self.dna.active
 
-    def state_digest(self) -> Dict[str, Any]:
+    def state_digest(self) -> dict[str, Any]:
         """Return a deterministic summary of the full simulator state."""
         return {
             "event_digest": self.events.digest(),

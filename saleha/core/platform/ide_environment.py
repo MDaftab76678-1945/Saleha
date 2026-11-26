@@ -167,7 +167,7 @@ class IDEEnvironmentInspector:
             return False
 
         try:
-            subprocess.Popen([docker_info.docker_desktop_path], shell=True)
+            subprocess.Popen([docker_info.docker_desktop_path], shell=False)
             return True
         except Exception:
             return False

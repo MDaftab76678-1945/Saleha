@@ -48,11 +48,14 @@ whole repo (~450 real references) was rewritten to the new dotted path.
 | --- | --- |
 | `cognitive/` | `causal_world_model`, `cpg_context_slicer`, `neuro_symbolic_engine`, `padic_ultrametric`, `persona_debate`, `soul_engine` |
 | `clone/` | `clone_pipeline` |
+| `enri/` | `event_engine`, `topology_engine`, `adaptive_memory`, `digital_dna`, `recursive_evaluator`, `resource_controller`, `enri_simulator`, `substrate_bridge`, `rust_bridge`, `omni_studio`, `cognitive_dispatcher`, `knowledge_engine`, `coevolution`, `code_morphogenesis`, `training_distiller`, `research_registry`, `aa_capabilities`, `experiments` |
 | `graph/` | `codebase_indexer`, `dependency_graph`, `graph_memory`, `hypergraph_indexer`, `multi_repo_graph`, `system1_scout` |
 | `harness/` | `approval_gate`, `benchmark_harness`, `code_executor`, `sandbox_runner`, `swebench_runner`, `test_runner` |
-| `loop/` | `agentic_loop`, `deliberation_engine`, `recursive_solver`, `tot_orchestrator` |
+| `identity/` | `digital_dna`, `digital_twin`, `runtime`, `evolution`, `context` |
+| `knowledge/` | `language_core` (verified per-language core semantics in `data/languages.json`) |
+| `loop/` | `agentic_loop`, `deliberation_engine`, `lenient_json`, `recursive_solver`, `repair_search`, `tot_orchestrator`, `trace_localizer` |
 | `memory/` | `memory_journal`, `memory_store`, `project_memory`, `semantic_memory_cache`, `tri_tier_memory` |
-| `platform/` | `async_ollama`, `circuit_breaker`, `git_native`, `lora_adapter_hot_swapper`, `lsp_engine`, `mcp_hub`, `model_provider`, `self_healer`, `smart_router` |
+| `platform/` | `async_ollama`, `circuit_breaker`, `free_tier`, `git_native`, `lora_adapter_hot_swapper`, `lsp_engine`, `mcp_hub`, `model_provider`, `self_healer`, `smart_router` |
 | `rag/` | `bm25`, `embedding_backends`, `fast_search`, `graph_rag`, `repo_context_packer`, `semantic_cache`, `semantic_search`, `tree_context_ranker`, `vector_store` |
 | `swarm/` | `agent_message_bus`, `agent_worker_pool`, `octopus_swarm_expansion`, `p2p_mesh`, `p2p_swarm`, `saleha_swarm_topology`, `swarm_checkpoint_store`, `swarm_cluster_node`, `swarm_consensus`, `swarm_pipeline_engine`, `swarm_self_play_arena`, `team_orchestrator` |
 | `telemetry/` | `audit_log`, `hardware_profiler`, `latency_histogram`, `metrics`, `performance_profiler`, `session_tracer`, `stats_tracker`, `token_analytics`, `token_ledger` |
@@ -65,6 +68,10 @@ whole repo (~450 real references) was rewritten to the new dotted path.
 | `vision/` | `headless_browser_renderer`, `visual_layout_auditor` |
 | `workflow/` | `bft_consensus_node`, `dsl`, `nodes`, `self_healing_node`, `triggers`, `verified_sandbox_node`, `workflow_engine` |
 | `a2a/` | `agent_card`, `router`, `task_lifecycle`, `x402_settlement` |
+| `aft/` | `aor_live_bridge`, `unified_engine` |
+| `composer/` | `speculative_composer` |
+| `ipc/` | `native_ring_buffer` |
+| `rsi/` | `cosmic_rea_engine`, `rsi_engine`, `sovereign_rsi_kernel` |
 
 **2026-09-29: the remaining 183 flat modules were moved into categories**,
 eleven existing ones plus fourteen new: `sandbox/ security/ review/ docs/

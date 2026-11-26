@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -21,8 +21,8 @@ class ENRIEvent:
     obj: str
     seq: int
     timestamp: float
-    context: Dict[str, Any] = field(default_factory=dict)
-    parent_ids: Tuple[str, ...] = ()
+    context: dict[str, Any] = field(default_factory=dict)
+    parent_ids: tuple[str, ...] = ()
     event_id: str = ""
 
     def __post_init__(self) -> None:
@@ -48,17 +48,17 @@ class EventEngine:
     """Append-only deterministic event log with causal lineage lookup."""
 
     def __init__(self) -> None:
-        self._events: List[ENRIEvent] = []
-        self._by_id: Dict[str, ENRIEvent] = {}
+        self._events: list[ENRIEvent] = []
+        self._by_id: dict[str, ENRIEvent] = {}
 
     def emit(
         self,
         subject: str,
         action: str,
         obj: str = "",
-        timestamp: Optional[float] = None,
-        context: Optional[Dict[str, Any]] = None,
-        parent_ids: Tuple[str, ...] = (),
+        timestamp: float | None = None,
+        context: dict[str, Any] | None = None,
+        parent_ids: tuple[str, ...] = (),
     ) -> ENRIEvent:
         """Create, validate, and append a deterministic event."""
         seq = len(self._events)
@@ -80,11 +80,11 @@ class EventEngine:
         self._by_id[event.event_id] = event
         return event
 
-    def history(self) -> Tuple[ENRIEvent, ...]:
+    def history(self) -> tuple[ENRIEvent, ...]:
         """Return an immutable snapshot of all events in order."""
         return tuple(self._events)
 
-    def get(self, event_id: str) -> Optional[ENRIEvent]:
+    def get(self, event_id: str) -> ENRIEvent | None:
         """Look up an event by its deterministic ID."""
         return self._by_id.get(event_id)
 

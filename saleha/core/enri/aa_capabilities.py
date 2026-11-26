@@ -16,8 +16,9 @@ import csv
 import io
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 from saleha.core.enri.topology_engine import TopologyEngine
 
@@ -38,11 +39,13 @@ class FaithfulnessVerdict:
 
     faithful: bool
     verified_quotes: int
-    hallucinated_quotes: Tuple[str, ...]
+    hallucinated_quotes: tuple[str, ...]
     reason: str
 
 
-def chunk_long_document(text: str, chunk_size: int = 800, overlap: int = 100) -> Tuple[DocumentChunk, ...]:
+def chunk_long_document(
+    text: str, chunk_size: int = 800, overlap: int = 100
+) -> tuple[DocumentChunk, ...]:
     """Split a 10k-100k+ char document into overlapping indexed chunks."""
     if chunk_size <= 0:
         raise ValueError("chunk_size must be positive")
@@ -51,7 +54,7 @@ def chunk_long_document(text: str, chunk_size: int = 800, overlap: int = 100) ->
     if not text:
         return ()
 
-    chunks: List[DocumentChunk] = []
+    chunks: list[DocumentChunk] = []
     step = chunk_size - overlap
     pos = 0
     idx = 0
@@ -76,12 +79,12 @@ def retrieve_relevant_chunks(
     chunks: Sequence[DocumentChunk],
     query: str,
     top_k: int = 3,
-) -> Tuple[DocumentChunk, ...]:
+) -> tuple[DocumentChunk, ...]:
     """Retrieve top-k chunks by lexical token overlap."""
     q_tokens = {tok for tok in re.findall(r"[a-z0-9_]+", (query or "").lower()) if len(tok) >= 2}
     if not q_tokens or not chunks:
         return ()
-    scored: List[Tuple[int, int, DocumentChunk]] = []
+    scored: list[tuple[int, int, DocumentChunk]] = []
     for idx, ch in enumerate(chunks):
         c_tokens = set(re.findall(r"[a-z0-9_]+", ch.text.lower()))
         overlap = len(q_tokens & c_tokens)
@@ -92,14 +95,14 @@ def retrieve_relevant_chunks(
 
 
 def verify_grounded_citations(
-    source_docs: Dict[str, str],
-    cited_quotes: Sequence[Tuple[str, str]],
+    source_docs: dict[str, str],
+    cited_quotes: Sequence[tuple[str, str]],
 ) -> FaithfulnessVerdict:
     """Harvey LAB / Omniscience gate: zero credit if any cited quote is fabricated."""
     if not cited_quotes:
         return FaithfulnessVerdict(False, 0, (), "no_citations_provided")
 
-    bad: List[str] = []
+    bad: list[str] = []
     good = 0
     for doc_id, quote in cited_quotes:
         src = source_docs.get(doc_id)
@@ -117,12 +120,12 @@ def analyze_csv_metric(
     csv_text: str,
     value_col: str,
     agg: str = "sum",
-    filter_col: Optional[str] = None,
-    filter_val: Optional[str] = None,
+    filter_col: str | None = None,
+    filter_val: str | None = None,
 ) -> float:
     """Deterministic CSV/spreadsheet quantitative evaluator (AA-AnalystAgent)."""
     reader = csv.DictReader(io.StringIO(csv_text.strip()))
-    values: List[float] = []
+    values: list[float] = []
     for row in reader:
         if filter_col is not None and row.get(filter_col) != filter_val:
             continue
@@ -147,9 +150,9 @@ def analyze_csv_metric(
 
 
 def localize_incident_root_cause(
-    dependencies: Sequence[Tuple[str, str]],
+    dependencies: Sequence[tuple[str, str]],
     failing_nodes: Sequence[str],
-) -> Tuple[str, ...]:
+) -> tuple[str, ...]:
     """ITBench-style topology root-cause finder: find upstream failing dependencies."""
     topo = TopologyEngine()
     for caller, callee in dependencies:
@@ -161,7 +164,7 @@ def localize_incident_root_cause(
 
     # A failing node X whose failing dependencies explain downstream failures:
     # if A -> B (A depends on B) and both A and B fail, B is the upstream root cause.
-    root_causes: List[str] = []
+    root_causes: list[str] = []
     for node in sorted(failing):
         deps = [edge.target for edge in topo.neighbors(node)]
         if not any(d in failing for d in deps):
@@ -169,9 +172,11 @@ def localize_incident_root_cause(
     return tuple(root_causes)
 
 
-def verify_output_constraints(text: str, constraints: Dict[str, Any]) -> Tuple[bool, Tuple[str, ...]]:
+def verify_output_constraints(
+    text: str, constraints: dict[str, Any]
+) -> tuple[bool, tuple[str, ...]]:
     """IFBench-style programmatic verification of output constraints."""
-    violations: List[str] = []
+    violations: list[str] = []
     words = text.split()
 
     if "max_words" in constraints and len(words) > int(constraints["max_words"]):
