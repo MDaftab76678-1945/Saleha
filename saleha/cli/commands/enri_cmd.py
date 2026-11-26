@@ -1,0 +1,160 @@
+"""`saleha enri`: Event-Native Recursive Intelligence CLI."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import click
+from rich.table import Table
+
+from saleha.cli.commands import cli, console
+
+
+@cli.group(name="enri")
+def enri_group() -> None:
+    """ENRI Core v0.1: event-native simulation, benchmarks, and multi-capability dispatch."""
+
+
+@enri_group.command(name="bench")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable benchmark output.")
+def enri_bench(as_json: bool) -> None:
+    """Run falsifiable ENRI benchmarks (E1, E2, E5, E6/E7, E8, E9, E10)."""
+    from saleha.core.enri.experiments import run_all_experiments
+
+    results = run_all_experiments()
+    if as_json:
+        payload = [
+            {
+                "id": r.experiment_id,
+                "title": r.title,
+                "baseline": r.baseline_metric,
+                "enri": r.enri_metric,
+                "enri_outperforms": r.enri_outperforms,
+                "details": r.details,
+            }
+            for r in results
+        ]
+        click.echo(json.dumps(payload, indent=2))
+        return
+
+    table = Table(title="ENRI Falsifiable Benchmarks")
+    table.add_column("ID")
+    table.add_column("Experiment")
+    table.add_column("Baseline", justify="right")
+    table.add_column("ENRI", justify="right")
+    table.add_column("Outperforms")
+    for r in results:
+        table.add_row(
+            r.experiment_id,
+            r.title,
+            str(r.baseline_metric),
+            str(r.enri_metric),
+            "[green]YES[/]" if r.enri_outperforms else "[red]NO[/]",
+        )
+    console.print(table)
+
+
+@enri_group.command(name="dispatch")
+@click.argument("goal")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable dispatch output.")
+def enri_dispatch(goal: str, as_json: bool) -> None:
+    """Classify and dispatch any goal through ENRI's multi-capability substrate."""
+    from saleha.core.enri.cognitive_dispatcher import ENRICognitiveDispatcher
+
+    dispatcher = ENRICognitiveDispatcher()
+    outcome = dispatcher.dispatch(goal)
+    payload = {
+        "capability": outcome.capability,
+        "resource_tier": outcome.resource_tier,
+        "event_id": outcome.step_report.step.event.event_id,
+        "compute_used": outcome.step_report.step.compute_used,
+        "recommendations": list(outcome.recommendations),
+    }
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+    console.print(
+        f"[cyan]{outcome.capability}[/] | tier=[green]{outcome.resource_tier}[/] "
+        f"| event={outcome.step_report.step.event.event_id}"
+    )
+
+
+@enri_group.command(name="status")
+def enri_status() -> None:
+    """Show ENRI Core v0.1 genesis genome and active capabilities."""
+    from saleha.core.enri import default_enri_genome
+
+    genome = default_enri_genome()
+    console.print(f"ENRI Core v0.1 | genome={genome.version_hash}")
+    console.print(f"Modules: {', '.join(genome.modules)}")
+    console.print(f"Capabilities: {', '.join(genome.capabilities)}")
+
+
+@enri_group.command(name="distill")
+@click.option("--out", "out_path", default=".saleha/enri_distill.jsonl", help="Output JSONL path.")
+@click.option("--hdc-path", default="", help="Optional HDC memory JSON path.")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable output.")
+def enri_distill(out_path: str, hdc_path: str, as_json: bool) -> None:
+    """Export physically verified HDC trajectories to LoRA-ready JSONL."""
+    from saleha.core.enri import default_enri_genome, export_verified_trajectories
+    from saleha.core.memory.hdc_memory import HDCMemoryStore
+
+    hdc = HDCMemoryStore(storage_path=Path(hdc_path)) if hdc_path else HDCMemoryStore()
+    report = export_verified_trajectories(
+        hdc=hdc,
+        output_path=Path(out_path),
+        genome_hash=default_enri_genome().version_hash,
+    )
+    payload = {
+        "output_path": str(report.output_path),
+        "exported_count": report.exported_count,
+        "skipped_duplicates": report.skipped_duplicates,
+        "weights_updated": report.weights_updated,
+    }
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+    console.print(
+        f"Exported {report.exported_count} verified trajectories to {report.output_path} "
+        f"(weights_updated={report.weights_updated})."
+    )
+
+
+@enri_group.command(name="evolve-code")
+@click.argument("target_file")
+@click.option("--candidate-file", required=True, help="Path to candidate Python source.")
+@click.option("--workspace", default=".", help="Workspace root for isolated sandbox copy.")
+@click.option("--test-cmd", default="{python} -m pytest -q", help="Verification command.")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable output.")
+def enri_evolve_code(
+    target_file: str,
+    candidate_file: str,
+    workspace: str,
+    test_cmd: str,
+    as_json: bool,
+) -> None:
+    """Verify a candidate Python rewrite in an isolated sandbox before applying."""
+    import shlex
+
+    from saleha.core.enri import verify_and_apply_module_rewrite
+
+    cand_src = Path(candidate_file).read_text(encoding="utf-8")
+    res = verify_and_apply_module_rewrite(
+        target_file=Path(target_file),
+        candidate_source=cand_src,
+        workspace_root=Path(workspace),
+        test_command=shlex.split(test_cmd),
+    )
+    payload = {
+        "applied": res.applied,
+        "did_run": res.did_run,
+        "exit_code": res.exit_code,
+        "reason": res.reason,
+        "before_sha256": res.before_sha256,
+        "after_sha256": res.after_sha256,
+    }
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+    console.print(f"applied={res.applied} | reason={res.reason}")

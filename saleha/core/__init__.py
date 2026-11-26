@@ -78,6 +78,19 @@ __all__ = [
     "platform",
     "memory",
     "workflow",
+    "identity",
+    # Digital DNA & Digital Twin
+    "DigitalDNA",
+    "DNAStore",
+    "DNAChainReport",
+    "DNAError",
+    "DNAIntegrityError",
+    "DNAStoreError",
+    "default_saleha_dna",
+    "DigitalTwinRunner",
+    "TwinCheck",
+    "TwinComparison",
+    "TwinObservation",
     # Agent Personal Computer & Blackbox Workstation
     "AgentPersonalComputer",
     "AgentPC",
@@ -154,6 +167,17 @@ __all__ = [
 ]
 
 _MOD_MAP = {
+    "DigitalDNA": "digital_dna",
+    "DNAStore": "digital_dna",
+    "DNAChainReport": "digital_dna",
+    "DNAError": "digital_dna",
+    "DNAIntegrityError": "digital_dna",
+    "DNAStoreError": "digital_dna",
+    "default_saleha_dna": "digital_dna",
+    "DigitalTwinRunner": "digital_twin",
+    "TwinCheck": "digital_twin",
+    "TwinComparison": "digital_twin",
+    "TwinObservation": "digital_twin",
     "AgentPersonalComputer": "agent_pc",
     "AgentPC": "agent_pc",
     "AgentSandbox": "agent_pc",
@@ -308,10 +332,10 @@ _MOD_MAP = {
 
 
 _SUBPACKAGES = {
-    "a2a", "alignment", "cognitive", "daemons", "db", "devops", "docs", "editing", "git", "github",
-    "governance", "graph", "harness", "loop", "memory", "platform", "plugins", "polyglot",
-    "project", "rag", "research", "review", "sandbox", "security", "skills", "swarm",
-    "telemetry", "training", "ui", "verification", "vision", "voice", "workflow",
+    "a2a", "alignment", "cognitive", "daemons", "db", "devops", "docs", "editing", "enri", "git", "github",
+    "governance", "graph", "harness", "identity", "knowledge", "loop", "memory", "platform",
+    "plugins", "polyglot", "project", "rag", "research", "review", "sandbox", "security", "skills",
+    "swarm", "telemetry", "training", "ui", "verification", "vision", "voice", "workflow",
 }
 
 # Every flat module name that moved into one of the category subpackages
@@ -320,6 +344,7 @@ _SUBPACKAGES = {
 # itself) and _MOD_MAP entries whose target moved. Modules not listed here
 # are still flat directly under saleha/core/.
 _MOD_TO_SUBPACKAGE = {
+    "digital_dna": "identity", "digital_twin": "identity",
     "causal_world_model": "cognitive", "neuro_symbolic_engine": "cognitive",
     "padic_ultrametric": "cognitive", "persona_debate": "cognitive", "soul_engine": "cognitive",
     "codebase_indexer": "graph", "dependency_graph": "graph", "graph_memory": "graph",

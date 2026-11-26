@@ -1,0 +1,66 @@
+"""Tests for ENRI substrate bridge (HDC, Sheaf, Causal) and E1-E10 experiments."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from saleha.core.enri import (
+    ENRISubstrateBridge,
+    ErrorClass,
+    run_all_experiments,
+)
+
+
+def test_substrate_bridge_causal_hdc_and_sheaf(tmp_path: Path) -> None:
+    hdc_file = tmp_path / "hdc_test.json"
+    bridge = ENRISubstrateBridge(hdc_path=hdc_file)
+
+    # First event stores a pattern in isolated HDC store and adds a topology edge.
+    rep1 = bridge.process_diagnostic_event(
+        subject="planner",
+        action="failure_observed",
+        obj="executor",
+        context={
+            "relation": "dispatches",
+            "weight": 0.9,
+            "predicted": "ok",
+            "observed": "fail",
+            "boolean_expr": "retries < max_retries",
+            "failing_state": {"retries": 5, "max_retries": 3},
+            "custom_lattices": {"max_retries": [6], "retries": [5]},
+            "bug_signature": "timeout retries exceeded max_retries",
+            "fix_pattern": "increase max_retries or backoff",
+        },
+        node_beliefs={"planner": [1.0, 0.0], "executor": [0.0, 1.0]},
+    )
+
+    assert rep1.step.error_class == ErrorClass.CAUSAL_ERROR
+    assert rep1.causal_diagnosis is not None
+    assert rep1.causal_diagnosis.is_causally_proven is True
+    assert rep1.sheaf_dirichlet_energy > 0.0
+    assert len(rep1.sheaf_obstructions) == 1
+
+    # Second event with same bug signature recalls from HDC memory.
+    rep2 = bridge.process_diagnostic_event(
+        subject="planner",
+        action="failure_observed",
+        obj="executor",
+        context={
+            "relation": "dispatches",
+            "weight": 0.9,
+            "bug_signature": "timeout retries exceeded max_retries",
+        },
+        node_beliefs={"planner": [1.0, 0.0], "executor": [1.0, 0.0]},
+    )
+    assert rep2.hdc_recall is not None
+    assert rep2.hdc_recall["fix_pattern"] == "increase max_retries or backoff"
+    assert rep2.sheaf_dirichlet_energy == 0.0
+    assert rep2.sheaf_obstructions == ()
+
+
+def test_falsifiable_experiments_all_measured() -> None:
+    results = run_all_experiments()
+    ids = {r.experiment_id for r in results}
+    assert ids == {"E1", "E2", "E3", "E4", "E5", "E6/E7", "E8", "E9", "E10", "E11"}
+    for res in results:
+        assert res.enri_outperforms is True, f"{res.experiment_id} failed to outperform: {res}"

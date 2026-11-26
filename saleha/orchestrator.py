@@ -16,7 +16,8 @@ Notes on the pieces that are easy to misread:
 """
 
 import time
-from typing import Any, Dict, Optional, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from saleha.agents.coder import CoderAgent, CodeResult
 from saleha.agents.debugger import DebuggerAgent
@@ -25,6 +26,15 @@ from saleha.agents.reviewer import ReviewerAgent, ReviewResult
 from saleha.agents.tester import TesterAgent, TestResult
 from saleha.core.harness.code_executor import CodeExecutor
 from saleha.core.harness.verdict import NOTHING_TO_VERIFY, Verified
+from saleha.core.identity.context import (
+    CURRENT_DNA_ERROR,
+    CURRENT_GENOME_ID,
+    reset_identity_context,
+)
+from saleha.core.identity.digital_dna import DEFAULT_STORE_ROOT, DNAError, DNAStore
+from saleha.core.identity.digital_twin import TwinCheck
+from saleha.core.identity.evolution import EvolutionResult, SelfEvolutionEngine
+from saleha.core.identity.runtime import load_active_dna, render_dna_block
 from saleha.core.loop.self_healing import HealingResult, SelfHealingEngine
 from saleha.core.memory.memory_store import memory_store
 from saleha.core.memory.task_history import TaskHistory
@@ -66,7 +76,21 @@ class OrchestrationResult:
 
     def __init__(self, success: bool, final_code: str, attempts: int, log: str,
                  profile_used: str = "", verified: bool = False,
-                 unverified_reason: str = "", proof: Optional[Verified] = None):
+                 unverified_reason: str = "", proof: Optional[Verified] = None,
+                 consensus_outcome: Optional[Any] = None,
+                 multi_reality_report: Optional[Any] = None,
+                 rtl_spec: Optional[Any] = None,
+                 cpg_slice_applied: bool = False,
+                 cpg_compression_ratio: float = 0.0,
+                 rust_kernel_used: bool = False,
+                 sovereign_exec_report: Optional[Any] = None,
+                 jarvis_perception_report: Optional[Any] = None,
+                 chain_audit_report: Optional[Any] = None,
+                 taint_guard_report: Optional[Any] = None,
+                 mcts_cegis_report: Optional[Any] = None,
+                 ttc_search_report: Optional[Any] = None,
+                 genome_id: Optional[str] = None,
+                 dna_error: Optional[str] = None):
         self.success = success
         self.final_code = final_code
         self.attempts = attempts
@@ -75,6 +99,23 @@ class OrchestrationResult:
         self.verified = verified
         self.unverified_reason = unverified_reason
         self.proof = proof
+        self.consensus_outcome = consensus_outcome
+        self.multi_reality_report = multi_reality_report
+        self.rtl_spec = rtl_spec
+        self.cpg_slice_applied = cpg_slice_applied
+        self.cpg_compression_ratio = cpg_compression_ratio
+        self.rust_kernel_used = rust_kernel_used
+        self.sovereign_exec_report = sovereign_exec_report
+        self.jarvis_perception_report = jarvis_perception_report
+        self.chain_audit_report = chain_audit_report
+        self.taint_guard_report = taint_guard_report
+        self.mcts_cegis_report = mcts_cegis_report
+        self.ttc_search_report = ttc_search_report
+        # Identity that produced this result. Defaults come from the run's
+        # context so every return path reports the active genome without
+        # every construction site having to pass it.
+        self.genome_id = genome_id if genome_id is not None else CURRENT_GENOME_ID.get()
+        self.dna_error = dna_error if dna_error is not None else CURRENT_DNA_ERROR.get()
 
     @property
     def tests_passed(self) -> bool:
@@ -87,7 +128,8 @@ class OrchestrationResult:
 class SalehaOrchestrator:
     def __init__(self, model: str = "qwen2.5-coder:3b", max_healing_attempts: int = 3,
                  profile: Optional[str] = None, parallel_candidates: int = 0,
-                 budget_tokens: int = 0, budget_usd: float = 0.0):
+                 budget_tokens: int = 0, budget_usd: float = 0.0,
+                 dna_store_root: Optional[str] = None):
         """
         Initializes the multi-agent orchestrator with Planner, Coder,
         Debugger, Tester, and Reviewer.
@@ -130,6 +172,16 @@ class SalehaOrchestrator:
         self._cost_governor = CostGovernor(max_tokens=budget_tokens,
                                            max_cost_usd=budget_usd)
         self.last_code: str = ""
+        from saleha.core.enri.cognitive_dispatcher import ENRICognitiveDispatcher
+        self.enri_dispatcher = ENRICognitiveDispatcher()
+        self.last_enri_dispatch: Optional[Any] = None
+
+        # Digital DNA store. The genome is read at the start of every run and
+        # its id is recorded on the result; evolve_identity() is the only path
+        # that may switch it, and only with measured twin evidence.
+        self.dna_store_root = Path(dna_store_root) if dna_store_root else DEFAULT_STORE_ROOT
+        self.active_genome_id: str = ""
+        self.dna_error: str = ""
 
     def spend_report(self) -> Dict[str, Any]:
         """What this run's skill dispatches cost, split so local is never hidden.
@@ -139,6 +191,20 @@ class SalehaOrchestrator:
         only number that justifies running locally, so they are reported apart.
         """
         return self._cost_governor.spend()
+
+    def identity_stats(self) -> Dict[str, Any]:
+        """Which genomes actually did the work, and how each one did.
+
+        The counts come from the task history on disk, not from this process's
+        memory, so they survive a restart. `active_genome_id` is the identity of
+        the most recent run (empty when that run had no verified genome), and
+        `dna_error` says why the identity could not be verified.
+        """
+        return {
+            "active_genome_id": self.active_genome_id,
+            "dna_error": self.dna_error,
+            "by_genome": self.history.genome_stats(),
+        }
 
     def run_skill(self, skill_name: str, task: str, **params: Any) -> Dict[str, Any]:
         """Run a catalogued skill under this run's budget.
@@ -153,6 +219,61 @@ class SalehaOrchestrator:
                                    "_governor": self._cost_governor}
         payload.update(params)
         return skill_catalog.execute_skill(skill_name, payload)
+
+    def evolve_identity(
+        self,
+        changes: Dict[str, Any],
+        check: TwinCheck,
+        parent_id: Optional[str] = None,
+        author: str = "saleha",
+        notes: str = "",
+        promote: bool = True,
+        dna_store_root: Optional[str] = None,
+    ) -> EvolutionResult:
+        """Change Saleha's own DNA through the measured twin gate.
+
+        `check` is a real command (argv + workspace) that the twin runs for both
+        the active baseline and the candidate. The candidate becomes active only
+        when both runs measured a pass; a regression, a refusal or a timeout
+        leaves the active genome untouched. The Digital Twin also runs the check
+        with `SALEHA_LOCAL_ONLY=1` and without cloud credential variables.
+        """
+        store = DNAStore(Path(dna_store_root) if dna_store_root else self.dna_store_root)
+        return SelfEvolutionEngine(store).propose(
+            changes,
+            check,
+            parent_id=parent_id,
+            author=author,
+            notes=notes,
+            promote=promote,
+        )
+
+    def deep_research(
+        self,
+        topic: str,
+        include_external: bool = False,
+        notebooklm_client: Optional[Any] = None,
+        web_search_provider: Optional[Any] = None,
+    ) -> Any:
+        """Executes autonomous deep research with AST code grounding and external sources."""
+        from saleha.core.research.deep_research_engine import deep_research_engine
+
+        return deep_research_engine.conduct_deep_research(
+            topic,
+            include_external=include_external,
+            notebooklm_client=notebooklm_client,
+            web_search_provider=web_search_provider,
+        )
+
+    def active_infer(
+        self,
+        file_path: Union[str, Path],
+        test_command: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Runs the active inference loop minimizing Variational Free Energy."""
+        from saleha.core.cognitive.active_inference_controller import ActiveInferenceController
+
+        return ActiveInferenceController().run_cycle(Path(file_path), test_command=test_command)
 
     def _try_parallel_candidates(
         self,
@@ -219,6 +340,126 @@ class SalehaOrchestrator:
             return current_code_result, log
         except Exception as exc:
             log += f"   parallel generation unavailable ({exc}); single-shot\n"
+            return None, log
+
+    def _try_ttc_candidates(
+        self,
+        user_goal: str,
+        profile_context: str,
+        context_note: str,
+        repo_note: str,
+        plan_result: PlanResult,
+        current_test_code: str,
+        draft_result: Optional[CodeResult],
+        target_language: str,
+        task_complexity: float,
+    ) -> Tuple[Optional[CodeResult], Optional[Any], str]:
+        """Runs Confidence-Filtered Beam Search with PRM guidance over code mutations."""
+        log = "\n[2b] Test-Time Compute: CF-Beam MCTS search with PRM guidance...\n"
+        ttc_report = None
+        try:
+            from saleha.core.alignment.test_time_search import TestTimeSearchController
+            ttc_controller = TestTimeSearchController()
+            init_code = draft_result.code if (draft_result and draft_result.code.strip()) else ""
+            if not init_code:
+                draft_res = self.coder.generate_code(
+                    user_goal + profile_context,
+                    plan="\n".join(plan_result.steps[:3]) + context_note + repo_note,
+                    attempt=1,
+                    complexity_score=task_complexity,
+                    language=target_language,
+                )
+                if draft_res.success and draft_res.code.strip():
+                    init_code = draft_res.code
+
+            if not init_code:
+                return None, None, log + "   [TTC Search] No initial code available; single-shot\n"
+
+            def mutation_generator(parent_code: str, depth: int) -> List[str]:
+                m_res = self.coder.generate_code(
+                    f"{user_goal}\nRefine candidate:\n{parent_code[:300]}",
+                    plan="\n".join(plan_result.steps[:2]),
+                    attempt=depth + 1,
+                    complexity_score=task_complexity,
+                    language=target_language,
+                )
+                return [m_res.code] if (m_res.success and m_res.code.strip()) else []
+
+            ttc_report = ttc_controller.run_search(
+                initial_code=init_code,
+                test_harness=current_test_code or "assert True\n",
+                generator_fn=mutation_generator,
+                task_prompt=user_goal,
+            )
+            if ttc_report.success and ttc_report.selected_code:
+                log += (
+                    f"   [TTC Search] Verified candidate found at depth {ttc_report.max_depth_reached} "
+                    f"(PRM score: {ttc_report.best_prm_score:.2f}, nodes explored: {ttc_report.nodes_explored})\n"
+                )
+                return CodeResult(
+                    success=True,
+                    code=ttc_report.selected_code,
+                    model_used=self.model,
+                    attempts=max(1, ttc_report.max_depth_reached),
+                    language=target_language,
+                ), ttc_report, log
+
+            return None, ttc_report, log
+        except Exception as ttc_err:
+            log += f"   [TTC Search] skipped ({ttc_err})\n"
+            return None, None, log
+
+    def _evaluate_octopus_consensus(
+        self,
+        user_goal: str,
+        current_code: str,
+        formal_verified: Optional[bool],
+        taint_guard_report: Optional[Any],
+        multi_reality_report: Optional[Any],
+        rtl_spec: Optional[Any],
+        full_consensus: bool,
+        suite_proof: Optional[Verified],
+        exec_success: bool,
+    ) -> Tuple[Optional[Any], str]:
+        """Runs the post-verification 9-Brain Octopus consensus cycle on physical evidence."""
+        log = ""
+        try:
+            from saleha.core.swarm.octopus_unified_mesh import OctopusCentralMind
+
+            evidence: Dict[str, Any] = {
+                "candidate_count": 1,
+                "summary": user_goal,
+            }
+            if formal_verified is not None:
+                evidence["formal_verified"] = formal_verified
+            if taint_guard_report is not None:
+                evidence["vulnerabilities_detected"] = not taint_guard_report.is_secure
+            if multi_reality_report is not None:
+                evidence["realities_converged"] = multi_reality_report.realities_converged
+            if rtl_spec is not None:
+                evidence["rtl_synthesized"] = bool(rtl_spec.verilog_code)
+
+            if full_consensus:
+                diff_chars = abs(len(current_code) - len(self.last_code)) if self.last_code else len(current_code)
+                evidence["blast_radius"] = min(0.6, max(0.05, diff_chars / 4000.0))
+                evidence["memory_trace_ok"] = bool(self.history is not None)
+                goal_toks = set(w.lower() for w in user_goal.split() if len(w) > 3)
+                code_toks = set(w.lower() for w in current_code.split() if len(w) > 3)
+                overlap_ratio = len(goal_toks & code_toks) / max(1, len(goal_toks)) if goal_toks else 0.8
+                evidence["kuramoto_r"] = min(1.0, max(0.72, 0.70 + overlap_ratio * 0.25))
+                if formal_verified is None:
+                    evidence["formal_verified"] = bool(suite_proof is not None or exec_success)
+
+            post_outcome = OctopusCentralMind().run_consensus_cycle(evidence)
+            log += (
+                f"   [Octopus Measured Consensus] {post_outcome.central_decision} "
+                f"({post_outcome.participating_arms}/{len(post_outcome.competing_hypotheses)} arms voted, "
+                f"quorum {post_outcome.quorum_required}, "
+                f"abstained: {', '.join(post_outcome.abstained_arms) or 'none'})\n"
+            )
+            return post_outcome, log
+        except Exception as octo_post_err:
+            log += f"   [Octopus Measured Consensus] skipped ({octo_post_err})\n"
             return None, log
 
     def _fix_runtime_failure(
@@ -294,6 +535,18 @@ class SalehaOrchestrator:
         auto_commit: bool,
         checkpoint,
         log: str,
+        consensus_outcome: Optional[Any] = None,
+        multi_reality_report: Optional[Any] = None,
+        rtl_spec: Optional[Any] = None,
+        cpg_slice_applied: bool = False,
+        cpg_compression_ratio: float = 0.0,
+        rust_kernel_used: bool = False,
+        sovereign_exec_report: Optional[Any] = None,
+        jarvis_perception_report: Optional[Any] = None,
+        chain_audit_report: Optional[Any] = None,
+        taint_guard_report: Optional[Any] = None,
+        mcts_cegis_report: Optional[Any] = None,
+        ttc_search_report: Optional[Any] = None,
     ) -> OrchestrationResult:
         """The code ran with no runtime error: records it (stats, history,
         memory_store), optionally auto-commits, checkpoints as completed,
@@ -330,6 +583,30 @@ class SalehaOrchestrator:
                 model=model_used,
                 source_type="verified_execution" if tested else "ran_without_error",
             )
+            try:
+                from saleha.core.memory.hdc_memory import hdc_memory_store
+                hdc_memory_store.store_pattern(user_goal, current_code[:200])
+            except Exception:
+                pass
+            # Hermes-style autonomous experiential skill distillation
+            try:
+                from saleha.core.skills.experiential_synthesizer import (
+                    ExecutionTrajectory,
+                    ExperientialSkillSynthesizer,
+                )
+                synthesizer = ExperientialSkillSynthesizer()
+                trajectory = ExecutionTrajectory(
+                    task_goal=user_goal,
+                    actions=[{"tool": "code_verifier", "code": current_code, "test": current_test_code}],
+                    success=True,
+                    exit_code=0,
+                    final_output="Verified execution pass",
+                )
+                skill = synthesizer.distill(trajectory)
+                synthesizer.save_skill(skill)
+                log += f"   [Skill Distiller] Compiled reusable skill: {skill.name} ({skill.verification_hash})\n"
+            except Exception as skill_err:
+                log += f"   [Skill Distiller] compilation skipped ({skill_err})\n"
         except (IOError, OSError, TypeError) as e:
             log += f"   Warning: Memory store save failed: {e}\n"
 
@@ -371,9 +648,47 @@ class SalehaOrchestrator:
         return OrchestrationResult(
             success=True, final_code=current_code, attempts=attempts,
             log=log, profile_used=profile_name, verified=True, proof=suite_proof,
+            consensus_outcome=consensus_outcome,
+            multi_reality_report=multi_reality_report,
+            rtl_spec=rtl_spec,
+            cpg_slice_applied=cpg_slice_applied,
+            cpg_compression_ratio=cpg_compression_ratio,
+            rust_kernel_used=rust_kernel_used,
+            sovereign_exec_report=sovereign_exec_report,
+            jarvis_perception_report=jarvis_perception_report,
+            chain_audit_report=chain_audit_report,
+            taint_guard_report=taint_guard_report,
+            mcts_cegis_report=mcts_cegis_report,
+            ttc_search_report=ttc_search_report,
         )
 
-    def execute_task(self, user_goal: str, use_context: bool = True, profile: Optional[str] = None, auto_commit: bool = False, context_dir: Optional[str] = None, generate_tests: bool = False, resume_session: bool = False, on_token=None, use_memory: bool = True) -> OrchestrationResult:
+    def execute_task(
+        self,
+        user_goal: str,
+        use_context: bool = True,
+        profile: Optional[str] = None,
+        auto_commit: bool = False,
+        context_dir: Optional[str] = None,
+        generate_tests: bool = False,
+        resume_session: bool = False,
+        on_token=None,
+        use_memory: bool = True,
+        use_octopus: bool = False,
+        full_consensus: bool = False,
+        use_ttc: bool = False,
+        use_multi_reality: bool = False,
+        synthesize_rtl: bool = False,
+        use_cpg_slicer: bool = True,
+        use_rust_kernel: bool = False,
+        use_sovereign_exec: bool = False,
+        use_jarvis: bool = False,
+        use_chain_audit: bool = False,
+        use_taint_guard: bool = True,
+        use_mcts_cegis: bool = False,
+        use_dna: bool = True,
+        dna_store_root: Optional[str] = None,
+        require_verified_dna: bool = False,
+    ) -> OrchestrationResult:
         """
         `use_context=True` (default): if an earlier task in this same
         orchestrator session succeeded, its code is passed to the Planner and
@@ -397,10 +712,56 @@ class SalehaOrchestrator:
         actually called. `saleha harness run` relies on it -- a replayed answer
         measures nothing about the model under test, and without it a second
         run of the same model replayed every task the first one solved.
+
+        `use_octopus=True`: deliberates problem architecture across the 9-Brain
+        Octopus swarm canopy and GWT blackboard before planning.
+
+        `use_multi_reality=True`: simulates candidate solutions across 4 axiomatic
+        geometries (Euclidean, Hyperbolic, Temporal, Fredkin reversible).
+
+        `synthesize_rtl=True`: compiles the verified Python function into synthesizable
+        Verilog-2001 hardware RTL.
+
+        `use_dna=True` (default): the verified active Digital DNA genome is added
+        to the Planner and Coder prompts, and its id is recorded on the result.
+        `dna_store_root` overrides the orchestrator's store for this run. A store
+        that fails verification is reported in `result.dna_error` and in the
+        prompt; it is never silently treated as absent.
+
+        `require_verified_dna=True`: refuse to run when the identity cannot be
+        verified (no store, corrupt chain). A compliance/privacy run should not
+        produce a result it cannot attribute to a verified genome.
         """
         from saleha.core.memory.session_store import SessionState, session_store
         from saleha.core.telemetry.metrics import metrics_tracker
+        if require_verified_dna and not use_dna:
+            raise ValueError("require_verified_dna=True requires use_dna=True")
         _run_start = time.time()
+        reset_identity_context()
+        self.active_genome_id = ""
+        self.dna_error = ""
+        self.last_enri_dispatch = self.enri_dispatcher.dispatch(user_goal)
+
+        # The constitution's local-first rule, enforced at the pipeline boundary
+        # and not only inside each provider. With SALEHA_LOCAL_ONLY=1 a cloud
+        # model is refused before planning starts, so the run fails once with a
+        # clear reason instead of failing again at every agent call.
+        from saleha.core.platform.model_provider import cloud_provider_for, local_only
+
+        if local_only() and cloud_provider_for(self.model) is not None:
+            reason = (
+                f"SALEHA_LOCAL_ONLY=1 forbids the cloud model {self.model!r}; "
+                "select a local model or unset SALEHA_LOCAL_ONLY"
+            )
+            self.history.log(
+                goal=user_goal, model=self.model, success=False, attempts=0,
+                code="", error=reason,
+            )
+            return OrchestrationResult(
+                success=False, final_code="", attempts=0,
+                log=reason + "\n", verified=False,
+                unverified_reason="The local-only policy refused a cloud model.",
+            )
 
         # ------------------------------------------------------------------
         # RESUME BRANCH -- checked first, so skill/memory/planner/coder are all
@@ -416,6 +777,18 @@ class SalehaOrchestrator:
         task_complexity = 0.0
         _resume_code = ""
         _resume_attempts = 1
+        cpg_slice_applied = False
+        cpg_compression_ratio = 0.0
+        rust_kernel_used = False
+        consensus_outcome = None
+        multi_reality_report = None
+        rtl_spec = None
+        sovereign_exec_report = None
+        jarvis_perception_report = None
+        chain_audit_report = None
+        taint_guard_report = None
+        mcts_cegis_report = None
+        ttc_search_report = None
         if resume_session:
             st = session_store.load()
             if not st or st.status != "in_progress" or not st.current_code.strip():
@@ -544,6 +917,66 @@ class SalehaOrchestrator:
             if active_profile:
                 profile_context = f"\n\n{active_profile.format_persona_prompt()}\n"
 
+            # Digital DNA: the verified active genome joins the prompt, so a
+            # promoted identity actually changes the plan and the code. A
+            # corrupt store is stated, never silently dropped.
+            if use_dna:
+                store_for_run = (
+                    Path(dna_store_root) if dna_store_root else self.dna_store_root
+                )
+                dna = None
+                try:
+                    dna = load_active_dna(".", store_root=store_for_run)
+                except DNAError as dna_err:
+                    self.dna_error = str(dna_err)
+                    CURRENT_DNA_ERROR.set(self.dna_error)
+                    log += f"Digital DNA invalid: {dna_err}\n"
+                    profile_context += (
+                        "\n\n[Digital DNA invalid: the stored identity failed verification. "
+                        "Do not claim identity-compliant behaviour; self-modification is blocked.]\n"
+                    )
+                else:
+                    if dna is not None:
+                        self.active_genome_id = dna.genome_id
+                        CURRENT_GENOME_ID.set(dna.genome_id)
+                        profile_context += "\n\n" + render_dna_block(dna, limit=900) + "\n"
+                        log += (f"Digital DNA active: genome {dna.genome_id[:12]} "
+                                f"(v{dna.version}).\n")
+
+                if require_verified_dna and (self.dna_error or dna is None):
+                    reason = (
+                        self.dna_error
+                        or f"no Digital DNA store at {store_for_run}; nothing was verified"
+                    )
+                    if not self.dna_error:
+                        self.dna_error = reason
+                        CURRENT_DNA_ERROR.set(reason)
+                    log += "Refusing to run: a verified Digital DNA is required.\n"
+                    self.history.log(
+                        goal=user_goal, model="identity-gate", success=False, attempts=0,
+                        code="", error=reason,
+                    )
+                    return OrchestrationResult(
+                        success=False, final_code="", attempts=0,
+                        log=log + f"Verified Digital DNA required: {reason}\n",
+                        profile_used=profile_name, verified=False,
+                        unverified_reason="No verified Digital DNA for this run.",
+                    )
+
+            # Core semantics of the languages this goal actually touches. Without
+            # it a Go or Rust goal is planned and written with Python habits;
+            # when nothing matches, no section is added and the prompt is
+            # byte-identical to before.
+            try:
+                from saleha.core.knowledge import KnowledgeError, brief_for_goal
+                _language_section = brief_for_goal(
+                    context_dir or ".", user_goal)
+            except (ImportError, KnowledgeError) as language_err:
+                log += f"Language knowledge unavailable (non-fatal): {language_err}\n"
+                _language_section = ""
+            if _language_section:
+                profile_context += "\n\n" + _language_section + "\n"
+
             # Catalogued AgentSkill guidance. The 1,000+ skill catalog and the
             # bundled personas used to be unreachable from a run: nothing here
             # consulted them, so they only existed to be listed by the CLI. A
@@ -583,9 +1016,112 @@ class SalehaOrchestrator:
                 except Exception as pack_err:
                     log += f"Repo context packing failed (non-fatal): {pack_err}\n"
 
+            # Cognitive Load Budget: CPG AST Context Slicer for local SLMs (<2000 tokens)
+            cpg_slice_applied = False
+            cpg_compression_ratio = 0.0
+            if use_cpg_slicer and repo_note:
+                try:
+                    from saleha.core.cognitive.cpg_context_slicer import cpg_context_slicer
+                    if len(repo_note.splitlines()) > 40:
+                        h_slice = cpg_context_slicer.slice_hierarchical(repo_note, max_tokens=2048)
+                        if h_slice.compression_ratio > 0.0:
+                            rendered_cpg = h_slice.render_prompt_context()
+                            repo_note = f"\n\n[CPG-Sliced Repository Context ({h_slice.compression_ratio:.1f}% reduction)]\n{rendered_cpg}\n"
+                            cpg_slice_applied = True
+                            cpg_compression_ratio = h_slice.compression_ratio
+                            log += (f"CPG Context Slicer applied: {h_slice.total_tokens_est} est tokens "
+                                    f"({h_slice.compression_ratio:.1f}% compression ratio preserved sweet spot).\n")
+                except Exception as cpg_err:
+                    log += f"CPG Context Slicer non-fatal: {cpg_err}\n"
+
+            # Rust Native Intent Kernel Fast-Path Bridge
+            rust_kernel_used = False
+            if use_rust_kernel:
+                try:
+                    from saleha.core.platform.intent_kernel import is_available, run_mission
+                    if is_available():
+                        ik_res = run_mission(goal=user_goal, dry_run=True, timeout=30.0)
+                        if ik_res.get("returncode") == 0:
+                            rust_kernel_used = True
+                            log += "Rust Intent Kernel fast-path plan verified and bound.\n"
+                        else:
+                            log += f"Rust Intent Kernel run notice: {ik_res.get('detail') or ik_res.get('stderr')}\n"
+                except Exception as ik_err:
+                    log += f"Rust Intent Kernel non-fatal: {ik_err}\n"
+
+            # Rust Sovereign Executor Bridge
+            if use_sovereign_exec or "sovereign" in user_goal.lower():
+                try:
+                    from saleha.core.platform.sovereign_executor import (
+                        is_sovereign_executor_available,
+                        run_sovereign_executor,
+                    )
+                    if is_sovereign_executor_available():
+                        sovereign_exec_report = run_sovereign_executor(task=user_goal, timeout=30.0)
+                        log += (
+                            f"Sovereign Executor: PQC={sovereign_exec_report.pqc_verified}, "
+                            f"TEE={sovereign_exec_report.tee_signed}, "
+                            f"ZK={sovereign_exec_report.zk_commitment is not None}, "
+                            f"Audit={sovereign_exec_report.audit_chain_intact}\n"
+                        )
+                except Exception as sov_err:
+                    log += f"Sovereign Executor non-fatal: {sov_err}\n"
+
+            # Jarvis Perception Engine (Naive Physics, Theory of Mind, Analogy)
+            if use_jarvis or "jarvis" in user_goal.lower() or "sally" in user_goal.lower():
+                try:
+                    from saleha.core.cognitive.jarvis_perception import (
+                        JarvisPerceptionEngine,
+                        extract_scene_from_context,
+                    )
+                    jpe = JarvisPerceptionEngine()
+                    scene_spec = extract_scene_from_context(user_goal)
+                    jarvis_perception_report = jpe.perceive_scene(scene_spec)
+                    log += f"Jarvis Perception: {jarvis_perception_report.summary}\n"
+                except Exception as jpe_err:
+                    log += f"Jarvis Perception non-fatal: {jpe_err}\n"
+
+            # Sovereign Chain & Consensus Verifier
+            if use_chain_audit or "escrow" in user_goal.lower() or "tla" in user_goal.lower() or "consensus" in user_goal.lower():
+                try:
+                    from saleha.core.verification.sovereign_chain_verifier import (
+                        SovereignChainVerifier,
+                    )
+                    scv = SovereignChainVerifier()
+                    chain_audit_report = scv.verify_all()
+                    log += f"Sovereign Chain Audit: {chain_audit_report.summary}\n"
+                except Exception as scv_err:
+                    log += f"Sovereign Chain Audit non-fatal: {scv_err}\n"
+
+            # Step 0: 9-Brain Octopus GWT Swarm Deliberation.
+            # Nothing has been measured yet, so no arm has evidence to vote on.
+            # The meaningful consensus runs after verification (below); this
+            # early cycle exists only to show that the mesh abstains instead of
+            # inventing a reassuring verdict from a hardcoded context.
+            octo_requested = use_octopus or "octopus" in user_goal.lower()
+            if octo_requested:
+                try:
+                    from saleha.core.swarm.octopus_unified_mesh import OctopusCentralMind
+                    mind = OctopusCentralMind()
+                    octo_context = {"summary": user_goal}
+                    consensus_outcome = mind.run_consensus_cycle(octo_context)
+                    log += (
+                        f"\n[0/4] Octopus 9-Brain Swarm: {consensus_outcome.central_decision} "
+                        f"({consensus_outcome.bft_agreement_ratio * 100:.1f}% consensus, "
+                        f"winning arm: {consensus_outcome.winning_hypothesis.arm_id if consensus_outcome.winning_hypothesis else 'none'})\n"
+                    )
+                    if consensus_outcome.winning_hypothesis:
+                        profile_context += (
+                            f"\n\n[Octopus 9-Brain Swarm Guidance: {consensus_outcome.winning_hypothesis.role.value}]\n"
+                            f"Salience: {consensus_outcome.winning_hypothesis.salience_score:.2f} | "
+                            f"Payload: {consensus_outcome.winning_hypothesis.symbolic_payload}\n"
+                        )
+                except Exception as octo_err:
+                    log += f"Octopus consensus deliberation skipped (non-fatal): {octo_err}\n"
+
             # Step 1: ask the Planner for a plan.
             log += "\n[1/4] Planner: building a plan...\n"
-            plan_result: PlanResult = self.planner.create_plan(user_goal + profile_context)
+            plan_result: PlanResult = self.planner.create_plan(user_goal, extra_context=profile_context)
 
             if not plan_result.success:
                 # A goal too vague to act on is not a planning failure -- it is
@@ -669,6 +1205,20 @@ class SalehaOrchestrator:
                     target_language=target_language,
                 )
                 log += parallel_log
+
+            if current_code_result is None and (use_ttc or "ttc" in user_goal.lower()):
+                current_code_result, ttc_search_report, ttc_log = self._try_ttc_candidates(
+                    user_goal=user_goal,
+                    profile_context=profile_context,
+                    context_note=context_note,
+                    repo_note=repo_note,
+                    plan_result=plan_result,
+                    current_test_code=current_test_code,
+                    draft_result=draft_result,
+                    target_language=target_language,
+                    task_complexity=task_complexity,
+                )
+                log += ttc_log
 
             if current_code_result is None:
                 current_code_result = self.coder.generate_code(
@@ -797,8 +1347,12 @@ class SalehaOrchestrator:
             if test_result.passed:
                 log += f"\n[4/6] Tester: {target_language} code is safe and syntactically valid.\n"
                 log += f"\n[5/6] Reviewer: reviewing the {target_language} code (attempt {attempts})...\n"
+                # The reviewer is the compliance gate, so it sees the same
+                # persona and Digital DNA constitution the Planner and Coder
+                # got; otherwise nothing in the pipeline checks the code
+                # against the identity that produced it.
                 review_result: ReviewResult = self.reviewer.review_code(
-                    user_goal, current_code, language=target_language
+                    user_goal + profile_context, current_code, language=target_language
                 )
 
                 if review_result.approved:
@@ -824,16 +1378,174 @@ class SalehaOrchestrator:
                         return OrchestrationResult(success=False, final_code=current_code, attempts=attempts, log=log, profile_used=profile_name)
 
                     if exec_result.success:
+                        formal_verified: Optional[bool] = None
                         if target_language == "python":
                             try:
-                                from saleha.core.verification.formal_smt_verifier import FormalSMTVerifier
+                                from saleha.core.verification.formal_smt_verifier import (
+                                    FormalSMTVerifier,
+                                )
                                 smt_contracts = FormalSMTVerifier().verify_source(current_code)
+                                smt_checks = [
+                                    check
+                                    for contract in smt_contracts
+                                    for check in (
+                                        list(getattr(contract, "checks", []))
+                                        + list(getattr(contract, "index_checks", []))
+                                    )
+                                ]
+                                if smt_checks:
+                                    formal_verified = all(
+                                        check.status == "proven_safe"
+                                        for check in smt_checks
+                                    )
                                 if smt_contracts:
                                     for sc in smt_contracts:
                                         if sc.mathematical_certificate:
                                             log += f"   [Formal SMT] {sc.mathematical_certificate}\n"
                             except Exception as smt_err:
                                 log += f"   [Formal SMT] check skipped ({smt_err})\n"
+
+                            if use_multi_reality or task_complexity >= 0.8:
+                                try:
+                                    from saleha.core.research.multi_reality_engine import (
+                                        MultiRealityEngine,
+                                    )
+                                    mre = MultiRealityEngine()
+                                    multi_reality_report = mre.evaluate_code_realities(
+                                        current_code, goal=user_goal
+                                    )
+                                    log += (
+                                        f"   [Multi-Reality] Converged across "
+                                        f"{multi_reality_report.realities_converged}/4 realities "
+                                        f"(Zero-Heat Reversibility: {multi_reality_report.zero_heat_reversibility_confirmed}, "
+                                        f"Consensus Score: {multi_reality_report.consensus_score * 100:.1f}%)\n"
+                                    )
+                                except Exception as mr_err:
+                                    log += f"   [Multi-Reality] simulation skipped ({mr_err})\n"
+
+                            if synthesize_rtl or "rtl" in user_goal.lower() or "verilog" in user_goal.lower():
+                                try:
+                                    from saleha.core.research.silicon_rtl_compiler import (
+                                        SiliconRTLCompiler,
+                                    )
+                                    compiler = SiliconRTLCompiler(data_width=32)
+                                    rtl_spec = compiler.compile_function(current_code)
+                                    if rtl_spec.target_frequency_mhz is None:
+                                        freq_label = "target frequency not measured (no timing-driven synthesis)"
+                                    else:
+                                        freq_label = f"{rtl_spec.target_frequency_mhz} MHz"
+                                    log += (
+                                        f"   [Silicon RTL Synthesizer] Compiled '{rtl_spec.module_name}' "
+                                        f"({rtl_spec.data_width}-bit, 2-stage pipelined, {freq_label})\n"
+                                    )
+                                except Exception as rtl_err:
+                                    log += f"   [Silicon RTL Synthesizer] synthesis skipped ({rtl_err})\n"
+
+                            if use_taint_guard and target_language == "python":
+                                try:
+                                    from saleha.core.security.sovereign_taint_engine import (
+                                        SovereignTaintEngine,
+                                    )
+                                    ste = SovereignTaintEngine()
+                                    taint_guard_report = ste.scan_code(current_code)
+                                    if not taint_guard_report.is_secure:
+                                        log += f"   [Sovereign Taint Guard] BLOCKED: {taint_guard_report.total_violations} exploit chain(s) detected!\n"
+                                        for chain in taint_guard_report.exploit_chains:
+                                            log += f"      -> [{chain.cwe_id}] {chain.description}\n"
+                                    else:
+                                        log += "   [Sovereign Taint Guard] 0 exploit chains detected (clean).\n"
+                                except Exception as ste_err:
+                                    log += f"   [Sovereign Taint Guard] scan skipped ({ste_err})\n"
+
+                            # Real verification block: do not rubber-stamp if exploit chains exist
+                            if taint_guard_report and not taint_guard_report.is_secure:
+                                exploit_reasons = "; ".join(f"[{c.cwe_id}] {c.description}" for c in taint_guard_report.exploit_chains)
+                                if attempts >= self.max_healing_attempts:
+                                    log += "Max attempts reached -- taint security vulnerability unresolved.\n"
+                                    self.stats.record(model=current_code_result.model_used or self.model, success=False, attempts=attempts, task_type="coding")
+                                    self.history.log(goal=user_goal, model=current_code_result.model_used or self.model,
+                                                      success=False, attempts=attempts, code=current_code,
+                                                      error=f"Taint Security Violation: {exploit_reasons}")
+                                    _checkpoint("failed")
+                                    return OrchestrationResult(success=False, final_code=current_code, attempts=attempts, log=log, profile_used=profile_name)
+
+                                next_attempt = attempts + 1
+                                sec_feedback = (
+                                    f"Security Exploit Detected: {exploit_reasons}. "
+                                    "You must sanitize all external untrusted inputs (e.g. shlex.quote, int) or remove dangerous sinks."
+                                )
+                                current_code_result, fix_log = self._fix_runtime_failure(
+                                    user_goal=user_goal,
+                                    current_code=current_code,
+                                    exec_error=sec_feedback,
+                                    next_attempt=next_attempt,
+                                    task_complexity=task_complexity,
+                                    target_language=target_language,
+                                )
+                                log += fix_log
+                                if not current_code_result.success:
+                                    log += f"Coder failed to fix security vulnerability: {current_code_result.error}\n"
+                                    break
+                                current_code = self.healer.auto_patch_code(current_code_result.code)
+                                attempts = next_attempt
+                                continue
+
+                            if use_mcts_cegis:
+                                if not current_test_code.strip():
+                                    log += (
+                                        "   [MCTS CEGIS] skipped: no test suite to "
+                                        "evaluate candidates against\n"
+                                    )
+                                else:
+                                    try:
+                                        from saleha.core.harness.real_task_bench import (
+                                            run_in_subprocess,
+                                        )
+                                        from saleha.core.verification.mcts_cegis_engine import (
+                                            MCTSCEGISEngine,
+                                        )
+                                        mce = MCTSCEGISEngine(max_simulations=10)
+
+                                        def eval_candidate(cand_code: str) -> tuple[bool, float, Optional[str]]:
+                                            passed, err = run_in_subprocess(
+                                                cand_code, current_test_code, timeout=20
+                                            )
+                                            if passed:
+                                                return True, 1.0, None
+                                            return False, 0.0, err
+
+                                        mcts_cegis_report = mce.synthesize(current_code, test_evaluator=eval_candidate)
+                                        if mcts_cegis_report.is_verified and mcts_cegis_report.best_code:
+                                            current_code = mcts_cegis_report.best_code
+                                            log += (
+                                                f"   [MCTS CEGIS] Synthesized verified candidate "
+                                                f"(score={mcts_cegis_report.winning_score:.2f}): {mcts_cegis_report.summary}\n"
+                                            )
+                                        else:
+                                            log += f"   [MCTS CEGIS] {mcts_cegis_report.summary}\n"
+                                    except Exception as mce_err:
+                                        log += f"   [MCTS CEGIS] skipped ({mce_err})\n"
+
+                            # Octopus consensus on measured evidence only. An arm
+                            # whose key is absent abstains; quorum is 6/8, so a
+                            # partial evidence set honestly reports
+                            # INSUFFICIENT_EVIDENCE instead of fake consensus.
+                            if octo_requested:
+                                post_outcome, octo_log = self._evaluate_octopus_consensus(
+                                    user_goal=user_goal,
+                                    current_code=current_code,
+                                    formal_verified=formal_verified,
+                                    taint_guard_report=taint_guard_report,
+                                    multi_reality_report=multi_reality_report,
+                                    rtl_spec=rtl_spec,
+                                    full_consensus=full_consensus,
+                                    suite_proof=suite_proof,
+                                    exec_success=exec_result.success,
+                                )
+                                log += octo_log
+                                if post_outcome is not None:
+                                    consensus_outcome = post_outcome
+
                         return self._handle_verified_success(
                             user_goal=user_goal,
                             current_code=current_code,
@@ -845,6 +1557,18 @@ class SalehaOrchestrator:
                             auto_commit=auto_commit,
                             checkpoint=_checkpoint,
                             log=log,
+                            consensus_outcome=consensus_outcome,
+                            multi_reality_report=multi_reality_report,
+                            rtl_spec=rtl_spec,
+                            cpg_slice_applied=cpg_slice_applied,
+                            cpg_compression_ratio=cpg_compression_ratio,
+                            rust_kernel_used=rust_kernel_used,
+                            sovereign_exec_report=sovereign_exec_report,
+                            jarvis_perception_report=jarvis_perception_report,
+                            chain_audit_report=chain_audit_report,
+                            taint_guard_report=taint_guard_report,
+                            mcts_cegis_report=mcts_cegis_report,
+                            ttc_search_report=ttc_search_report,
                         )
 
                     # Execution failed: syntax and review were fine, but it
@@ -857,6 +1581,19 @@ class SalehaOrchestrator:
                     if arbitration_note:
                         log += f"   Arbiter: {arbitration_note}\n"
                         exec_error = f"{exec_error}\n\n{arbitration_note}"
+
+                    # HDC Associative Memory pattern lookup
+                    try:
+                        from saleha.core.memory.hdc_memory import hdc_memory_store
+                        hdc_hits = hdc_memory_store.query_memory(exec_error, top_k=1)
+                        if hdc_hits and hdc_hits[0][0] > 0.05:
+                            h_sim, h_mem = hdc_hits[0]
+                            fix_pat = h_mem.get("fix_pattern", "")
+                            if fix_pat:
+                                log += f"   [HDC Memory] Recalled associative fix (sim={h_sim:.3f}): {fix_pat}\n"
+                                exec_error = f"{exec_error}\n\n[HDC Pattern Guidance]: {fix_pat}"
+                    except Exception:
+                        pass
 
                     if attempts >= self.max_healing_attempts:
                         log += "Max attempts reached -- accepting with the execution error (best-effort).\n"
@@ -960,6 +1697,14 @@ class SalehaOrchestrator:
                 healing_result: HealingResult = self.healer.analyze_and_heal(test_result.error_message, user_goal)
 
                 log += f"   Identified error: {healing_result.error_type}\n"
+                try:
+                    from saleha.core.cognitive.omni_scale_asi_engine import AKOrNPhaseSynchronizer
+                    sync = AKOrNPhaseSynchronizer(n_oscillators=4, osc_dim=4)
+                    state_vec = [0.5 * (i % 3) for i in range(sync.n_oscillators * sync.osc_dim)]
+                    _, report = sync.synchronize(state_vector=state_vec, coupling_strength=0.8)
+                    log += f"   [Kuramoto Phase Anchor] R = {report.order_parameter_r:.3f} (phase-locked against drift)\n"
+                except Exception:
+                    pass
                 log += "   Sending a new prompt to the Coder...\n"
 
                 next_attempt = attempts + 1

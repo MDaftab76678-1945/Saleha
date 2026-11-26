@@ -422,12 +422,17 @@ from saleha.cli.commands import (  # noqa: E402
     alignment_cmd,  # noqa: F401
     autonomous_cmd,  # noqa: F401
     clone_cmd,  # noqa: F401
+    composer_cmd,  # noqa: F401
+    tool_connect_cmd,  # noqa: F401
+    heartbeat_cmd,  # noqa: F401
     app_cmd,  # noqa: F401
     cloud_cmd,  # noqa: F401
     core_agentic,  # noqa: F401
     deploy_infra,  # noqa: F401
     desktop_web,  # noqa: F401
     docs,  # noqa: F401
+    enri_cmd,  # noqa: F401
+    free_cmd,  # noqa: F401
     frontier_cmd,  # noqa: F401
     git_group,  # noqa: F401
     git_release,  # noqa: F401
@@ -435,7 +440,9 @@ from saleha.cli.commands import (  # noqa: E402
     harness_group,  # noqa: F401
     hook_group,  # noqa: F401
     hub_group,  # noqa: F401
+    identity_cmd,  # noqa: F401
     indexing_graph,  # noqa: F401
+    lang_cmd,  # noqa: F401
     mcp_group,  # noqa: F401
     memory_context,  # noqa: F401
     misc_tools,  # noqa: F401
