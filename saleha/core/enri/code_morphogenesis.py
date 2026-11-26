@@ -17,7 +17,9 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Sequence, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
+
+from saleha.core.memory.hdc_memory import HDCMemoryStore
 
 
 @dataclass(frozen=True)
@@ -241,4 +243,94 @@ def verify_and_apply_multi_file_rewrite(
         after_sha256=after_bundle,
         stdout_tail=proc.stdout[-400:],
         stderr_tail=proc.stderr[-400:],
+    )
+
+
+@dataclass(frozen=True)
+class SelfHealingRewriteResult:
+    """Outcome of closed-loop stderr-feedback test-time self-healing."""
+
+    solved: bool
+    attempts: int
+    final_result: MorphogenesisResult
+    history: Tuple[str, ...]
+    compounded_to_hdc: bool = False
+
+
+def self_healing_rewrite(
+    target_file: Path,
+    workspace_root: Path,
+    test_command: Sequence[str],
+    generator_fn: Callable[[int, str, str], str],
+    max_attempts: int = 3,
+    timeout_s: float = 30.0,
+    hdc: Optional[HDCMemoryStore] = None,
+    bug_signature: str = "",
+) -> SelfHealingRewriteResult:
+    """Iteratively repair target_file using real pytest stdout/stderr feedback."""
+    target = Path(target_file).resolve()
+    original_src = target.read_text(encoding="utf-8")
+    prev_code = original_src
+    last_feedback = ""
+    seen_hashes: set[str] = set()
+    history: List[str] = []
+    last_res = MorphogenesisResult(
+        applied=False,
+        did_run=False,
+        exit_code=None,
+        reason="no_attempts",
+        before_sha256=_sha256_text(original_src),
+        after_sha256=_sha256_text(original_src),
+    )
+
+    for attempt in range(1, max(1, max_attempts) + 1):
+        candidate_src = generator_fn(attempt, prev_code, last_feedback)
+        cand_hash = _sha256_text(candidate_src)
+        if cand_hash in seen_hashes:
+            history.append(f"attempt {attempt}: duplicate_candidate_aborted")
+            last_res = MorphogenesisResult(
+                applied=False,
+                did_run=False,
+                exit_code=last_res.exit_code,
+                reason="limit_cycle_duplicate_candidate",
+                before_sha256=last_res.before_sha256,
+                after_sha256=last_res.before_sha256,
+                stdout_tail=last_res.stdout_tail,
+                stderr_tail=last_res.stderr_tail,
+            )
+            break
+        seen_hashes.add(cand_hash)
+
+        res = verify_and_apply_module_rewrite(
+            target_file=target,
+            candidate_source=candidate_src,
+            workspace_root=workspace_root,
+            test_command=test_command,
+            timeout_s=timeout_s,
+        )
+        last_res = res
+        history.append(f"attempt {attempt}: {res.reason}")
+        if res.applied:
+            compounded = False
+            if hdc is not None and bug_signature.strip():
+                hdc.store_pattern(bug_signature.strip(), candidate_src)
+                compounded = True
+            return SelfHealingRewriteResult(
+                solved=True,
+                attempts=attempt,
+                final_result=res,
+                history=tuple(history),
+                compounded_to_hdc=compounded,
+            )
+
+        prev_code = candidate_src
+        combined_err = (res.stdout_tail + "\n" + res.stderr_tail).strip()
+        last_feedback = combined_err or res.reason
+
+    return SelfHealingRewriteResult(
+        solved=False,
+        attempts=len(history),
+        final_result=last_res,
+        history=tuple(history),
+        compounded_to_hdc=False,
     )

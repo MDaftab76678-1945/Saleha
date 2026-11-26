@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from saleha.core.enri.enri_simulator import ENRISimulator
 from saleha.core.enri.knowledge_engine import ENRIKnowledgeEngine
+from saleha.core.enri.research_registry import ENRIResearchRegistry
 from saleha.core.enri.resource_controller import ResourceBudget
 from saleha.core.enri.substrate_bridge import ENRISubstrateBridge, SubstrateStepReport
 from saleha.core.identity.digital_dna import DNAStore
@@ -64,6 +65,7 @@ class ENRICognitiveDispatcher:
             resources=self.simulator.resources,
             repo_root=repo_root,
         )
+        self.research_registry = ENRIResearchRegistry()
         self.octopus = OctopusCentralMind()
         self.repo_root = repo_root
         self.router: FreeTierRouter = free_router(ledger=quota_ledger)
@@ -195,6 +197,9 @@ class ENRICognitiveDispatcher:
             recs.append(f"research_verified={research_report.verified_claim_count}")
         if evolution_result is not None:
             recs.append(f"dna_promoted={evolution_result.promoted}")
+        matched_engines = self.research_registry.match_for_goal(goal)
+        if matched_engines:
+            recs.append("research_engines=" + ",".join(s.key for s in matched_engines))
 
         return DispatchOutcome(
             capability=capability,

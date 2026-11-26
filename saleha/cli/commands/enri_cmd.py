@@ -158,3 +158,38 @@ def enri_evolve_code(
         click.echo(json.dumps(payload, indent=2))
         return
     console.print(f"applied={res.applied} | reason={res.reason}")
+
+
+@enri_group.command(name="research")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable output.")
+def enri_research(as_json: bool) -> None:
+    """Probe and list all Saleha research engines wired into ENRI."""
+    from saleha.core.enri import ENRIResearchRegistry
+
+    results = ENRIResearchRegistry().probe_all()
+    if as_json:
+        click.echo(
+            json.dumps(
+                [
+                    {
+                        "key": r.key,
+                        "domain": r.domain,
+                        "class_name": r.class_name,
+                        "loaded": r.loaded,
+                        "error": r.error,
+                    }
+                    for r in results
+                ],
+                indent=2,
+            )
+        )
+        return
+
+    table = Table(title="ENRI Research Engine Registry")
+    table.add_column("Key")
+    table.add_column("Domain")
+    table.add_column("Class")
+    table.add_column("Loaded")
+    for r in results:
+        table.add_row(r.key, r.domain, r.class_name, "[green]YES[/]" if r.loaded else f"[red]NO ({r.error})[/]")
+    console.print(table)

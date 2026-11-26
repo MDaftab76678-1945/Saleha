@@ -8,6 +8,7 @@ from pathlib import Path
 from saleha.core.enri import (
     export_verified_trajectories,
     launch_qlora_training,
+    self_healing_rewrite,
     synthesize_best_rewrite,
     verify_and_apply_module_rewrite,
     verify_and_apply_multi_file_rewrite,
@@ -126,3 +127,60 @@ def test_qlora_launcher_fails_closed_when_dry_run_or_missing(tmp_path: Path) -> 
     assert dry.did_run is False
     assert dry.weights_updated is False
     assert "dry_run_only" in dry.reason
+
+
+def test_self_healing_rewrite_uses_stderr_feedback_and_stops_limit_cycles(tmp_path: Path) -> None:
+    ws = tmp_path / "heal_ws"
+    ws.mkdir()
+    mod = ws / "pricing.py"
+    mod.write_text("def final_price(base, pct):\n    return base * (1 - pct)\n", encoding="utf-8")
+    (ws / "test_pricing.py").write_text(
+        "import pytest\nfrom pricing import final_price\n"
+        "def test_ok(): assert final_price(100.0, 20.0) == 80.0\n"
+        "def test_neg():\n    with pytest.raises(ValueError): final_price(100.0, -5.0)\n",
+        encoding="utf-8",
+    )
+    hdc = HDCMemoryStore(storage_path=tmp_path / "hdc_heal.json")
+
+    seen_feedback: list[str] = []
+
+    def fake_generator(attempt: int, _prev: str, feedback: str) -> str:
+        seen_feedback.append(feedback)
+        if attempt == 1:
+            # First attempt forgets ValueError for negative pct
+            return "def final_price(base, pct):\n    return base * (1 - pct / 100.0)\n"
+        # Second attempt sees pytest failure on test_neg and fixes it
+        return (
+            "def final_price(base, pct):\n"
+            "    if pct < 0:\n"
+            "        raise ValueError('negative pct')\n"
+            "    return base * (1 - pct / 100.0)\n"
+        )
+
+    healed = self_healing_rewrite(
+        target_file=mod,
+        workspace_root=ws,
+        test_command=["{python}", "-m", "pytest", "-q"],
+        generator_fn=fake_generator,
+        max_attempts=3,
+        hdc=hdc,
+        bug_signature="pricing pct scale and negative guard",
+    )
+    assert healed.solved is True
+    assert healed.attempts == 2
+    assert healed.compounded_to_hdc is True
+    assert "test_neg" in seen_feedback[1] or "FAILED" in seen_feedback[1]
+    assert "ValueError" in mod.read_text(encoding="utf-8")
+
+    # Limit-cycle guard: duplicate broken outputs abort immediately without thrashing
+    mod.write_text("def final_price(base, pct):\n    return 0\n", encoding="utf-8")
+    looped = self_healing_rewrite(
+        target_file=mod,
+        workspace_root=ws,
+        test_command=["{python}", "-m", "pytest", "-q"],
+        generator_fn=lambda _a, _p, _f: "def final_price(base, pct):\n    return -1\n",
+        max_attempts=4,
+    )
+    assert looped.solved is False
+    assert looped.final_result.reason == "limit_cycle_duplicate_candidate"
+    assert "return 0" in mod.read_text(encoding="utf-8")
