@@ -32,11 +32,11 @@ Ollama model). Local stays the default; cloud is always explicit.
   same way -- both generate() and stream_generate() now route
   `saleha-cloud:` / `claude-code:` / `gemini:` prefixes straight to their
   provider (stream used to drop them into Ollama's "model not found").
-- [ ] Before a cloud call: show the estimated cost/latency and require
-  explicit confirmation. Never a silent local->cloud fallback. (No-silent-
-  fallback holds by construction: the provider is not in the fallback
-  list; cost_usd is carried back from the server. The confirmation UX is
-  still open.)
+- [x] Before a cloud call: show the estimated cost/latency and require
+  explicit confirmation. Never a silent local->cloud fallback. (Implemented via
+  `estimate_cloud_call`, `confirm_cloud_call`, and
+  `FallbackChainProvider._gate_cloud_call` across `generate` and
+  `stream_generate`, preserving non-silent cloud routing.)
 
 Proof: with a key a cloud call works; without a key it fails with the real
 reason; `SALEHA_LOCAL_ONLY=1` refuses it; no command falls back silently.

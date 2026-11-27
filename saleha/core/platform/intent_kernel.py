@@ -154,3 +154,47 @@ def get_architecture() -> Dict[str, Any]:
     """Return architecture map from Rust intent-kernel."""
     return _run(["architecture"], timeout=10.0)
 
+
+def scan_workspace_cwes(root_dir: str, timeout: float = 30.0) -> Dict[str, Any]:
+    """Run compiled Rust ik scan-cwe pre-scanner and return structured telemetry."""
+    res = _run(["scan-cwe", "--root", root_dir, "--json"], timeout=timeout)
+    if not res["available"]:
+        return {"ok": False, "available": False, "detail": res["detail"]}
+    if res["returncode"] != 0:
+        return {
+            "ok": False,
+            "available": True,
+            "detail": (res["stderr"] or res["stdout"])[-200:],
+        }
+    try:
+        data = json.loads(res["stdout"].splitlines()[-1])
+    except (ValueError, IndexError):
+        return {
+            "ok": False,
+            "available": True,
+            "detail": f"invalid scan-cwe JSON: {res['stdout'][-200:]}",
+        }
+    return {"ok": True, "available": True, **data}
+
+
+def index_workspace_symbols(root_dir: str, timeout: float = 30.0) -> Dict[str, Any]:
+    """Run compiled Rust ik index-symbols across workspace and return symbol map."""
+    res = _run(["index-symbols", "--root", root_dir, "--json"], timeout=timeout)
+    if not res["available"]:
+        return {"ok": False, "available": False, "detail": res["detail"]}
+    if res["returncode"] != 0:
+        return {
+            "ok": False,
+            "available": True,
+            "detail": (res["stderr"] or res["stdout"])[-200:],
+        }
+    try:
+        data = json.loads(res["stdout"].splitlines()[-1])
+    except (ValueError, IndexError):
+        return {
+            "ok": False,
+            "available": True,
+            "detail": f"invalid index-symbols JSON: {res['stdout'][-200:]}",
+        }
+    return {"ok": True, "available": True, **data}
+

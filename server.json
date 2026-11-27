@@ -1,0 +1,46 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "saleha-mcp-server",
+  "version": "3.2.0",
+  "protocolVersion": "2024-11-05",
+  "description": "Local-first proof-carrying code slicing, AST/CWE/SMT verification, and ENRI memory consolidation server.",
+  "transport": [
+    "stdio"
+  ],
+  "safe_outputs": true,
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "saleha",
+      "version": "3.2.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "command": "saleha",
+      "args": [
+        "mcp",
+        "serve"
+      ]
+    }
+  ],
+  "tools": [
+    "execute_swarm_dag",
+    "validate_ast_code",
+    "run_container_sandbox",
+    "score_code_rlif",
+    "synthesize_notebook",
+    "generate_image",
+    "silicon_synthesize",
+    "planetary_orbit",
+    "planetary_route",
+    "harness_evolve",
+    "read_code_file",
+    "run_pytest_suite",
+    "cpg_repo_slice",
+    "typed_compact_trace",
+    "codemender_verify_patch",
+    "rust_repo_map",
+    "verify_identity_invariant",
+    "sleep_replay_memory"
+  ]
+}

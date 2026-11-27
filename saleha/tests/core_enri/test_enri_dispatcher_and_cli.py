@@ -80,7 +80,7 @@ def test_enri_cli_commands() -> None:
     bench_res = runner.invoke(cli, ["enri", "bench", "--json"])
     assert bench_res.exit_code == 0
     data = json.loads(bench_res.output)
-    assert len(data) == 10
+    assert len(data) == 13
     assert all(row["enri_outperforms"] is True for row in data)
 
     disp_res = runner.invoke(cli, ["enri", "dispatch", "research causal topology", "--json"])

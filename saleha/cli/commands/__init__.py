@@ -14,6 +14,7 @@ import click
 from rich.console import Console
 
 from saleha import __version__
+from saleha.cli.ui_theme import SalehaRichGroup, commands_cmd
 
 if sys.platform == "win32":
     try:
@@ -163,15 +164,22 @@ del _name, _module, _attr
 # CLI GROUP
 # ==============================================================================
 
-@click.group()
+@click.group(cls=SalehaRichGroup, invoke_without_command=True)
 @click.version_option(version=__version__, prog_name="Saleha")
-def cli():
+@click.pass_context
+def cli(ctx: click.Context) -> None:
     """
     Saleha - Self-Healing Multi-Agent AI Engineering Framework
 
     For others before itself.
     """
-    pass
+    if ctx.invoked_subcommand is None:
+        if sys.stdin is not None and sys.stdin.isatty():
+            from saleha.cli.unified_agent import SalehaUnifiedSession
+
+            SalehaUnifiedSession(workspace_root=".", console=console).run_repl()
+        else:
+            click.echo(ctx.get_help())
 
 # ==============================================================================
 # RUN COMMAND - Full Self-Healing Pipeline
@@ -475,6 +483,7 @@ from saleha.cli.soul_cli import soul_group  # noqa: E402
 from saleha.cli.start_cli import start_cmd  # noqa: E402
 
 cli.add_command(monorepo_group)
+cli.add_command(commands_cmd)
 cli.add_command(dogfood_cmd)
 cli.add_command(benchmark_cmd)
 cli.add_command(info_cmd)

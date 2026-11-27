@@ -27,6 +27,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from abc import ABC, abstractmethod
@@ -41,6 +42,7 @@ from saleha.core.platform.circuit_breaker import (
     CircuitState,
     Health,
     classify_status,
+    parse_retry_after,
     shared_breaker,
 )
 from saleha.core.platform.ollama_endpoint import ollama_base_url
@@ -61,6 +63,11 @@ class ProviderResponse:
     # List-price cost the backend reported for this call (0.0 when unknown or
     # free). For Claude Code on a subscription this is notional, not billed.
     cost_usd: float = 0.0
+    # The HTTP status and the server's Retry-After, when the backend returned
+    # one. The free-tier router needs these to know *why* a call failed: a 429
+    # means "try another model", a 400 means "this request is wrong".
+    status_code: Optional[int] = None
+    retry_after: Optional[float] = None
 
 
 class ModelProvider(ABC):
@@ -563,6 +570,21 @@ class OpenAICompatibleProvider(ModelProvider):
                 tokens_used=tokens,
                 provider_name=self.provider_name,
             )
+        except requests.HTTPError as exc:
+            # Keep the status and Retry-After: the free-tier router switches
+            # model on 429/402 and only cools the endpoint it actually saw fail.
+            response = getattr(exc, "response", None)
+            status = getattr(response, "status_code", None)
+            headers_in = getattr(response, "headers", None) or {}
+            return ProviderResponse(
+                success=False,
+                content="",
+                error_message=str(exc),
+                response_time=time.time() - start_time,
+                provider_name=self.provider_name,
+                status_code=status if isinstance(status, int) else None,
+                retry_after=parse_retry_after(headers_in.get("Retry-After")),
+            )
         except Exception as e:
             return ProviderResponse(
                 success=False,
@@ -783,7 +805,9 @@ class GeminiProvider(ModelProvider):
         if resp.status_code != 200:
             msg = (data.get("error") or {}).get("message", "") if isinstance(data, dict) else ""
             return ProviderResponse(False, "", f"Gemini HTTP {resp.status_code}: {msg[:300]}",
-                                    response_time=elapsed, provider_name=self.provider_name)
+                                    response_time=elapsed, provider_name=self.provider_name,
+                                    status_code=resp.status_code,
+                                    retry_after=_gemini_retry_delay(resp))
         candidates = data.get("candidates") or []
         parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
         text = "".join(str(part.get("text", "")) for part in parts if not part.get("thought"))
@@ -914,7 +938,10 @@ class SalehaCloudProvider(ModelProvider):
             if detail:
                 msg = f"{msg}: {detail}"
             return ProviderResponse(False, "", msg, response_time=elapsed,
-                                    provider_name=self.provider_name)
+                                    provider_name=self.provider_name,
+                                    status_code=resp.status_code,
+                                    retry_after=parse_retry_after(
+                                        (getattr(resp, "headers", None) or {}).get("Retry-After")))
         try:
             data = resp.json()
         except ValueError:
@@ -964,6 +991,84 @@ def cloud_provider_for(model: str) -> Optional[ModelProvider]:
     if name == SALEHA_CLOUD_PREFIX or name.startswith(f"{SALEHA_CLOUD_PREFIX}:"):
         return SalehaCloudProvider()
     return None
+
+
+@dataclass(frozen=True)
+class CloudCallEstimate:
+    """Pre-call estimated token spend, USD cost, and latency for explicit confirmation."""
+
+    model: str
+    provider: str
+    estimated_prompt_tokens: int
+    estimated_completion_tokens: int
+    estimated_cost_usd: float
+    estimated_latency_s: float
+
+
+def estimate_cloud_call(
+    model: str,
+    prompt: str,
+    max_completion_tokens: int = 1024,
+) -> CloudCallEstimate:
+    """Estimate USD cost and latency before issuing any cloud request (PLAN.md P1)."""
+    from saleha.core.skills.cost_governor import price_tokens
+
+    clean_model = (model or "").strip()
+    if ":" in clean_model and clean_model.startswith(("saleha-cloud:", "claude-code:", "gemini:")):
+        provider_tag, raw_model = clean_model.split(":", 1)
+    else:
+        provider_tag, raw_model = "cloud", clean_model
+    est_prompt_toks = max(1, (len(prompt or "") + 3) // 4)
+    est_comp_toks = max(1, int(max_completion_tokens))
+    # Map saleha-cloud / claude-code aliases cleanly to known rate prefixes.
+    pricing_key = raw_model or clean_model
+    if provider_tag == "claude-code" and not pricing_key.lower().startswith("claude"):
+        pricing_key = f"claude-{pricing_key}"
+    elif provider_tag == "gemini" and not pricing_key.lower().startswith("gemini"):
+        pricing_key = f"gemini-{pricing_key}"
+    priced = price_tokens(pricing_key, est_prompt_toks, est_comp_toks)
+    latency_s = 1.8 if "flash" in pricing_key.lower() or "haiku" in pricing_key.lower() else 4.5
+    return CloudCallEstimate(
+        model=clean_model,
+        provider=provider_tag,
+        estimated_prompt_tokens=est_prompt_toks,
+        estimated_completion_tokens=est_comp_toks,
+        estimated_cost_usd=float(priced["cost_usd"]),
+        estimated_latency_s=latency_s,
+    )
+
+
+def confirm_cloud_call(
+    estimate: CloudCallEstimate,
+    *,
+    confirm_fn: Optional[Callable[[CloudCallEstimate], bool]] = None,
+    require_confirm: Optional[bool] = None,
+) -> tuple[bool, str]:
+    """Require explicit consent before paid cloud calls when configured or interactive."""
+    if os.environ.get("SALEHA_CLOUD_CONFIRMED") == "1":
+        return True, "pre-confirmed via SALEHA_CLOUD_CONFIRMED=1"
+    if confirm_fn is not None:
+        ok = bool(confirm_fn(estimate))
+        return ok, "approved by confirm_fn" if ok else "declined by user confirmation callback"
+
+    forced = require_confirm if require_confirm is not None else (
+        os.environ.get("SALEHA_REQUIRE_CLOUD_CONFIRM") == "1"
+        or (sys.stdin is not None and sys.stdout is not None and sys.stdin.isatty() and sys.stdout.isatty())
+    )
+    if not forced:
+        return True, "non-interactive test/batch mode without forced confirmation"
+
+    try:
+        answer = input(
+            f"[Saleha Cloud Gate] Model={estimate.model} ({estimate.provider}) | "
+            f"~{estimate.estimated_prompt_tokens}+{estimate.estimated_completion_tokens} tok | "
+            f"Est. cost=${estimate.estimated_cost_usd:.5f}, latency~{estimate.estimated_latency_s:.1f}s. "
+            "Proceed? [y/N]: "
+        ).strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        return False, "cloud confirmation aborted"
+    approved = answer in ("y", "yes")
+    return approved, "approved by interactive prompt" if approved else "declined at interactive prompt"
 
 
 def _unavailable(provider: object) -> str:
@@ -1057,11 +1162,44 @@ class FallbackChainProvider(ModelProvider):
     Ensures zero interruption for developers.
     """
 
-    def __init__(self, providers: Optional[List[ModelProvider]] = None):
+    def __init__(
+        self,
+        providers: Optional[List[ModelProvider]] = None,
+        *,
+        confirm_cloud_fn: Optional[Callable[[CloudCallEstimate], bool]] = None,
+        require_cloud_confirm: Optional[bool] = None,
+    ):
         # Local providers only; cloud ones are built fresh on every call from
         # today's keys and settings, so a key saved in Settings works at once
         # without restarting the engine.
         self.providers = providers if providers is not None else [OllamaProvider()]
+        self.confirm_cloud_fn = confirm_cloud_fn
+        self.require_cloud_confirm = require_cloud_confirm
+
+    def _gate_cloud_call(
+        self,
+        cloud: ModelProvider,
+        model: str,
+        prompt: str,
+    ) -> Optional[ProviderResponse]:
+        est = estimate_cloud_call(model, prompt)
+        allowed, gate_reason = confirm_cloud_call(
+            est,
+            confirm_fn=self.confirm_cloud_fn,
+            require_confirm=self.require_cloud_confirm,
+        )
+        if not allowed:
+            return ProviderResponse(
+                False,
+                "",
+                (
+                    f"cloud call refused before dispatch ({gate_reason}; "
+                    f"est=${est.estimated_cost_usd:.5f}, ~{est.estimated_latency_s:.1f}s)"
+                ),
+                provider_name=getattr(cloud, "provider_name", "cloud"),
+                model_used=model,
+            )
+        return None
 
     def generate(self, model: str, prompt: str, options: Optional[dict] = None,
                  response_format: Optional[dict] = None,
@@ -1076,15 +1214,24 @@ class FallbackChainProvider(ModelProvider):
 
         A cloud model name ("claude-code:...", "gemini...") goes straight to its provider:
         sending it down the local chain would only produce Ollama "model not
-        found" errors before reaching it.
+        found" errors before reaching it. If that named provider answers that
+        its own quota is gone (429/402/401), the free-tier router takes over on
+        the same call instead of returning the error -- a manual model choice
+        must not become a dead end for the rest of the day.
         """
         cloud = cloud_provider_for(model)
         if cloud is not None:
+            gated = self._gate_cloud_call(cloud, model, prompt)
+            if gated is not None:
+                return gated
             res = cloud.generate(model=model, prompt=prompt, options=options,
                                  response_format=response_format,
                                  disable_reasoning=disable_reasoning)
             if not res.model_used:
                 res.model_used = model
+            if not res.success:
+                return self._switch_after_named_quota(cloud, model, res, prompt, options,
+                                                      response_format, disable_reasoning)
             return res
         errors = []
         for p in self.providers:
@@ -1103,19 +1250,20 @@ class FallbackChainProvider(ModelProvider):
                 errors.append(f"{getattr(p, 'provider_name', 'unknown')}: {res.error_message}")
             else:
                 errors.append(_unavailable(p))
-        # Local models failed: try the user's own cloud keys, if any.
-        for cp in cloud_fallback_providers():
-            cloud_model = getattr(cp, "default_model", "") or model
-            try:
-                res = cp.generate(model=cloud_model, prompt=prompt, options=options,
-                                  response_format=response_format,
-                                  disable_reasoning=disable_reasoning)
-            except TypeError:
-                res = cp.generate(model=cloud_model, prompt=prompt, options=options)
-            if res.success:
-                res.model_used = f"{getattr(cp, 'provider_name', 'cloud')}/{cloud_model}"
-                return res
-            errors.append(f"{getattr(cp, 'provider_name', 'cloud')}: {res.error_message}")
+        # Local models failed: try the free tiers of the user's own keys, in
+        # priority order. The router remembers which endpoint+model returned
+        # 429/402 and for how long, so the next call skips that quota instead
+        # of retrying a limit that has already run out.
+        from saleha.core.platform.free_tier import free_router
+
+        router = free_router()
+        if router.has_providers():
+            routed = router.generate(model=model, prompt=prompt, options=options,
+                                     response_format=response_format,
+                                     disable_reasoning=disable_reasoning)
+            if routed.success:
+                return routed
+            errors.append(routed.error_message)
 
         # If all providers unavailable or failed, return composite error
         return ProviderResponse(
@@ -1143,9 +1291,28 @@ class FallbackChainProvider(ModelProvider):
         # and only ever reached the user's own key clouds.
         cloud = cloud_provider_for(model)
         if cloud is not None:
+            gated = self._gate_cloud_call(cloud, model, prompt)
+            if gated is not None:
+                return gated
             res = self._stream_one(cloud, model, prompt, callback, options, on_thinking)
             if not res.model_used:
                 res.model_used = model
+            if not res.success:
+                from saleha.core.platform.free_tier import classify_failure, free_router
+
+                seconds, reason = classify_failure(res)
+                router = free_router() if seconds > 0 else None
+                if (router is not None and router.has_providers()
+                        and self._is_free_family(getattr(cloud, "provider_name", ""), router)):
+                    routed = router.stream_generate(model=model, prompt=prompt,
+                                                    callback=callback, options=options,
+                                                    on_thinking=on_thinking)
+                    if routed.success:
+                        return routed
+                    res.error_message = (
+                        f"{res.error_message} [{reason}; free-tier switch failed] | "
+                        f"{routed.error_message}"
+                    )
             return res
         errors = []
         for p in self.providers:
@@ -1158,13 +1325,15 @@ class FallbackChainProvider(ModelProvider):
                 errors.append(f"{getattr(p, 'provider_name', 'unknown')}: {res.error_message}")
             else:
                 errors.append(_unavailable(p))
-        for cp in cloud_fallback_providers():
-            cloud_model = getattr(cp, "default_model", "") or model
-            res = self._stream_one(cp, cloud_model, prompt, callback, options, on_thinking)
-            if res.success:
-                res.model_used = f"{getattr(cp, 'provider_name', 'cloud')}/{cloud_model}"
-                return res
-            errors.append(f"{getattr(cp, 'provider_name', 'cloud')}: {res.error_message}")
+        from saleha.core.platform.free_tier import free_router
+
+        router = free_router()
+        if router.has_providers():
+            routed = router.stream_generate(model=model, prompt=prompt, callback=callback,
+                                            options=options, on_thinking=on_thinking)
+            if routed.success:
+                return routed
+            errors.append(routed.error_message)
 
         return ProviderResponse(
             success=False,
@@ -1172,6 +1341,44 @@ class FallbackChainProvider(ModelProvider):
             error_message="All providers in fallback chain failed: " + " | ".join(errors),
             provider_name="fallback_chain",
         )
+
+    def _switch_after_named_quota(self, cloud: ModelProvider, model: str,
+                                  failure: ProviderResponse, prompt: str,
+                                  options: Optional[dict],
+                                  response_format: Optional[dict],
+                                  disable_reasoning: bool) -> ProviderResponse:
+        """A named cloud model burned its quota: answer from the next free one.
+
+        Only a quota-class failure switches. A 400/parse error is the request's
+        fault and switching would just repeat it, so it is returned unchanged.
+        """
+        from saleha.core.platform.free_tier import classify_failure, free_router
+
+        seconds, reason = classify_failure(failure)
+        if seconds <= 0:
+            return failure
+        router = free_router()
+        if not router.has_providers():
+            return failure
+        named = getattr(cloud, "provider_name", "")
+        if not self._is_free_family(named, router):
+            return failure
+        routed = router.generate(model=model, prompt=prompt, options=options,
+                                 response_format=response_format,
+                                 disable_reasoning=disable_reasoning)
+        if routed.success:
+            return routed
+        failure.error_message = (
+            f"{failure.error_message} [{reason}; free-tier switch failed] | "
+            f"{routed.error_message}"
+        )
+        return failure
+
+    @staticmethod
+    def _is_free_family(provider_name: str, router: Any) -> bool:
+        """True when this named provider also appears in the free-tier chain."""
+        names = set(router.provider_names())
+        return provider_name in names or f"cloud_{provider_name}" in names
 
     @staticmethod
     def _stream_one(p: ModelProvider, model: str, prompt: str, callback: Callable[[str], None],

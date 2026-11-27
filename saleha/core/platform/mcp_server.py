@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict, dataclass
+from pathlib import Path
+import subprocess
+import sys
 from typing import Any, Dict, List
 
 from saleha.core.cognitive.neuro_symbolic_engine import neuro_symbolic_engine
@@ -138,7 +142,160 @@ class SalehaMCPServer:
                     },
                 },
             ),
+            "read_code_file": MCPToolDefinition(
+                name="read_code_file",
+                description="Safely reads the contents of a source code file within the Saleha workspace.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "description": "Relative file path within repository, e.g. 'saleha/orchestrator.py'"},
+                    },
+                    "required": ["path"],
+                },
+            ),
+            "run_pytest_suite": MCPToolDefinition(
+                name="run_pytest_suite",
+                description="Executes a pytest test file and returns verified exit code, stdout, and stderr.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "test_path": {"type": "string", "description": "Path to test file, e.g. 'saleha/tests/core_cognitive/test_active_inference_controller.py'"},
+                    },
+                    "required": ["test_path"],
+                },
+            ),
+            "cpg_repo_slice": MCPToolDefinition(
+                name="cpg_repo_slice",
+                description="Extracts a cross-file causal CPG AST slice under a tight token budget without dumping whole files.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "entry_file": {"type": "string", "description": "Relative Python file path inside workspace."},
+                        "target_symbol": {"type": "string", "description": "Optional function/class symbol or line number."},
+                        "max_depth": {"type": "integer", "default": 2},
+                    },
+                    "required": ["entry_file"],
+                },
+            ),
+            "typed_compact_trace": MCPToolDefinition(
+                name="typed_compact_trace",
+                description="Category-aware context compaction pinning constraints, error traces, and test failures while trimming prose.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "kind": {"type": "string", "enum": ["constraint", "error_trace", "test_failure", "command", "prose"]},
+                                    "text": {"type": "string"},
+                                    "source": {"type": "string"},
+                                },
+                                "required": ["kind", "text"],
+                            },
+                        },
+                        "token_budget": {"type": "integer", "default": 1200},
+                    },
+                    "required": ["items"],
+                },
+            ),
+            "codemender_verify_patch": MCPToolDefinition(
+                name="codemender_verify_patch",
+                description="Offline safe-output patch verifier: proves PoC failure before patch, zero CWE sinks, and pytest pass in an isolated mirror without mutating workspace.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "target_relpath": {"type": "string"},
+                        "patched_source": {"type": "string"},
+                        "poc_script": {"type": "string"},
+                        "regression_tests": {"type": "array", "items": {"type": "string"}, "default": []},
+                    },
+                    "required": ["target_relpath", "patched_source", "poc_script"],
+                },
+            ),
+            "rust_repo_map": MCPToolDefinition(
+                name="rust_repo_map",
+                description="Builds a compiled-Rust workspace symbol & import map in milliseconds.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "root_dir": {"type": "string", "default": "."},
+                        "limit": {"type": "integer", "default": 40},
+                    },
+                },
+            ),
+            "verify_identity_invariant": MCPToolDefinition(
+                name="verify_identity_invariant",
+                description="Audits a proposed Digital DNA transition against Computational Identity Invariants (provenance, capabilities, safety, budget).",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "candidate_modules": {"type": "array", "items": {"type": "string"}},
+                        "candidate_capabilities": {"type": "array", "items": {"type": "string"}},
+                        "candidate_safety": {"type": "number", "default": 0.9},
+                        "max_compute_units": {"type": "number", "default": 100.0},
+                    },
+                    "required": ["candidate_modules"],
+                },
+            ),
+            "sleep_replay_memory": MCPToolDefinition(
+                name="sleep_replay_memory",
+                description="Runs MCCL offline sleep consolidation: promotes verified validation heuristics while quarantining noisy raw traces.",
+                inputSchema={
+                    "type": "object",
+                    "properties": {
+                        "episodes": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "episode_id": {"type": "string"},
+                                    "domain": {"type": "string"},
+                                    "model_id": {"type": "string"},
+                                    "kind": {"type": "string", "enum": ["heuristic", "raw_trace", "poison_noise"]},
+                                    "rule_or_trace": {"type": "string"},
+                                    "verified_passed": {"type": "boolean"},
+                                    "confidence": {"type": "number"},
+                                    "transfers_cross_domain": {"type": "boolean"},
+                                },
+                                "required": ["episode_id", "domain", "kind", "rule_or_trace", "verified_passed", "confidence"],
+                            },
+                        },
+                    },
+                    "required": ["episodes"],
+                },
+            ),
         }
+
+    def server_manifest(self) -> Dict[str, Any]:
+        """Return MCP Registry compatible server.json metadata."""
+        return {
+            "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+            "name": self.server_name,
+            "version": self.version,
+            "protocolVersion": "2024-11-05",
+            "description": "Local-first proof-carrying code slicing, AST/CWE/SMT verification, and ENRI memory consolidation server.",
+            "transport": ["stdio"],
+            "safe_outputs": True,
+            "packages": [
+                {
+                    "registryType": "pypi",
+                    "identifier": "saleha",
+                    "version": self.version,
+                    "transport": {"type": "stdio"},
+                    "command": "saleha",
+                    "args": ["mcp", "serve"],
+                }
+            ],
+            "tools": [t.name for t in self._tools.values()],
+        }
+
+    def export_server_json(self, output_path: Path | str = "server.json") -> Path:
+        """Write MCP Registry server.json manifest deterministically."""
+        target = Path(output_path)
+        target.write_text(json.dumps(self.server_manifest(), indent=2) + "\n", encoding="utf-8")
+        return target
 
     def list_tools(self) -> List[Dict[str, Any]]:
         """Returns the list of available MCP tools in standard format."""
@@ -259,6 +416,203 @@ class SalehaMCPServer:
             res_str = harness_evolve(cycles=cycles)
             return {"isError": False, "content": [{"type": "text", "text": res_str}]}
 
+        if tool_name == "read_code_file":
+            rel_path = arguments.get("path", "")
+            target = (Path.cwd() / rel_path).resolve()
+            try:
+                target.relative_to(Path.cwd().resolve())
+                if not target.exists() or not target.is_file():
+                    return {"isError": True, "content": [{"type": "text", "text": f"File not found: {rel_path}"}]}
+                text = target.read_text(encoding="utf-8", errors="replace")
+                return {"isError": False, "content": [{"type": "text", "text": text}]}
+            except Exception as e:
+                return {"isError": True, "content": [{"type": "text", "text": f"Error reading file: {e}"}]}
+
+        if tool_name == "run_pytest_suite":
+            test_path = arguments.get("test_path", "saleha/tests/")
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-m", "pytest", test_path, "-q"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=60,
+                )
+                output = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
+                return {
+                    "isError": proc.returncode != 0,
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": f"Exit Code: {proc.returncode}\n\nOutput:\n{output}",
+                        }
+                    ],
+                }
+            except Exception as e:
+                return {"isError": True, "content": [{"type": "text", "text": f"Test run failed: {e}"}]}
+
+        if tool_name == "cpg_repo_slice":
+            from saleha.core.cognitive.repo_dynamic_slicer import RepoDynamicSlicer
+
+            entry = str(arguments.get("entry_file", ""))
+            sym = arguments.get("target_symbol")
+            max_depth = int(arguments.get("max_depth", 2))
+            slicer = RepoDynamicSlicer(root_dir=Path.cwd())
+            target = (Path.cwd() / entry).resolve()
+            try:
+                target.relative_to(Path.cwd().resolve())
+            except ValueError:
+                return {"isError": True, "content": [{"type": "text", "text": "Path escapes workspace."}]}
+            if not target.is_file():
+                return {"isError": True, "content": [{"type": "text", "text": f"File not found: {entry}"}]}
+            res = slicer.slice_repository(
+                entry_file=entry,
+                target_symbol_or_line=str(sym) if sym is not None else None,
+                max_dfi_width=max(1, min(30, max_depth * 5)),
+            )
+            return {
+                "isError": False,
+                "content": [{"type": "text", "text": json.dumps(res.to_dict(), indent=2) + "\n\n" + res.unified_sliced_code}],
+            }
+
+        if tool_name == "typed_compact_trace":
+            from saleha.core.verification.pdr_rtv_engine import TraceItem, TypedCompactor
+
+            raw_items = arguments.get("items") or []
+            budget = int(arguments.get("token_budget", 1200))
+            allowed = {"constraint", "error_trace", "test_failure", "command", "prose"}
+            typed_items = [
+                TraceItem(
+                    kind=it["kind"] if it.get("kind") in allowed else "prose",
+                    text=str(it.get("text", "")),
+                    source=str(it.get("source", "")),
+                )
+                for it in raw_items
+                if isinstance(it, dict)
+            ]
+            rep = TypedCompactor().compact(typed_items, token_budget=budget)
+            return {
+                "isError": False,
+                "content": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(
+                            {
+                                "estimated_tokens": rep.estimated_tokens,
+                                "retained_count": rep.retained_count,
+                                "dropped_count": rep.dropped_count,
+                                "pinned_constraints_kept": f"{rep.pinned_constraints_kept}/{rep.pinned_constraints_total}",
+                                "constraints_manifest_sha256": rep.constraints_manifest_sha256,
+                                "compacted_text": rep.compacted_text,
+                            },
+                            indent=2,
+                        ),
+                    }
+                ],
+            }
+
+        if tool_name == "codemender_verify_patch":
+            from dataclasses import asdict
+
+            from saleha.core.verification.local_codemender import LocalCodeMender
+
+            mender = LocalCodeMender(workspace_root=Path.cwd())
+            receipt = mender.mend_and_prove(
+                target_relpath=str(arguments.get("target_relpath", "")),
+                patched_source=str(arguments.get("patched_source", "")),
+                poc_script=str(arguments.get("poc_script", "")),
+                regression_tests=list(arguments.get("regression_tests") or []),
+                apply_to_workspace=False,  # Safe-output contract: never mutate workspace directly over MCP.
+            )
+            return {
+                "isError": not receipt.success,
+                "content": [{"type": "text", "text": json.dumps(asdict(receipt), indent=2)}],
+            }
+
+        if tool_name == "rust_repo_map":
+            from saleha.core.platform.intent_kernel import index_workspace_symbols
+
+            rel_root = str(arguments.get("root_dir", "."))
+            limit = max(1, int(arguments.get("limit", 40)))
+            target = (Path.cwd() / rel_root).resolve()
+            try:
+                target.relative_to(Path.cwd().resolve())
+            except ValueError:
+                return {"isError": True, "content": [{"type": "text", "text": "Path escapes workspace."}]}
+            res = index_workspace_symbols(str(target))
+            if not res.get("ok"):
+                return {"isError": True, "content": [{"type": "text", "text": json.dumps(res, indent=2)}]}
+            summary = {
+                "files_indexed": res.get("files_indexed", 0),
+                "total_defs": res.get("total_defs", 0),
+                "total_classes": res.get("total_classes", 0),
+                "elapsed_us": res.get("elapsed_us", 0),
+                "entries": list(res.get("entries") or [])[:limit],
+            }
+            return {"isError": False, "content": [{"type": "text", "text": json.dumps(summary, indent=2)}]}
+
+        if tool_name == "verify_identity_invariant":
+            from dataclasses import asdict as _dc_asdict
+
+            from saleha.core.enri.digital_dna import ENRIGenome
+            from saleha.core.enri.enri_simulator import default_enri_genome
+            from saleha.core.enri.timescale_identity import ComputationalIdentityChecker
+
+            baseline = default_enri_genome()
+            cand_mods = tuple(str(m) for m in (arguments.get("candidate_modules") or []))
+            if not cand_mods:
+                return {"isError": True, "content": [{"type": "text", "text": "candidate_modules must be non-empty"}]}
+            cand_caps = tuple(
+                str(c) for c in (arguments.get("candidate_capabilities") or baseline.capabilities)
+            )
+            cand_safety = float(arguments.get("candidate_safety", 0.9))
+            cand_budget = float(arguments.get("max_compute_units", 100.0))
+            candidate = ENRIGenome(
+                modules=cand_mods,
+                connections=baseline.connections,
+                parameters=dict(baseline.parameters),
+                capabilities=cand_caps,
+                resource_limits={"max_compute_units": cand_budget},
+                parent_hash=baseline.version_hash,
+            )
+            report = ComputationalIdentityChecker().audit_transition(
+                baseline=baseline,
+                candidate=candidate,
+                candidate_safety=cand_safety,
+            )
+            return {
+                "isError": not report.preserved,
+                "content": [{"type": "text", "text": json.dumps(_dc_asdict(report), indent=2)}],
+            }
+
+        if tool_name == "sleep_replay_memory":
+            from dataclasses import asdict as _dc_asdict
+
+            from saleha.core.memory.sleep_replay import ReplayEpisode, SleepReplayConsolidator
+
+            raw_eps = arguments.get("episodes") or []
+            allowed_kinds = {"heuristic", "raw_trace", "poison_noise"}
+            episodes = [
+                ReplayEpisode(
+                    episode_id=str(ep.get("episode_id", "")),
+                    domain=str(ep.get("domain", "general")),
+                    model_id=str(ep.get("model_id", "local")),
+                    kind=ep["kind"] if ep.get("kind") in allowed_kinds else "raw_trace",
+                    rule_or_trace=str(ep.get("rule_or_trace", "")),
+                    verified_passed=bool(ep.get("verified_passed", False)),
+                    confidence=float(ep.get("confidence", 0.0)),
+                    transfers_cross_domain=bool(ep.get("transfers_cross_domain", False)),
+                )
+                for ep in raw_eps
+                if isinstance(ep, dict)
+            ]
+            rep = SleepReplayConsolidator().consolidate(episodes)
+            return {
+                "isError": False,
+                "content": [{"type": "text", "text": json.dumps(_dc_asdict(rep), indent=2)}],
+            }
+
         return {
             "isError": True,
             "content": [{"type": "text", "text": f"Tool '{tool_name}' has no implementation."}],
@@ -269,6 +623,23 @@ class SalehaMCPServer:
         req_id = req.get("id", 1)
         method = req.get("method", "")
         params = req.get("params", {})
+
+        if method == "initialize":
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "protocolVersion": params.get("protocolVersion", "2024-11-05"),
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {
+                        "name": self.server_name,
+                        "version": self.version,
+                    },
+                },
+            }
+
+        if method == "notifications/initialized":
+            return {}
 
         if method == "tools/list":
             return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": self.list_tools()}}
@@ -287,3 +658,31 @@ class SalehaMCPServer:
 
 
 saleha_mcp_server = SalehaMCPServer()
+
+
+def main() -> int:
+    """Run standard stdio MCP JSON-RPC loop for Gemini, Claude, and IDE clients."""
+    server = SalehaMCPServer()
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+            res = server.handle_jsonrpc_request(req)
+            if res:
+                sys.stdout.write(json.dumps(res) + "\n")
+                sys.stdout.flush()
+        except Exception as e:
+            err_res = {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32700, "message": f"Parse error: {e}"},
+            }
+            sys.stdout.write(json.dumps(err_res) + "\n")
+            sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

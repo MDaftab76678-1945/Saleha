@@ -29,6 +29,7 @@ ERROR_PATTERNS = {
     "IndexError": r"(IndexError|list index out of range|string index out of range)",
     "ValueError": r"(ValueError|invalid literal for|could not convert)",
     "RuntimeError": r"(RuntimeError|maximum recursion depth exceeded)",
+    "AssertionError": r"(AssertionError|assert\s+|Test Suite Failed|TestFailure)",
 }
 
 # ==============================================================================
@@ -128,6 +129,11 @@ class SelfHealingEngine:
             root_cause = "List or sequence index is out of bounds."
         elif detected_type == "KeyError":
             root_cause = "Dictionary key does not exist in the collection."
+        elif detected_type == "AssertionError":
+            root_cause = (
+                "A test assertion failed. The output produced by the function does not match "
+                "the expected return value or edge-case behavior required by the test suite."
+            )
 
         # 3. Extract traceback frames and localize defect
         frames = self.extract_traceback_frames(error_log)
@@ -146,6 +152,10 @@ class SelfHealingEngine:
             if last_frame.get("code_line"):
                 location_line += f"\n        Failing Code: {last_frame['code_line']}"
 
+        # Clean and prioritize the error log via TypedCompactor + ReCAPContextGraph
+        # so long noisy logs never truncate the earliest AssertionError / constraint lines.
+        clean_log = self._compact_error_log(error_log, original_task)
+
         # 4. Build the reflexion prompt for self-correction
         reflexion_prompt = f"""
         [SALEHA SELF-HEALING REFLEXION]
@@ -153,10 +163,13 @@ class SelfHealingEngine:
         Detected Error: {detected_type}{location_line}
         Root Cause Hint: {root_cause}
 
+        Failure Details:
+        {clean_log}
+
         Instructions:
-        1. Check the previous code for the '{detected_type}' described above.
-        2. Do not repeat the same mistake.
-        3. Fix the code and return only the final, corrected code.
+        1. Examine the Failure Details and failing test assertions above carefully.
+        2. Fix the implementation to satisfy all test requirements, return types, and edge cases.
+        3. Return only the final, corrected implementation code.
         """
 
         return HealingResult(
@@ -169,6 +182,42 @@ class SelfHealingEngine:
             faulting_symbol=faulting_symbol,
             traceback_frames=frames,
         )
+
+    def _compact_error_log(self, error_log: str, original_task: str) -> str:
+        """Compact long logs without dropping task constraints or assertion failures."""
+        raw = error_log.strip()
+        if len(raw) <= 1200:
+            return raw
+
+        from saleha.core.verification.pdr_rtv_engine import (
+            ReCAPContextGraph,
+            TraceItem,
+            TypedCompactor,
+        )
+
+        graph = ReCAPContextGraph(TypedCompactor(chars_per_token=4))
+        graph.add_node(
+            "task",
+            TraceItem(kind="constraint", text=original_task[:240], source="task"),
+        )
+        for idx, line in enumerate(raw.splitlines()):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            low = stripped.lower()
+            if any(k in low for k in ("assert", "failed", "error:", "exception")):
+                kind = "test_failure"
+            elif stripped.startswith("File ") or "traceback" in low:
+                kind = "error_trace"
+            else:
+                kind = "prose"
+            nid = f"l{idx}"
+            graph.add_node(nid, TraceItem(kind=kind, text=stripped))
+            if kind == "test_failure":
+                graph.link(nid, "task", relation="blocks")
+
+        report, _ = graph.compact_with_dependencies(token_budget=300)
+        return report.compacted_text or raw[-1200:]
 
     def auto_patch_code(self, code: str) -> str:
         """
@@ -222,6 +271,18 @@ class SelfHealingEngine:
             r"^\s*(?:import\s+itertools|from\s+itertools\s+import)", patched, re.M
         ):
             needed_imports.append("import itertools")
+        if re.search(r"\bunittest\b", patched) and not re.search(
+            r"^\s*(?:import\s+unittest|from\s+unittest\s+import)", patched, re.M
+        ):
+            needed_imports.append("import unittest")
+        if re.search(r"\b(?:lru_cache|partial|wraps|reduce)\b", patched) and not re.search(
+            r"^\s*(?:import\s+functools|from\s+functools\s+import)", patched, re.M
+        ):
+            needed_imports.append("from functools import lru_cache, partial, wraps, reduce")
+        if re.search(r"@dataclass\b", patched) and not re.search(
+            r"^\s*(?:from\s+dataclasses\s+import|import\s+dataclasses)", patched, re.M
+        ):
+            needed_imports.append("from dataclasses import dataclass, field")
 
         # 2. Fix missing typing imports
         typing_symbols = ["Any", "Dict", "List", "Optional", "Tuple", "Set", "Union", "Callable"]
@@ -235,6 +296,16 @@ class SelfHealingEngine:
             r"^\s*(?:from\s+typing\s+import|import\s+typing)", patched, re.M
         ):
             needed_imports.append(f"from typing import {', '.join(sorted(needed_typing))}")
+
+        # 3b. Fix missing shlex/ast stdlib imports if used
+        if re.search(r"\bshlex\.(?:quote|split)\b", patched) and not re.search(
+            r"^\s*(?:import\s+shlex|from\s+shlex\s+import)", patched, re.M
+        ):
+            needed_imports.append("import shlex")
+        if re.search(r"\bast\.literal_eval\b", patched) and not re.search(
+            r"^\s*(?:import\s+ast|from\s+ast\s+import)", patched, re.M
+        ):
+            needed_imports.append("import ast")
 
         # 3. Fix missing pathlib import
         if re.search(r"\bPath\(", patched) and not re.search(

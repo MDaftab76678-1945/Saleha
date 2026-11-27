@@ -155,15 +155,14 @@ class ParallelSolver:
         ]
 
     def solve(self, goal: str, context: str = "",
-              verifier: Optional[Callable[[str], tuple]] = None) -> SolveResult:
+              verifier: Optional[Callable[[str], tuple]] = None,
+              tournament_rank: bool = False) -> SolveResult:
         """
-        Generate candidates concurrently and return the first that verifies.
+        Generate candidates concurrently and return the verified winner.
 
-        `verifier(code) -> (passed: bool, detail: str)` must actually run
-        the code. Candidates are checked in generation order so the result
-        is deterministic given the same replies -- otherwise two runs over
-        identical candidates could disagree, which would make the whole
-        thing untrustworthy.
+        When `tournament_rank=True`, evaluates all usable candidates and ranks
+        passing rollouts by CWE safety, AST quality, and code conciseness (MDL)
+        rather than stopping at the first passing sample.
         """
         reqs = self._build_requests(goal, context)
         # Caching is disabled here on purpose: the point is N *different*
@@ -189,6 +188,7 @@ class ParallelSolver:
                                total_latency_sec=round(total, 2))
 
         if verifier is not None:
+            passing: List[Candidate] = []
             for c in usable:
                 try:
                     passed, detail = verifier(c.code)
@@ -198,13 +198,29 @@ class ParallelSolver:
                 c.passed = bool(passed)
                 if not c.passed:
                     c.error = str(detail)[:400]
-                if c.passed:
+                elif not tournament_rank:
                     return SolveResult(
                         success=True, code=c.code, candidates=candidates,
                         chosen_index=c.index,
                         reason=f"candidate {c.index} (temp {c.temperature}) "
                                f"verified by execution",
                         total_latency_sec=round(total, 2))
+                else:
+                    passing.append(c)
+
+            if passing:
+                winner, clean_cwes, qscore = self._rank_passing_candidates(passing)
+                return SolveResult(
+                    success=True,
+                    code=winner.code,
+                    candidates=candidates,
+                    chosen_index=winner.index,
+                    reason=(
+                        f"candidate {winner.index} won RTV tournament "
+                        f"(zero_cwes={clean_cwes}, quality={qscore:.1f})"
+                    ),
+                    total_latency_sec=round(total, 2),
+                )
 
             # Nothing passed. Returning a candidate anyway would be handing
             # back an unverified answer under a success flag.
@@ -222,6 +238,26 @@ class ParallelSolver:
             reason=("no verifier supplied -- picked structurally, "
                     "NOT proved to work"),
             total_latency_sec=round(total, 2))
+
+    @staticmethod
+    def _rank_passing_candidates(passing: Sequence[Candidate]) -> tuple[Candidate, bool, float]:
+        """Select cleanest verified rollout by zero-CWE AST safety, quality, and MDL brevity."""
+        from saleha.core.verification.local_codemender import scan_python_cwes
+        from saleha.core.verification.quality_guard import QualityGuard
+
+        guard = QualityGuard()
+
+        def _score(cand: Candidate) -> tuple[bool, float, int, int]:
+            cwe_clean = not any(
+                f.cwe_id != "SYNTAX" for f in scan_python_cwes(cand.code)
+            )
+            q_score = float(guard.check_code(cand.code).quality_score)
+            lines = len(cand.code.splitlines())
+            return (cwe_clean, q_score, -lines, -cand.index)
+
+        best = max(passing, key=_score)
+        best_cwes, best_q, _, _ = _score(best)
+        return best, best_cwes, best_q
 
     def solve_with_executor(self, goal: str, test_suite: str,
                             context: str = "") -> SolveResult:
@@ -243,4 +279,4 @@ class ParallelSolver:
                 ok = "TEST_PASSED" in out
             return ok, (getattr(res, "error", "") or out)[:400]
 
-        return self.solve(goal, context=context, verifier=verify)
+        return self.solve(goal, context=context, verifier=verify, tournament_rank=True)

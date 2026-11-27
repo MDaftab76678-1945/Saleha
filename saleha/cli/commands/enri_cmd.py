@@ -233,3 +233,104 @@ def enri_omni(protein: str, ik_x: float, ik_y: float, as_json: bool) -> None:
         f"IK reachable={ik.reachable} err={ik.end_effector_error} | "
         f"Dewpoint={wx.dewpoint_c}C"
     )
+
+
+@enri_group.command(name="discover")
+@click.option("--budget", default=160.0, type=float, help="Compute budget ceiling.")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable output.")
+def enri_discover(budget: float, as_json: bool) -> None:
+    """Run Zero-LLM Procedure Discovery comparing Model A, B, and C Co-Evolution."""
+    from dataclasses import asdict
+
+    from saleha.core.enri.procedure_discovery import compare_evolution_models
+
+    a, b, c = compare_evolution_models(budget_units=budget)
+    payload = {"model_a": asdict(a), "model_b": asdict(b), "model_c": asdict(c)}
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+    for m in (a, b, c):
+        console.print(
+            f"[bold]{m.model_name}[/]: solved={m.tasks_solved}/{m.total_tasks} "
+            f"heldout={m.heldout_accuracy:.2f} safety_viol={m.safety_violations} "
+            f"budget_viol={m.budget_violations} rollbacks={m.rollbacks}"
+        )
+
+
+@enri_group.command(name="identity")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable output.")
+def enri_identity(as_json: bool) -> None:
+    """Run 4-timescale loop & verify Computational Identity Invariants."""
+    from dataclasses import asdict
+
+    from saleha.core.enri.timescale_identity import MultiTimescaleLoop
+
+    loop = MultiTimescaleLoop()
+    loop.process_event(
+        subject="runtime",
+        action="transient_glitch",
+        context={"predicted": 0, "observed": 1},
+    )
+    loop.process_event(
+        subject="runtime",
+        action="recovery",
+        context={"predicted": 0, "observed": 0},
+    )
+    rep = None
+    for idx in range(3):
+        rep = loop.process_event(
+            subject="runtime",
+            action=f"sustained_deficit_{idx}",
+            context={"predicted": 0, "observed": 1},
+        )
+    payload = asdict(rep) if rep else {}
+    if as_json:
+        click.echo(json.dumps(payload, indent=2, default=str))
+        return
+    console.print(
+        f"Timescale={payload.get('timescale_reached')} | "
+        f"Accepted={payload.get('evolution_accepted')} | "
+        f"BlockedViolations={payload.get('identity_violations')}"
+    )
+
+
+@enri_group.command(name="sleep-replay")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable output.")
+def enri_sleep_replay(as_json: bool) -> None:
+    """Run MCCL offline sleep consolidation across cross-domain episodes."""
+    from dataclasses import asdict
+
+    from saleha.core.memory.sleep_replay import ReplayEpisode, SleepReplayConsolidator
+
+    episodes = [
+        ReplayEpisode(
+            episode_id="ep_py",
+            domain="python",
+            model_id="qwen2.5-coder:3b",
+            kind="heuristic",
+            rule_or_trace="Verify patched AST in isolated tempdir before mutating workspace",
+            verified_passed=True,
+            confidence=0.95,
+            transfers_cross_domain=True,
+        ),
+        ReplayEpisode(
+            episode_id="ep_noise",
+            domain="rust",
+            model_id="qwen3.5:4b",
+            kind="raw_trace",
+            rule_or_trace="transient stdout stack noise",
+            verified_passed=True,
+            confidence=0.85,
+            transfers_cross_domain=False,
+        ),
+    ]
+    report = SleepReplayConsolidator().consolidate(episodes)
+    payload = asdict(report)
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+    console.print(
+        f"Promoted={report.promoted_heuristics} Quarantined={report.quarantined_traces} "
+        f"TransferRate={report.cross_domain_transfer_rate} "
+        f"NegTransfer={report.negative_transfer_rate}"
+    )

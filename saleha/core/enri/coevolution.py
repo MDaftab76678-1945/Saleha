@@ -17,6 +17,12 @@ from pathlib import Path
 
 from saleha.core.enri.enri_simulator import ENRISimulator
 from saleha.core.enri.recursive_evaluator import EvaluationMetrics
+from saleha.core.enri.rule_evolve import (
+    HarnessRuleVariant,
+    RuleEvolutionReport,
+    RuleEvolveEngine,
+    SelfImprovementMemory,
+)
 
 
 @dataclass(frozen=True)
@@ -178,4 +184,51 @@ def evolve_algorithm_with_llm(
         candidates=candidates,
         bench_script=bench_script,
         timeout_s=timeout_s,
+    )
+
+
+@dataclass(frozen=True)
+class CoupledCoEvolutionReport:
+    """Combined outcome of Digital DNA evolution + RuleEvolve SIM harness evolution."""
+
+    dna_report: CoEvolutionReport
+    rule_report: RuleEvolutionReport
+    final_cpg_depth: int
+    final_token_budget: int
+    overall_improved: bool
+
+
+def run_coupled_rule_and_dna_coevolution(
+    *,
+    simulator: ENRISimulator,
+    dna_evaluator_fn: Callable[[dict[str, object]], EvaluationMetrics],
+    baseline_rule: HarnessRuleVariant,
+    rule_evaluator_fn: Callable[
+        [HarnessRuleVariant], tuple[float, float, float, float, Sequence[str]]
+    ],
+    sim_db_path: Path | None = None,
+    generations: int = 2,
+) -> CoupledCoEvolutionReport:
+    """Co-evolve RuleEvolve harness directives (backed by SIM) and Digital DNA genome."""
+    sim_mem = SelfImprovementMemory(db_path=sim_db_path)
+    rule_report = RuleEvolveEngine(sim_memory=sim_mem).evolve(
+        baseline=baseline_rule,
+        evaluator_fn=rule_evaluator_fn,
+        generations=generations,
+    )
+    winner = rule_report.promoted_rule
+    dna_report = run_coevolution_cycle(
+        simulator=simulator,
+        evaluator_fn=dna_evaluator_fn,
+        candidate_mutations=(
+            ("cpg_hop_depth", winner.cpg_hop_depth, "rule_evolve_sim"),
+            ("token_budget", winner.token_budget, None),
+        ),
+    )
+    return CoupledCoEvolutionReport(
+        dna_report=dna_report,
+        rule_report=rule_report,
+        final_cpg_depth=winner.cpg_hop_depth,
+        final_token_budget=winner.token_budget,
+        overall_improved=dna_report.improved or rule_report.promoted,
     )
