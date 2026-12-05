@@ -48,8 +48,8 @@ from saleha.core.harness.agent_bench import (
 )
 
 OCTOPUS_DEFAULT_ROSTER: Tuple[str, ...] = (
-    "qwen3.5:4b",
     "qwen2.5-coder:3b",
+    "qwen3.5:4b",
 )
 
 _FILE_FENCE_RE = re.compile(
@@ -455,18 +455,13 @@ def solve_repo_octopus(
     except Exception:
         repo_map_text = ""
 
-    # Stage 1: build failing reproducer quickly with one fast local model
-    repro_candidates = [m for m in ("qwen3.5:4b", "qwen2.5-coder:3b") if m in roster]
+    # Stage 1: build failing reproducer with fastest local coder first, escalating if needed
+    repro_candidates = [m for m in ("qwen2.5-coder:3b", "qwen3.5:4b") if m in roster]
     if not repro_candidates:
-        repro_candidates = list(reversed(roster))[:1]
-    else:
-        repro_candidates = repro_candidates[:1]
+        repro_candidates = list(roster)
     repro_code = _generate_failing_reproducer(goal, root, repro_candidates, think)
     baseline_vis_ok, _ = _run_repo_pytest(root, extra_test_code=None, timeout=20)
     search_roster = list(roster)
-    # Only avoid wasting time on weaker models first if roster puts weakest first.
-    if baseline_vis_ok and repro_code is None and len(search_roster) > 1 and search_roster[0].endswith(":3b"):
-        search_roster = list(reversed(search_roster))
 
     attempts = 0
     last_detail = "no candidate passed verification"
@@ -521,6 +516,14 @@ def solve_repo_octopus(
             edits = _parse_multi_file_edits(reply, src_files, root=root)
             prev_edits = edits
             ok, msg, cand_tmp = _apply_and_verify_candidate(root, edits, test_digests, repro_code)
+            if ok and repro_code is None and baseline_vis_ok and len(edits) < 2 and len(src_files) >= 2 and round_idx == 0:
+                if cand_tmp is not None:
+                    shutil.rmtree(cand_tmp, ignore_errors=True)
+                ok = False
+                msg = (
+                    f"Only {len(edits)} file edited while visible tests already pass on buggy repo; "
+                    f"check cross-file interactions across {allowed_list}."
+                )
             _record_trajectory(trajectory_path, {
                 "goal": goal,
                 "model": model,
@@ -613,9 +616,12 @@ def run_multi_file_bench(
     max_steps: int = 8,
     timeout_sec: float = 90.0,
     use_fast_path: bool = True,
+    limit: Optional[int] = None,
 ) -> AgentBenchReport:
     """Run MULTI_FILE_HARD_TASKS either as single-model baseline or Octopus search."""
-    chosen = tasks or MULTI_FILE_HARD_TASKS
+    chosen = list(tasks or MULTI_FILE_HARD_TASKS)
+    if limit is not None and limit > 0:
+        chosen = chosen[:limit]
     if octopus:
         return run_octopus_bench(tasks=chosen, on_task=on_task, timeout_sec=timeout_sec)
     from saleha.core.harness.agent_bench import run_bench

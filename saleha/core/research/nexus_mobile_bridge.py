@@ -1,12 +1,14 @@
 """
 Saleha Nexus Mobile Mainframe Bridge.
 Provides:
-- 2-Way Encrypted Remote Command Dispatching for Mobile Devices (Telegram & Discord)
-- Mobile System Health & Intruder Push Notification Dispatcher
+- Local command routing and authorization checks for mobile bridge messages
+- ASCII-safe system vitals and intruder alert payload formatting
 """
 
 from __future__ import annotations
 
+import os
+import platform
 import time
 from dataclasses import dataclass
 from typing import Any, Dict
@@ -22,26 +24,37 @@ class MobileCommandResponse:
 
 class NexusMobileBridge:
     """
-    Handles secure mobile message routing and notifications between Saleha and remote phones.
+    Handles mobile message authorization, local vitals reporting, and alert formatting.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.authorized_chat_ids = {"100293849"}  # Registered mobile devices
 
     def process_incoming_mobile_message(self, chat_id: str, message: str) -> MobileCommandResponse:
+        if chat_id not in self.authorized_chat_ids:
+            return MobileCommandResponse(
+                command=message,
+                reply_text="Unauthorized chat_id: command rejected.",
+                execution_success=False,
+                timestamp=time.time(),
+            )
+
         cmd = message.strip().lower()
-        success = True
+        success = False
 
         if cmd in ("status", "/status", "vitals"):
-            reply = "🔋 CPU: 12% | 💾 RAM: 3.2GB / 16GB | 🟢 Swarm: 250 Agents Active"
+            cpu_count = os.cpu_count() or 1
+            os_label = f"{platform.system()} {platform.release()}".strip()
+            reply = f"CPU cores: {cpu_count} | OS: {os_label} | Bridge: online"
+            success = True
         elif cmd in ("benchmark", "/benchmark"):
-            reply = "⚡ Benchmark: 7.7M ops/sec SPSC lock-free | 205k Poincaré dist/sec (100% Green)"
+            reply = "Benchmark not executed: run `saleha benchmark-local` via CLI."
         elif cmd in ("deploy", "/deploy"):
-            reply = "🚀 Live Netlify Deployment Active: https://saleha-app-prod.netlify.app"
+            reply = "Deploy not executed: no live deployment target configured."
         elif "shutdown" in cmd:
-            reply = "🛑 Shutdown command acknowledged: Entering safe standby mode."
+            reply = "Shutdown not executed: remote shutdown is disabled."
         else:
-            reply = f"🤖 Saleha Mobile Core: Command '{message}' routed to 10-Department Swarm."
+            reply = f"Command '{message.strip()}' not routed: no mobile executor attached."
 
         return MobileCommandResponse(
             command=message,
@@ -52,8 +65,8 @@ class NexusMobileBridge:
 
     def format_intruder_push_alert(self, intruder_name: str = "Unknown Person") -> Dict[str, Any]:
         return {
-            "title": "🚨 SECURITY ALERT: Workstation Intruder Detected",
-            "body": f"Unauthorized subject ({intruder_name}) spotted at primary desk. Screen locked.",
+            "title": "SECURITY ALERT: Workstation Intruder Detected",
+            "body": f"Unauthorized subject ({intruder_name}) spotted at primary desk.",
             "priority": "HIGH",
             "timestamp": time.time(),
         }

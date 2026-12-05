@@ -33,41 +33,57 @@ class OuroborosContainmentState:
 
 class UnimaxSiliconBridge:
     """
-    Simulates the 120B transistor UNIMAX-ABSOLUTE AGI compute substrate.
+    Lightweight classical per-qubit state & Landauer thermal model for UNIMAX experiments.
     """
 
     BOLTZMANN_K = 1.380649e-23  # J/K
     TEMP_KELVIN = 300.0         # 300K room temp
 
-    def __init__(self, num_qubits: int = 64):
+    def __init__(self, num_qubits: int = 64) -> None:
         self.num_qubits = num_qubits
         self.qubit_states = [0] * num_qubits
+        self.qubit_phase = [1] * num_qubits
+        self.qubit_superposition = [False] * num_qubits
         self.qubit_fidelities = [1.0] * num_qubits
         self.gate_counter = 0
         self.zeroize_requested = False
 
     def apply_quantum_gate(self, qubit_id: int, gate_type: str) -> None:
         """
-        gate_type: "H", "X", "Y", "Z"
+        Apply a single-qubit gate: "H", "X", "Y", or "Z".
         """
         if qubit_id < 0 or qubit_id >= self.num_qubits or self.zeroize_requested:
             return
 
-        self.gate_counter += 1
         gate_upper = gate_type.upper()
         if gate_upper == "X":
+            self.gate_counter += 1
             self.qubit_states[qubit_id] = 1 - self.qubit_states[qubit_id]
             self.qubit_fidelities[qubit_id] *= 0.99
+        elif gate_upper == "Y":
+            self.gate_counter += 1
+            self.qubit_states[qubit_id] = 1 - self.qubit_states[qubit_id]
+            self.qubit_phase[qubit_id] *= -1
+            self.qubit_fidelities[qubit_id] *= 0.99
+        elif gate_upper == "Z":
+            self.gate_counter += 1
+            self.qubit_phase[qubit_id] *= -1
+            self.qubit_fidelities[qubit_id] *= 0.995
         elif gate_upper == "H":
+            self.gate_counter += 1
+            self.qubit_superposition[qubit_id] = not self.qubit_superposition[qubit_id]
             self.qubit_fidelities[qubit_id] *= 0.98
 
     def measure_quantum_state(self, qubit_id: int = 0) -> QuantumStateReport:
-        prob_1 = float(self.qubit_states[qubit_id]) * self.qubit_fidelities[qubit_id]
+        if self.qubit_superposition[qubit_id]:
+            prob_1 = 0.5 * self.qubit_fidelities[qubit_id]
+        else:
+            prob_1 = float(self.qubit_states[qubit_id]) * self.qubit_fidelities[qubit_id]
         return QuantumStateReport(
             num_qubits=self.num_qubits,
             active_gates_applied=self.gate_counter,
             fidelity_score=round(self.qubit_fidelities[qubit_id], 3),
-            superposition_active=self.qubit_fidelities[qubit_id] < 1.0,
+            superposition_active=self.qubit_superposition[qubit_id],
             measured_probability_1=round(prob_1, 3),
         )
 

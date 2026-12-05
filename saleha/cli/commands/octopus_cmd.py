@@ -24,8 +24,9 @@ from saleha.cli.commands import cli, console
 @click.option("--workers", "-w", default=4, help="Maximum concurrent worker threads (default: 4)")
 @click.option("--timeout", "-t", default=120.0, help="Per-phase execution timeout in seconds")
 @click.option("--supremacy", is_flag=True, help="Empower Coder arm with Test-Time Compute Local Supremacy tournament")
+@click.option("--workspace", "-d", default=".", help="Workspace directory for RepoMap context")
 @click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON execution payload")
-def octopus_cmd(goal: str, model: str, workers: int, timeout: float, supremacy: bool, as_json: bool) -> None:
+def octopus_cmd(goal: str, model: str, workers: int, timeout: float, supremacy: bool, workspace: str, as_json: bool) -> None:
     """Execute goal using the 9-Brain Octopus Multi-Agent Coordination Engine."""
     from saleha.core.swarm.agent_worker_pool import AgentWorkerPool
     from saleha.core.swarm.octopus_coordinator import ArmBrainOutput, OctopusCoordinator
@@ -35,6 +36,7 @@ def octopus_cmd(goal: str, model: str, workers: int, timeout: float, supremacy: 
         worker_pool=AgentWorkerPool(max_workers=workers),
         timeout_sec=timeout,
         use_supremacy=supremacy,
+        workspace_dir=workspace,
     )
 
     if not as_json:

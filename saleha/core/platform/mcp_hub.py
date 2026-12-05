@@ -222,8 +222,8 @@ class UniversalMCPHub:
             )
         }
 
-    def _initialize_builtin_servers(self):
-        """Initializes 30+ pre-configured production MCP servers."""
+    def _initialize_builtin_servers(self) -> None:
+        """Initializes 50+ pre-configured production MCP servers."""
         server_specs = [
             ("filesystem", "Secure workspace local filesystem reader and writer", "npx", ["-y", "@modelcontextprotocol/server-filesystem", "."], "core"),
             ("git", "Local git repository inspector, branch manager and diff generator", "npx", ["-y", "@modelcontextprotocol/server-git"], "developer"),
@@ -233,6 +233,7 @@ class UniversalMCPHub:
             ("brave-search", "Real-time web search and live documentation retrieval", "npx", ["-y", "@modelcontextprotocol/server-brave-search"], "search"),
             ("fetch", "HTML web page scraper and clean Markdown text converter", "npx", ["-y", "@modelcontextprotocol/server-fetch"], "web"),
             ("puppeteer", "Headless browser automation, click/fill, and screenshot capture", "npx", ["-y", "@modelcontextprotocol/server-puppeteer"], "web"),
+            ("playwright", "Cross-browser Playwright automation, DOM inspection, and tracing", "npx", ["-y", "@playwright/mcp@latest"], "web"),
             ("docker", "Docker container lifecycle, image builder, and log stream inspector", "npx", ["-y", "mcp-server-docker"], "devops"),
             ("sentry", "Application error monitoring, breadcrumbs and stack trace lookup", "npx", ["-y", "@modelcontextprotocol/server-sentry"], "observability"),
             ("slack", "Slack team messaging, channel broadcasts and alert notifications", "npx", ["-y", "@modelcontextprotocol/server-slack"], "productivity"),
@@ -255,7 +256,27 @@ class UniversalMCPHub:
             ("cloudflare", "Cloudflare DNS, Workers KV, and R2 bucket object manager", "npx", ["-y", "mcp-server-cloudflare"], "cloud"),
             ("obsidian", "Obsidian Markdown personal knowledge vault search and graph link", "npx", ["-y", "mcp-server-obsidian"], "productivity"),
             ("trello", "Trello Kanban boards, list cards, and team task coordinator", "npx", ["-y", "mcp-server-trello"], "productivity"),
-            ("notebooklm", "Google NotebookLM notebook, source, and research assistant MCP server", "notebooklm-mcp", [], "ai")
+            ("notebooklm", "Google NotebookLM notebook, source, and research assistant MCP server", "notebooklm-mcp", [], "ai"),
+            ("figma", "Figma design inspection, component tokens, and layout-to-code bridge", "npx", ["-y", "figma-developer-mcp"], "design"),
+            ("canva", "Canva design templates, brand assets, and visual export automation", "npx", ["-y", "@canva/mcp-server"], "design"),
+            ("vercel", "Vercel deployments, preview URLs, edge logs, and project domains", "npx", ["-y", "@vercel/mcp-adapter"], "cloud"),
+            ("netlify", "Netlify site builds, edge functions, blobs, and deploy previews", "npx", ["-y", "@netlify/mcp"], "cloud"),
+            ("railway", "Railway services, environment variables, and deployment logs", "npx", ["-y", "@railway/mcp-server"], "cloud"),
+            ("supabase", "Supabase Postgres schemas, auth policies, edge functions, and storage", "npx", ["-y", "@supabase/mcp-server-supabase"], "database"),
+            ("firebase", "Firebase projects, Firestore rules, Auth, and Hosting management", "npx", ["-y", "firebase-tools@latest", "experimental:mcp"], "cloud"),
+            ("context7", "Up-to-date library and framework documentation fetcher for coding agents", "npx", ["-y", "@upstash/context7-mcp"], "developer"),
+            ("auth0", "Auth0 tenant applications, RBAC roles, rules, and user management", "npx", ["-y", "@auth0/auth0-mcp-server"], "developer"),
+            ("better-stack", "Better Stack uptime monitors, incidents, and structured log search", "npx", ["-y", "@betterstack/mcp-server"], "observability"),
+            ("browserbase", "Cloud headless browser sessions, scraping, and visual testing", "npx", ["-y", "@browserbasehq/mcp-server-browserbase"], "web"),
+            ("stripe", "Stripe customers, payment intents, subscriptions, and invoice tools", "npx", ["-y", "@stripe/mcp"], "business"),
+            ("databricks", "Databricks Unity Catalog, SQL warehouses, and job cluster runs", "npx", ["-y", "@databricks/mcp-server"], "business"),
+            ("intercom", "Intercom customer conversations, help articles, and ticket triage", "npx", ["-y", "@intercom/mcp-server"], "business"),
+            ("hubspot", "HubSpot CRM contacts, deals, pipelines, and engagement history", "npx", ["-y", "@hubspot/mcp-server"], "business"),
+            ("docusign", "DocuSign e-signature envelopes, templates, and signing status", "npx", ["-y", "@docusign/mcp-server"], "productivity"),
+            ("dropbox", "Dropbox cloud file search, sharing links, and folder sync", "npx", ["-y", "@dropbox/mcp-server"], "productivity"),
+            ("n8n", "n8n workflow automation triggers, executions, and node inspection", "npx", ["-y", "n8n-mcp"], "automation"),
+            ("bigquery", "Google BigQuery dataset schemas, SQL queries, and job diagnostics", "npx", ["-y", "@toolbox/mcp-bigquery"], "science"),
+            ("pubmed", "PubMed biomedical literature search, abstracts, and citation lookup", "uvx", ["mcp-pubmed"], "science"),
         ]
 
         for name, desc, cmd, args, cat in server_specs:

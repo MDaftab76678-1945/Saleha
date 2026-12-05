@@ -124,7 +124,15 @@ class OpenShellSandboxTool(BaseTool):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
             script_path = Path(tmp_dir) / "sandbox_task.py"
             script_path.write_text(code, encoding="utf-8", newline="\n")
-            env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
+            _secret_markers = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL", "AUTH")
+            env = {
+                k: v
+                for k, v in os.environ.items()
+                if not any(m in k.upper() for m in _secret_markers)
+            }
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            env["PYTHONIOENCODING"] = "utf-8"
+            env["SALEHA_LOCAL_ONLY"] = "1"
             try:
                 proc = subprocess.run(
                     [sys.executable, str(script_path)],

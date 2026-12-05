@@ -177,6 +177,34 @@ RESEARCH_ENGINE_CATALOG: tuple[ResearchEngineSpec, ...] = (
         "OmniArenaEngine",
         ("arena", "voice_arena", "video_arena"),
     ),
+    ResearchEngineSpec(
+        "minkowski_spacetime",
+        "topology",
+        "saleha.core.research.minkowski_spacetime_evolution",
+        "PurePythonLorentzSimulator",
+        ("minkowski", "lorentz", "spacetime", "geodesic"),
+    ),
+    ResearchEngineSpec(
+        "sheaf_consensus",
+        "topology",
+        "saleha.core.research.sheaf_consensus",
+        "SheafCohomologyConsensus",
+        ("sheaf", "cohomology", "cech", "consensus"),
+    ),
+    ResearchEngineSpec(
+        "unimax_v3",
+        "hardware",
+        "saleha.core.research.unimax_bridge",
+        "UnimaxV3SuperScalarEngine",
+        ("unimax", "rns", "ntt", "solinas", "z3"),
+    ),
+    ResearchEngineSpec(
+        "doom_workspace",
+        "workspace",
+        "saleha.core.research.doom_workspace_engine",
+        "DoomWorkspaceEngine",
+        ("doom", "workspace", "self_heal", "gamma"),
+    ),
 )
 
 

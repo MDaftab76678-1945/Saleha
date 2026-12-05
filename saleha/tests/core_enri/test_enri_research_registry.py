@@ -18,7 +18,7 @@ def test_all_registered_research_engines_probe_cleanly() -> None:
     registry = ENRIResearchRegistry()
     results = registry.probe_all()
     assert len(results) == len(RESEARCH_ENGINE_CATALOG)
-    assert len(results) == 21
+    assert len(results) >= 25
     failed = [(r.key, r.error) for r in results if not r.loaded]
     assert failed == [], f"Some research engines failed to load: {failed}"
 
@@ -35,5 +35,5 @@ def test_dispatcher_and_cli_expose_research_engines() -> None:
     res = runner.invoke(cli, ["enri", "research", "--json"])
     assert res.exit_code == 0
     rows = json.loads(res.output)
-    assert len(rows) == 21
+    assert len(rows) == len(RESEARCH_ENGINE_CATALOG)
     assert all(row["loaded"] is True for row in rows)

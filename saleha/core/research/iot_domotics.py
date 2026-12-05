@@ -22,10 +22,10 @@ class FocusEnvironmentState:
 
 class IoTDomoticsEngine:
     """
-    Manages physical room automation via MQTT and smart home bridges.
+    Manages local room automation state and focus presets (no live MQTT broker attached).
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.device_states: Dict[str, str] = {
             "bedroom_light": "OFF",
             "studio_neon": "OFF",
@@ -66,7 +66,8 @@ class IoTDomoticsEngine:
             "device_id": device_id,
             "state": state.upper(),
             "mqtt_topic": f"saleha/home/{device_id}",
-            "status": "PUBLISHED",
+            "mqtt_published": False,
+            "status": "LOCAL_STATE_ONLY",
         }
 
 

@@ -31,7 +31,7 @@ class SalehaAgentEconomy:
     Decentralized economic settlement, staking, and hallucination insurance manager.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.policies: Dict[str, InsurancePolicy] = {}
 
     def create_insurance_policy(
@@ -73,8 +73,8 @@ class SalehaAgentEconomy:
         return policy
 
     def verify_zk_reputation_proof(self, agent_address: str, zk_proof_b64: str) -> bool:
-        # Verifies Circom stake_proof.circom & reputation_proof.circom
-        return bool(agent_address and zk_proof_b64)
+        """Verify Circom ZK reputation proof (not yet wired to a Python Groth16 verifier)."""
+        raise NotImplementedError("Circom ZK proof verifier (snarkjs/groth16) is not wired in Python.")
 
 
 saleha_economy_engine = SalehaAgentEconomy()

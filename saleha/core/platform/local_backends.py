@@ -65,7 +65,9 @@ def discover_local_runtimes(timeout: float = 2.0) -> Dict[str, Any]:
         if isinstance(m, dict) and m.get("name")
     ]
 
-    llama_cli = shutil.which("llama-cli") or shutil.which("main")
+    llama_cli = shutil.which("llama-cli")
+    if llama_cli and llama_cli.lower().endswith(".cpl"):
+        llama_cli = None
     llama_server_bin = shutil.which("llama-server")
     llama_quantize = shutil.which("llama-quantize")
     llamacpp_models = _probe_http_json(f"{DEFAULT_LLAMA_CPP_URL}/models", timeout=timeout)

@@ -145,12 +145,16 @@ class OctopusCoordinator:
         bus: Optional[AgentMessageBus] = None,
         timeout_sec: float = 120.0,
         use_supremacy: bool = False,
+        workspace_dir: Optional[str] = None,
+        use_repo_map: bool = True,
     ) -> None:
         self.model = model
         self.worker_pool = worker_pool or global_worker_pool
         self.bus = bus or global_message_bus
         self.timeout_sec = timeout_sec
         self.use_supremacy = use_supremacy
+        self.workspace_dir = workspace_dir
+        self.use_repo_map = use_repo_map
 
     def _resolve_model(self, task_role: str) -> str:
         if os.environ.get("SALEHA_TEST_MODE") == "1" or self.model == "mock":
@@ -351,6 +355,17 @@ class OctopusCoordinator:
                     {"code": code, "orbit_state": vars(orbit)},
                 )
 
+            repo_map_hint = ""
+            if self.use_repo_map and self.workspace_dir and os.path.isdir(self.workspace_dir):
+                try:
+                    from saleha.tools.repo_mapper import build_repo_map
+                    rmap = build_repo_map(self.workspace_dir, goal=goal, max_chars=1000)
+                    rendered = str(rmap.get("rendered_map") or "").strip()
+                    if rendered:
+                        repo_map_hint = f"\nRepoMap:\n{rendered}"
+                except Exception:
+                    repo_map_hint = ""
+
             if self.use_supremacy:
                 from saleha.core.loop.local_supremacy import LocalSupremacyEngine
                 sup_engine = LocalSupremacyEngine(
@@ -359,7 +374,7 @@ class OctopusCoordinator:
                     max_refinements=2,
                 )
                 sup_res = sup_engine.solve(
-                    problem=f"{goal}\nContext: Plan: {blackboard.plan_steps}\nComponents: {blackboard.architecture_components}",
+                    problem=f"{goal}\nContext: Plan: {blackboard.plan_steps}\nComponents: {blackboard.architecture_components}{repo_map_hint}",
                     test_suite="",
                 )
                 code = sup_res.winner_code or ""
@@ -381,7 +396,7 @@ class OctopusCoordinator:
                 )
 
             coder = CoderAgent(model=self._resolve_model("coder"))
-            context_hint = f"Plan: {blackboard.plan_steps}\nComponents: {blackboard.architecture_components}"
+            context_hint = f"Plan: {blackboard.plan_steps}\nComponents: {blackboard.architecture_components}{repo_map_hint}"
             res = coder.generate_code(f"{goal}\nContext: {context_hint}")
             if not res.success or not res.code.strip():
                 # This used to substitute `def execute(): return True`, which
@@ -488,17 +503,35 @@ class OctopusCoordinator:
                     f"Execution Failure Report:\n{err_msg}\n\n"
                     f"Provide only the corrected, complete python code that satisfies all tests."
                 )
-                repair_res = coder_agent.generate_code(repair_prompt, attempt=2)
-                if repair_res.success and repair_res.code.strip() and repair_res.code.strip() != current_code.strip():
-                    repair_run = TestRunner().run_suite(repair_res.code, test_code=suite.test_code, timeout=15)
+                repair_code = ""
+                if self.use_supremacy:
+                    try:
+                        from saleha.core.loop.local_supremacy import LocalSupremacyEngine
+                        sup_repair = LocalSupremacyEngine(
+                            model=self._resolve_model("coder"),
+                            num_trajectories=2,
+                            max_refinements=2,
+                        ).synthesize_with_supremacy(repair_prompt, test_suite=suite.test_code)
+                        if sup_repair.success and sup_repair.winner_code.strip():
+                            repair_code = sup_repair.winner_code
+                    except Exception:
+                        repair_code = ""
+
+                if not repair_code:
+                    repair_res = coder_agent.generate_code(repair_prompt, attempt=2)
+                    if repair_res.success and repair_res.code.strip():
+                        repair_code = repair_res.code
+
+                if repair_code.strip() and repair_code.strip() != current_code.strip():
+                    repair_run = TestRunner().run_suite(repair_code, test_code=suite.test_code, timeout=15)
                     if repair_run.passed:
-                        sec_check = SecurityGuardAgent(model=self._resolve_model("security")).audit_and_harden(goal, repair_res.code)
-                        current_code = repair_res.code
+                        sec_check = SecurityGuardAgent(model=self._resolve_model("security")).audit_and_harden(goal, repair_code)
+                        current_code = repair_code
                         run = repair_run
                         err_msg = ""
                         repaired = True
                         with blackboard.lock:
-                            blackboard.source_code = repair_res.code
+                            blackboard.source_code = repair_code
                             blackboard.repair_succeeded = True
                             if not sec_check.is_secure:
                                 blackboard.security_clean = False

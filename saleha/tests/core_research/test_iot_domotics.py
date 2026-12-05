@@ -44,4 +44,5 @@ def test_set_device_state():
     assert response["device_id"] == device_id
     assert response["state"] == state.upper()
     assert response["mqtt_topic"] == f"saleha/home/{device_id}"
-    assert response["status"] == "PUBLISHED"
+    assert response["mqtt_published"] is False
+    assert response["status"] == "LOCAL_STATE_ONLY"

@@ -10,6 +10,7 @@ Provides dynamic tool definitions for:
 
 from __future__ import annotations
 
+import json
 from typing import Any, Dict
 
 
@@ -234,6 +235,36 @@ def minkowski_trajectory(initial_coords: str, target_coords: str, steps: int = 5
         return f"Minkowski Trajectory Error: {exc}"
 
 
+def repo_map(root_dir: str = ".", goal: str = "", max_chars: int = 2400) -> str:
+    """Generates a compressed, goal-ranked repository dependency map."""
+    try:
+        from saleha.tools.repo_mapper import build_repo_map
+
+        res = build_repo_map(root_dir=root_dir, goal=goal, max_chars=int(max_chars))
+        return json.dumps({
+            "files_count": res.get("files_count", 0),
+            "ranked_files": res.get("ranked_files", []),
+            "rendered_map": res.get("rendered_map", ""),
+        })
+    except Exception as exc:
+        return json.dumps({"error": str(exc)})
+
+
+def repo_graph_importers(target: str, root_dir: str = ".") -> str:
+    """Finds static cross-file importers of a module or file using RepoGraph."""
+    try:
+        from saleha.core.graph.repo_graph import RepoGraph, graphify_available
+
+        if not graphify_available():
+            return json.dumps({"error": "graphifyy package is not installed"})
+        graph = RepoGraph(root_dir)
+        graph.load_or_build()
+        importers = graph.importers_of(target)
+        return json.dumps({"target": target, "importers": importers, "count": len(importers)})
+    except Exception as exc:
+        return json.dumps({"target": target, "error": str(exc)})
+
+
 OMNI_TOOLS = (
     "generate_image",
     "silicon_synthesize",
@@ -245,6 +276,8 @@ OMNI_TOOLS = (
     "smt_verify_bounds",
     "tda_code_topology",
     "minkowski_trajectory",
+    "repo_map",
+    "repo_graph_importers",
 )
 
 
@@ -359,6 +392,27 @@ def register_omni_tools(registry: Any) -> None:
         handler=lambda initial_coords, target_coords, steps=5: minkowski_trajectory(initial_coords, target_coords, steps),
     ))
 
+    registry.register(ToolDefinition(
+        name="repo_map",
+        description="Builds a compressed, goal-ranked repository dependency map across workspace symbols and imports.",
+        parameters=[
+            ToolParameter("root_dir", "string", "Workspace root directory (default: '.').", required=False, default="."),
+            ToolParameter("goal", "string", "Optional task or query for relevance ranking.", required=False, default=""),
+            ToolParameter("max_chars", "integer", "Maximum character budget for rendered map (default: 2400).", required=False, default=2400),
+        ],
+        handler=lambda root_dir=".", goal="", max_chars=2400: repo_map(root_dir, goal, max_chars),
+    ))
+
+    registry.register(ToolDefinition(
+        name="repo_graph_importers",
+        description="Finds cross-file static importers of a target file or module via the 37-language tree-sitter RepoGraph.",
+        parameters=[
+            ToolParameter("target", "string", "Target file path or module name (e.g. 'saleha/core/loop/agentic_loop.py').", required=True),
+            ToolParameter("root_dir", "string", "Workspace root directory (default: '.').", required=False, default="."),
+        ],
+        handler=lambda target, root_dir=".": repo_graph_importers(target, root_dir),
+    ))
+
 
 __all__ = [
     "OMNI_TOOLS",
@@ -369,6 +423,8 @@ __all__ = [
     "planetary_orbit",
     "planetary_route",
     "register_omni_tools",
+    "repo_graph_importers",
+    "repo_map",
     "scg_graph_analyze",
     "silicon_synthesize",
     "smt_verify_bounds",
