@@ -365,6 +365,15 @@ class OctopusCoordinator:
                         repo_map_hint = f"\nRepoMap:\n{rendered}"
                 except Exception:
                     repo_map_hint = ""
+            enri_hint = ""
+            try:
+                from saleha.core.enri.cognitive_dispatcher import ENRICognitiveDispatcher
+                outcome = ENRICognitiveDispatcher().dispatch(goal)
+                if outcome.recommendations:
+                    enri_hint = f"\nENRI Dispatch: {'; '.join(outcome.recommendations[:3])}"
+            except Exception:
+                enri_hint = ""
+            repo_map_hint = f"{repo_map_hint}{enri_hint}"
 
             if self.use_supremacy:
                 from saleha.core.loop.local_supremacy import LocalSupremacyEngine

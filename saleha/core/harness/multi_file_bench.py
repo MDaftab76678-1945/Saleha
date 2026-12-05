@@ -48,8 +48,8 @@ from saleha.core.harness.agent_bench import (
 )
 
 OCTOPUS_DEFAULT_ROSTER: Tuple[str, ...] = (
+    "qwen2.5-coder:7b",
     "qwen2.5-coder:3b",
-    "qwen3.5:4b",
 )
 
 _FILE_FENCE_RE = re.compile(
@@ -210,7 +210,10 @@ def _apply_search_replace_if_present(
     """Apply `<<<<<<< SEARCH ... ======= ... >>>>>>> REPLACE` hunks onto existing file."""
     hunks = _SEARCH_REPLACE_RE.findall(block)
     if not hunks:
-        return block.strip() + "\n"
+        stripped = block.strip()
+        if any(marker in stripped for marker in ("<<<<<<< SEARCH", ">>>>>>> REPLACE", "@@ ", "--- a/", "+++ b/")):
+            return None
+        return stripped + "\n"
     if root is None:
         return None
     target = root / rel
@@ -218,9 +221,23 @@ def _apply_search_replace_if_present(
         return None
     text = target.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
     for search_txt, replace_txt in hunks:
-        if search_txt not in text:
+        if search_txt in text:
+            text = text.replace(search_txt, replace_txt, 1)
+            continue
+        # Fallback: line-trimmed match when trailing whitespace differs
+        src_lines = text.splitlines()
+        needle = [ln.rstrip() for ln in search_txt.splitlines()]
+        matched_idx = -1
+        if needle and len(needle) <= len(src_lines):
+            for idx in range(len(src_lines) - len(needle) + 1):
+                if [ln.rstrip() for ln in src_lines[idx:idx + len(needle)]] == needle:
+                    matched_idx = idx
+                    break
+        if matched_idx < 0:
             return None
-        text = text.replace(search_txt, replace_txt, 1)
+        rep_lines = replace_txt.splitlines()
+        src_lines = src_lines[:matched_idx] + rep_lines + src_lines[matched_idx + len(needle):]
+        text = "\n".join(src_lines)
     return text.rstrip() + "\n"
 
 
@@ -284,19 +301,70 @@ def _parse_multi_file_edits(
     return edits
 
 
-def _default_think(model: str, prompt: str, reasoning: bool = False) -> str:
+def _default_think(
+    model: str,
+    prompt: str,
+    reasoning: bool = False,
+    temperature: float = 0.0,
+) -> str:
     from saleha.core.platform.model_provider import OllamaProvider
 
     provider = OllamaProvider(timeout=75)
     resp = provider.generate(
         model=model,
         prompt=prompt,
-        options={"temperature": 0.0, "num_ctx": 4096, "num_predict": 2400},
+        options={"temperature": temperature, "num_ctx": 4096, "num_predict": 2400},
         disable_reasoning=not reasoning,
     )
     if not resp.success:
         raise RuntimeError(resp.error_message or f"model {model} failed")
     return resp.content
+
+
+def _call_think(
+    think_fn: Callable[..., str],
+    model: str,
+    prompt: str,
+    reasoning: bool,
+    temperature: float = 0.0,
+) -> str:
+    if think_fn is _default_think:
+        return _default_think(model, prompt, reasoning, temperature=temperature)
+    return think_fn(model, prompt, reasoning)
+
+
+def _extract_ast_contract_summary(root: Path, src_files: Sequence[str]) -> str:
+    """Extract deterministic import paths, class/function signatures, and raised exceptions."""
+    lines: List[str] = []
+    for rel in src_files:
+        p = root / rel
+        if not p.is_file() or p.suffix != ".py":
+            continue
+        mod_path = rel[:-3].replace("\\", ".").replace("/", ".")
+        try:
+            tree = ast.parse(p.read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        items: List[str] = []
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                methods = [
+                    m.name for m in node.body
+                    if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))
+                ]
+                items.append(f"class {node.name}({', '.join(methods)})")
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                args = [a.arg for a in node.args.args]
+                items.append(f"def {node.name}({', '.join(args)})")
+        raises = sorted({
+            ast.unparse(n.exc)
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Raise) and n.exc is not None
+        })
+        raise_txt = f" | raises: {', '.join(raises[:4])}" if raises else ""
+        if items or raises:
+            lines.append(f"- from {mod_path}: {'; '.join(items)}{raise_txt}")
+    return "\n".join(lines)
 
 
 def _clean_reproducer_code(code: str) -> Optional[str]:
@@ -335,14 +403,19 @@ def _generate_failing_reproducer(
 ) -> Optional[str]:
     """Generate a pytest test that physically FAILS on the buggy repo (never sees hidden tests)."""
     ctx = _build_repo_context(root)
+    src_files, _ = _collect_repo_files(root)
+    contract_summary = _extract_ast_contract_summary(root, src_files)
+    contract_block = f"Verified Module Contracts:\n{contract_summary}\n\n" if contract_summary else ""
     prompt = (
-        "Write ONE focused pytest test function verifying the bug reported below.\n"
+        "Write ONE focused pytest test function (or up to 3 independent `def test_repro_1():`, `def test_repro_2():`, `def test_repro_3():` functions) "
+        "verifying the exact invariants broken by the bug report below.\n"
         f"Bug report: {goal}\n\n"
+        f"{contract_block}"
         f"Repository files:\n{ctx}\n\n"
         "Strict rules:\n"
-        "- Import ONLY symbols that already exist in the repository files above.\n"
-        "- Test ONLY what the bug report states should happen when fixed.\n"
-        "- Put assertions inside `def test_repro():` and DO NOT call `test_repro()` at top level.\n"
+        "- Import `pytest` and ONLY symbols listed in Verified Module Contracts above.\n"
+        "- Test state invariants directly: e.g. unchanged balances/empty audit logs on failure, cycle detection on 3-node cycles, or downstream skipped status on upstream failure.\n"
+        "- Do NOT call any test function at top level.\n"
         "- Return ONLY one ```python block.\n"
     )
     bad_markers = (
@@ -352,20 +425,32 @@ def _generate_failing_reproducer(
         "NameError",
         "timed out",
     )
+    temps = (0.0, 0.45)
     for model in models:
-        try:
-            reply = think_fn(model, prompt, False)
-        except Exception:
-            continue
-        raw_code = _extract_python_code(reply)
-        code = _clean_reproducer_code(raw_code)
-        if not code:
-            continue
-        ok, out = _run_repo_pytest(root, extra_test_code=code, timeout=20)
-        if not ok and not any(m in out for m in bad_markers) and (
-            "FAILED" in out or "AssertionError" in out or "DID NOT RAISE" in out
-        ):
-            return code
+        active_prompt = prompt
+        for attempt_idx in range(2):
+            try:
+                reply = _call_think(think_fn, model, active_prompt, False, temperature=temps[attempt_idx])
+            except Exception:
+                break
+            raw_code = _extract_python_code(reply)
+            code = _clean_reproducer_code(raw_code)
+            if not code:
+                break
+            ok, out = _run_repo_pytest(root, extra_test_code=code, timeout=20)
+            if not ok and not any(m in out for m in bad_markers) and (
+                "FAILED" in out or "AssertionError" in out or "DID NOT RAISE" in out
+            ):
+                return code
+            reason = (
+                "Your tests PASSED on the buggy repo instead of failing."
+                if ok
+                else f"Your tests errored instead of cleanly failing:\n{out[-400:]}"
+            )
+            active_prompt = (
+                f"{prompt}\nPrevious attempt failed to reproduce the bug:\n{reason}\n"
+                "Fix the imports or assertions so at least one `def test_repro_*():` FAILS on the buggy repo."
+            )
     return None
 
 
@@ -455,10 +540,10 @@ def solve_repo_octopus(
     except Exception:
         repo_map_text = ""
 
-    # Stage 1: build failing reproducer with fastest local coder first, escalating if needed
-    repro_candidates = [m for m in ("qwen2.5-coder:3b", "qwen3.5:4b") if m in roster]
+    # Stage 1: build failing reproducer using fast 3B first, escalating to 7B if needed
+    repro_candidates = [m for m in ("qwen2.5-coder:3b", "qwen2.5-coder:7b") if m in roster]
     if not repro_candidates:
-        repro_candidates = list(roster)
+        repro_candidates = list(roster)[:1]
     repro_code = _generate_failing_reproducer(goal, root, repro_candidates, think)
     baseline_vis_ok, _ = _run_repo_pytest(root, extra_test_code=None, timeout=20)
     search_roster = list(roster)
@@ -474,13 +559,36 @@ def solve_repo_octopus(
             break
 
         map_section = f"Dependency RepoMap:\n{repo_map_text}\n\n" if repo_map_text else ""
+        repro_section = (
+            f"Failing Reproducer Test (MUST pass after your fix):\n```python\n{repro_code}\n```\n\n"
+            if repro_code
+            else ""
+        )
+        hdc_hint = ""
+        if os.environ.get("SALEHA_TEST_MODE") != "1":
+            try:
+                from saleha.core.memory.hdc_memory import hdc_memory
+                recalled = hdc_memory.query_memory(goal, top_k=2)
+                if recalled:
+                    snippets = [
+                        f"- {r.get('bug_signature', '')[:80]} -> {r.get('fix_pattern', '')[:120]}"
+                        for r in recalled
+                        if float(r.get("score", 0.0)) >= 0.15
+                    ]
+                    if snippets:
+                        hdc_hint = "HDC Recalled Patterns:\n" + "\n".join(snippets) + "\n\n"
+            except Exception:
+                hdc_hint = ""
         prompt = (
             "Fix the multi-file repository bug described below.\n"
             f"Goal: {goal}\n\n"
             f"Editable source files (you may modify multiple files): {allowed_list}\n\n"
             f"{map_section}"
+            f"{hdc_hint}"
+            f"{repro_section}"
             f"Repository context:\n{repo_ctx}\n\n"
             "Instructions:\n"
+            "- Enforce strict invariants across all modules: validate preconditions or stage changes before mutating shared state, and never leave partial/compensating side effects on failure.\n"
             "- Output modified source files using EITHER complete files OR surgical SEARCH/REPLACE blocks:\n"
             "FILE: relative/path.py\n"
             "```python\n<complete updated file content>\n```\n"
@@ -494,7 +602,9 @@ def solve_repo_octopus(
 
         feedback = ""
         prev_edits: Dict[str, str] = {}
-        for round_idx in range(2):
+        max_rounds = 3 if repro_code else 2
+        round_temps = (0.0, 0.35, 0.65)
+        for round_idx in range(max_rounds):
             if time.time() - started >= timeout_sec:
                 break
             attempts += 1
@@ -504,7 +614,13 @@ def solve_repo_octopus(
                 "Fix the failing cause cleanly and output corrected FILE: blocks."
             )
             try:
-                reply = think(model, active_prompt, False)
+                reply = _call_think(
+                    think,
+                    model,
+                    active_prompt,
+                    False,
+                    temperature=round_temps[min(round_idx, len(round_temps) - 1)],
+                )
             except Exception as exc:
                 last_detail = f"{model} call error: {exc}"
                 _record_trajectory(trajectory_path, {
@@ -515,7 +631,21 @@ def solve_repo_octopus(
 
             edits = _parse_multi_file_edits(reply, src_files, root=root)
             prev_edits = edits
-            ok, msg, cand_tmp = _apply_and_verify_candidate(root, edits, test_digests, repro_code)
+            ecc_blocked = ""
+            try:
+                from saleha.tools.openshell_gate import audit_ecc_compliance
+                for rel_path, src_text in edits.items():
+                    if rel_path.endswith(".py"):
+                        ecc_res = audit_ecc_compliance(src_text)
+                        if not ecc_res.get("passed", True):
+                            ecc_blocked = f"OpenShell ECC blocked {rel_path}: {ecc_res.get('high_count', 1)} HIGH findings"
+                            break
+            except Exception:
+                ecc_blocked = ""
+            if ecc_blocked:
+                ok, msg, cand_tmp = False, ecc_blocked, None
+            else:
+                ok, msg, cand_tmp = _apply_and_verify_candidate(root, edits, test_digests, repro_code)
             if ok and repro_code is None and baseline_vis_ok and len(edits) < 2 and len(src_files) >= 2 and round_idx == 0:
                 if cand_tmp is not None:
                     shutil.rmtree(cand_tmp, ignore_errors=True)
@@ -535,6 +665,16 @@ def solve_repo_octopus(
                 "files": edits if ok else {},
             })
             if ok and cand_tmp is not None:
+                if os.environ.get("SALEHA_TEST_MODE") != "1":
+                    try:
+                        from saleha.core.memory.hdc_memory import hdc_memory
+                        hdc_memory.bind_repair(
+                            bug_signature=goal[:200],
+                            fix_pattern=", ".join(sorted(edits.keys())),
+                            file_context=msg[:120],
+                        )
+                    except Exception:
+                        pass
                 try:
                     cand_repo = cand_tmp / "repo"
                     for rel in edits:
@@ -557,7 +697,27 @@ def solve_repo_octopus(
 
             if cand_tmp is not None:
                 shutil.rmtree(cand_tmp, ignore_errors=True)
-            feedback = msg
+            suspect_note = ""
+            try:
+                from saleha.core.loop.trace_localizer import suspects_from_output
+                suspects = suspects_from_output(str(root), msg, top=4)
+                if suspects:
+                    suspect_lines = [f"- {s.file}:{s.line} ({s.func}): {s.code}" for s in suspects]
+                    suspect_note = "\nLocalized Trace Suspects:\n" + "\n".join(suspect_lines)
+            except Exception:
+                suspect_note = ""
+            blast_note = ""
+            try:
+                from saleha.core.verification.blast_radius_guard import BlastRadiusGuard
+                guard = BlastRadiusGuard(str(root))
+                deps: List[str] = []
+                for rel in edits:
+                    deps.extend(guard.find_importers(rel))
+                if deps:
+                    blast_note = f"\nAffected Dependents (Blast Radius): {', '.join(sorted(set(deps))[:8])}"
+            except Exception:
+                blast_note = ""
+            feedback = f"{msg}{suspect_note}{blast_note}"
             last_detail = f"{model}: {msg[:180]}"
 
     return OctopusSolveResult(
@@ -606,6 +766,53 @@ def run_octopus_bench(
         if on_task:
             on_task(outcome)
     return report
+
+
+def export_dpo_pairs_from_trajectories(
+    trajectory_path: Optional[Path] = None,
+    output_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Distill recorded multi-file trajectories into DPO (prompt, chosen, rejected) pairs."""
+    src = trajectory_path or (Path.cwd() / ".saleha" / "trajectories" / "octopus_repo_bench.jsonl")
+    dst = output_path or (Path.cwd() / ".saleha" / "trajectories" / "octopus_dpo_pairs.jsonl")
+    if not src.is_file():
+        return {"pairs": 0, "output_path": str(dst)}
+
+    by_goal: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
+    for line in src.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        goal = str(row.get("goal", "")).strip()
+        if not goal:
+            continue
+        bucket = by_goal.setdefault(goal, {"chosen": [], "rejected": []})
+        if row.get("passed") and row.get("files"):
+            bucket["chosen"].append(row)
+        elif not row.get("passed"):
+            bucket["rejected"].append(row)
+
+    pairs: List[Dict[str, Any]] = []
+    for goal, bucket in by_goal.items():
+        if not bucket["chosen"] or not bucket["rejected"]:
+            continue
+        chosen_row = bucket["chosen"][-1]
+        rejected_row = bucket["rejected"][-1]
+        pairs.append({
+            "prompt": goal,
+            "chosen": json.dumps(chosen_row.get("files", {}), ensure_ascii=False),
+            "rejected": str(rejected_row.get("detail", "")),
+            "chosen_model": chosen_row.get("model", ""),
+        })
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with open(dst, "w", encoding="utf-8") as fh:
+        for pair in pairs:
+            fh.write(json.dumps(pair, ensure_ascii=False) + "\n")
+    return {"pairs": len(pairs), "output_path": str(dst)}
 
 
 def run_multi_file_bench(
