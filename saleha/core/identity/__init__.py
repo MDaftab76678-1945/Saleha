@@ -12,16 +12,16 @@ from saleha.core.identity.context import (
     reset_identity_context,
 )
 from saleha.core.identity.digital_dna import (
+    DEFAULT_STORE_ROOT,
+    REQUIRED_SECTIONS,
+    SCHEMA_VERSION,
+    DigitalDNA,
     DNAChainReport,
     DNAError,
     DNAIndexEntry,
     DNAIntegrityError,
     DNAStore,
     DNAStoreError,
-    DEFAULT_STORE_ROOT,
-    DigitalDNA,
-    REQUIRED_SECTIONS,
-    SCHEMA_VERSION,
     default_saleha_dna,
     default_sections,
 )

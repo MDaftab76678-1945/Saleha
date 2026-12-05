@@ -430,13 +430,11 @@ from saleha.cli.benchmark_cli import benchmark_cmd  # noqa: E402
 from saleha.cli.commands import (  # noqa: E402
     agent_pc_cmd,  # noqa: F401
     alignment_cmd,  # noqa: F401
+    app_cmd,  # noqa: F401
     autonomous_cmd,  # noqa: F401
     clone_cmd,  # noqa: F401
-    composer_cmd,  # noqa: F401
-    tool_connect_cmd,  # noqa: F401
-    heartbeat_cmd,  # noqa: F401
-    app_cmd,  # noqa: F401
     cloud_cmd,  # noqa: F401
+    composer_cmd,  # noqa: F401
     core_agentic,  # noqa: F401
     deploy_infra,  # noqa: F401
     desktop_web,  # noqa: F401
@@ -448,6 +446,7 @@ from saleha.cli.commands import (  # noqa: E402
     git_release,  # noqa: F401
     governance_cmd,  # noqa: F401
     harness_group,  # noqa: F401
+    heartbeat_cmd,  # noqa: F401
     hook_group,  # noqa: F401
     hub_group,  # noqa: F401
     identity_cmd,  # noqa: F401
@@ -470,6 +469,7 @@ from saleha.cli.commands import (  # noqa: E402
     supremacy_cmd,  # noqa: F401
     swarm_team,  # noqa: F401
     testing_bench,  # noqa: F401
+    tool_connect_cmd,  # noqa: F401
     tool_forge_cmd,  # noqa: F401
     user,  # noqa: F401
     vault_group,  # noqa: F401

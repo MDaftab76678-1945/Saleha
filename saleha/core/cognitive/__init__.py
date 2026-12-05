@@ -15,12 +15,23 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from saleha.core.cognitive.atomic_ast_tokenizer import (
+    AtomicASTMicroTokenizer,
+    MicroToken,
+    Opcode,
+)
 from saleha.core.cognitive.causal_world_model import (
     CausalEdge,
     CausalEvaluationReport,
     CausalVariable,
     CausalWorldModel,
     causal_world_model,
+)
+from saleha.core.cognitive.cpg_context_slicer import (
+    CPGContextSlicer,
+    HierarchicalContextSlice,
+    SlicedContextResult,
+    cpg_context_slicer,
 )
 from saleha.core.cognitive.neuro_symbolic_engine import (
     InvariantScoreResult,
@@ -40,18 +51,6 @@ from saleha.core.cognitive.persona_debate import (
     PersonaTurn,
     persona_debate_engine,
 )
-from saleha.core.cognitive.atomic_ast_tokenizer import (
-    AtomicASTMicroTokenizer,
-    MicroToken,
-    Opcode,
-)
-from saleha.core.cognitive.cpg_context_slicer import (
-    CPGContextSlicer,
-    HierarchicalContextSlice,
-    SlicedContextResult,
-    cpg_context_slicer,
-)
-from saleha.core.cognitive.soul_engine import SoulEngine, SoulPackage, soul_engine
 from saleha.core.cognitive.recurrent_depth_engine import (
     AlgorithmicCircuitInjector,
     HybridContextRing,
@@ -60,6 +59,7 @@ from saleha.core.cognitive.recurrent_depth_engine import (
     RecurrentDepthConfig,
     RecurrentForwardResult,
 )
+from saleha.core.cognitive.soul_engine import SoulEngine, SoulPackage, soul_engine
 
 
 @dataclass
@@ -121,6 +121,13 @@ from saleha.core.cognitive.digital_twin_world_model import (
     DigitalTwinSimulationReport,
     DigitalTwinWorldModel,
 )
+from saleha.core.cognitive.jarvis_perception import (
+    BeliefAnalysisReport,
+    JarvisPerceptionEngine,
+    JarvisPerceptionReport,
+    PhysicsSimulationReport,
+    StructuralAnalogyReport,
+)
 from saleha.core.cognitive.omni_scale_asi_engine import (
     AKOrNPhaseSynchronizer,
     BedrockConfluenceVerifier,
@@ -131,14 +138,6 @@ from saleha.core.cognitive.omni_scale_asi_engine import (
     SSMTraceState,
     TropicalSemiringRouter,
 )
-from saleha.core.cognitive.jarvis_perception import (
-    BeliefAnalysisReport,
-    JarvisPerceptionEngine,
-    JarvisPerceptionReport,
-    PhysicsSimulationReport,
-    StructuralAnalogyReport,
-)
-
 
 __all__ = [
     "SoulEngine",

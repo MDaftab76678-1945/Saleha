@@ -73,6 +73,15 @@ class ToolDefinition:
             }
         }
 
+    def to_mcp_definition(self) -> Dict[str, Any]:
+        """Return MCP-compatible tool schema for dynamic tool discovery."""
+        schema = self.to_json_schema()
+        return {
+            "name": self.name,
+            "description": self.description,
+            "inputSchema": schema["parameters"],
+        }
+
 
 @dataclass
 class ToolCall:

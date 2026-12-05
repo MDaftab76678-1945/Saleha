@@ -118,6 +118,8 @@ class NoFalseAlarmTests(unittest.TestCase):
                                      real call from a truncated reasoning
                                      block, so the literal appears in its
                                      source by necessity.
+          digital_immune_system.py -- defines the Digital Immune System's
+                                     jailbreak-detection signature.
 
         These are a real limitation, not a test convenience: any file
         that *discusses* prompt injection will trip this scanner. The scanner
@@ -127,7 +129,8 @@ class NoFalseAlarmTests(unittest.TestCase):
         import io
         import os
         expected = {"untrusted_content.py", "agentic_loop.py",
-                    "tool_calling.py", "structured_reasoner.py"}
+                    "tool_calling.py", "structured_reasoner.py",
+                    "digital_immune_system.py"}
         flagged = []
         core = os.path.join("saleha", "core")
         # Modules live in category subfolders, so walk them all.
@@ -135,8 +138,9 @@ class NoFalseAlarmTests(unittest.TestCase):
             for name in sorted(names):
                 if not name.endswith(".py") or name in expected:
                     continue
-                body = io.open(os.path.join(dirpath, name), encoding="utf-8",
-                               errors="ignore").read()
+                with io.open(os.path.join(dirpath, name), encoding="utf-8",
+                             errors="ignore") as _fh:
+                    body = _fh.read()
                 if scan(body).suspicious:
                     flagged.append(name)
         self.assertEqual(flagged, [], f"false positives on real source: {flagged}")
@@ -144,7 +148,8 @@ class NoFalseAlarmTests(unittest.TestCase):
     def test_the_known_false_positives_are_still_only_warnings(self) -> None:
         """A flagged file must stay fully readable -- scanning never blocks."""
         import io
-        body = io.open("saleha/core/loop/agentic_loop.py", encoding="utf-8").read()
+        with io.open("saleha/core/loop/agentic_loop.py", encoding="utf-8") as _fh:
+            body = _fh.read()
         self.assertTrue(scan(body).suspicious)
         self.assertIn("def _tool_read_file", wrap(body, source="x"))
 
@@ -408,8 +413,9 @@ class ApprovalGateCoverageTests(unittest.TestCase):
             for name in files:
                 if not name.endswith(".py"):
                     continue
-                body = io.open(os.path.join(root, name), encoding="utf-8",
-                               errors="ignore").read()
+                with io.open(os.path.join(root, name), encoding="utf-8",
+                             errors="ignore") as _fh:
+                    body = _fh.read()
                 used |= set(re.findall(r'\bapprove\(\s*["\'](\w+)["\']', body))
 
         self.assertTrue(used, "no approve() call sites found -- test is stale")

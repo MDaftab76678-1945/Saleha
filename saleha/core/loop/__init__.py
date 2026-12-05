@@ -12,7 +12,7 @@ and resilient execution loops:
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, List, Optional
 
 from saleha.core.loop.agentic_loop import AgentLoop, LoopResult, LoopStep
@@ -24,7 +24,7 @@ from saleha.core.loop.recursive_solver import (
     ReasoningPath,
     RecursiveSolver,
     RecursiveSolveResult,
-    recursive_solver,
+    recursive_solver as recursive_solver,
 )
 from saleha.core.loop.structured_reasoner import (
     ParsedCognitiveTurn,
@@ -132,15 +132,10 @@ __all__ = [
     "VariantProfile",
 ]
 
+from saleha.core.loop import decide, self_loop
 from saleha.core.loop.harness_squared_engine import (
     HarnessSquaredEngine,
     harness_squared_engine,
-)
-from saleha.core.loop.living_code_organism import (
-    ASTChromosome,
-    FreeEnergyMetabolicLoop,
-    LivingCodeOrganism,
-    SMTImmuneDefense,
 )
 from saleha.core.loop.holographic_superposition_engine import (
     HolographicStateTensor,
@@ -150,12 +145,17 @@ from saleha.core.loop.holographic_superposition_engine import (
     SymbolicInterferenceGate,
     WavefunctionCollapseCertificate,
 )
+from saleha.core.loop.living_code_organism import (
+    ASTChromosome,
+    FreeEnergyMetabolicLoop,
+    LivingCodeOrganism,
+    SMTImmuneDefense,
+)
 from saleha.core.loop.nanosecond_adaptive_kernel import (
     NanosecondAdaptiveKernel,
     NanosecondRingBuffer,
     TelemetrySlot,
     VariantProfile,
 )
-from saleha.core.loop import decide, self_loop
 
 

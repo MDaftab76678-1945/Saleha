@@ -162,14 +162,14 @@ Across recursive self-modifications, the system must preserve:
 
 ## 8. Existing Saleha Substrate Mapping
 
-An audit of the repository shows several ENRI layers already exist as standalone engines, while the unified event-native simulator and cross-layer state loop are missing:
+An audit of the repository shows several ENRI layers already exist as standalone engines, and the unified event-native simulator and cross-layer state loop are now implemented in `saleha/core/enri/`:
 
 | ENRI Layer / Component | Existing Saleha Module(s) | Current Status |
 | :--- | :--- | :--- |
-| **Event Engine** | `saleha/core/swarm/agent_message_bus.py` | Pub/sub broker exists; lacks unified typed event calculus $(s, a, o, \tau, \gamma)$ and deterministic replay state $\mathcal{I}(t)$. |
-| **Topology & Sheaf** | `saleha/core/research/sheaf_laplacian_engine.py`, `saleha/core/swarm/dynamic_topology_router.py` | Sheaf Laplacian & routing exist; not yet coupled to $J_G$ structural cost or PEPE. |
-| **Adaptive Memory** | `saleha/core/memory/hdc_memory.py`, `saleha/core/memory/memory_journal.py` | 10,000-D HDC memory exists; lacks explicit conflict detection & multi-timescale consolidation loop. |
-| **Causal & Active Inference** | `saleha/core/cognitive/active_inference_controller.py`, `saleha/core/verification/causal_debugger.py` | VFE minimization & do-calculus debugger exist; not wired to event-native PEPE classification. |
+| **Event Engine** | `saleha/core/swarm/agent_message_bus.py`, `saleha/core/enri/event_engine.py` | Pub/sub broker and typed event calculus $(s, a, o, \tau, \gamma)$ with replay state $\mathcal{I}(t)$ implemented (Pass 67). |
+| **Topology & Sheaf** | `saleha/core/research/sheaf_laplacian_engine.py`, `saleha/core/enri/topology_engine.py` | Sheaf Laplacian, hypergraph edges, and persistent homology summary coupled into `saleha/core/enri/` (Pass 67). |
+| **Adaptive Memory** | `saleha/core/memory/hdc_memory.py`, `saleha/core/enri/adaptive_memory.py` | 10,000-D HDC memory and adaptive consolidation loop implemented in `saleha/core/enri/` (Pass 67). |
+| **Causal & Active Inference** | `saleha/core/cognitive/active_inference_controller.py`, `saleha/core/verification/causal_debugger.py`, `saleha/core/enri/substrate_bridge.py` | VFE minimization & do-calculus debugger wired into ENRI via `substrate_bridge.py` and `cognitive_dispatcher.py` (Pass 67). |
 | **Digital DNA & Twin** | `saleha/core/identity/digital_dna.py`, `digital_twin.py`, `evolution.py` | Content-addressed DNA, isolated Twin, and evidence-gated promotion exist (Passes 62-64). |
 | **RSI & COSMIC-REA** | `saleha/core/rsi/cosmic_rea_engine.py`, `sovereign_rsi_kernel.py` | PIKB, SERA rubrics, and fail-closed gates exist. |
 | **Distributed Cognition** | `saleha/core/swarm/octopus_unified_mesh.py` | 9-brain GWT blackboard with 6/8 BFT quorum & `VOTE_ABSTAIN` exists. |

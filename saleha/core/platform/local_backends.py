@@ -15,7 +15,7 @@ import subprocess
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from saleha.core.platform.ollama_endpoint import ollama_base_url
 

@@ -15,6 +15,13 @@ from saleha.core.telemetry.audit_log import (
     AuditLog,
     audit_log,
 )
+from saleha.core.telemetry.contracts import (
+    AuditLogProtocol,
+    HardwareProfilerProtocol,
+    MetricsTrackerProtocol,
+    SessionTracerProtocol,
+    TokenAnalyticsProtocol,
+)
 from saleha.core.telemetry.hardware_profiler import (
     HardwareProfiler,
     HardwareSnapshot,
@@ -51,13 +58,6 @@ from saleha.core.telemetry.token_ledger import (
     LedgerEntry,
     TokenLedger,
     token_ledger,
-)
-from saleha.core.telemetry.contracts import (
-    AuditLogProtocol,
-    HardwareProfilerProtocol,
-    MetricsTrackerProtocol,
-    SessionTracerProtocol,
-    TokenAnalyticsProtocol,
 )
 
 __all__ = [

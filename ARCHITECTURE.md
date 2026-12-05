@@ -61,8 +61,9 @@ Rust workspace in `rust/` and are not built by the Python test suite -- nothing 
 `saleha/server/web_server.py`,
 so it is live in the Python system.
 
-`rust/` is likewise separate: 45 workspace members under `rust/crates/` and
-`rust/intent-kernel/`, not called from Python. `rust/Cargo.toml`'s header comment
+`rust/` is a separate Cargo workspace (`rust/crates/`, `rust/intent-kernel/`,
+`rust/saleha-executor/`) and is called from Python via `saleha/core/enri/rust_bridge.py`,
+`saleha/core/aft/aor_live_bridge.py`, and `saleha/core/platform/sovereign_executor.py`. `rust/Cargo.toml`'s header comment
 notes that some crate directories "have no Cargo.toml yet" -- verified: three
 named there (`meridian-core`, `nexus-l1`, `nexus-executor`) are indeed absent from
 both the members list and the filesystem. That comment does **not** describe the

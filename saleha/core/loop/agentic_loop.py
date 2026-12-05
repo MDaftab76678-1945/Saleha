@@ -1627,7 +1627,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
 
             from saleha.core.verification.causal_debugger import CausalInterventionalDebugger
             debugger = CausalInterventionalDebugger()
-            source = open(abs_p, "r", encoding="utf-8", errors="replace").read()
+            with open(abs_p, "r", encoding="utf-8", errors="replace") as _fh:
+                source = _fh.read()
 
             if test_code:
                 diag = debugger.diagnose_assertion_from_test(test_code, source)
@@ -1681,7 +1682,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
         try:
             from saleha.core.platform.bytecode_execution_engine import BytecodeExecutionEngine
             engine = BytecodeExecutionEngine()
-            source = open(abs_p, "r", encoding="utf-8", errors="replace").read()
+            with open(abs_p, "r", encoding="utf-8", errors="replace") as _fh:
+                source = _fh.read()
             analysis = engine.analyze_source(source)
             dead_lines = analysis.dead_code_lines
             instr_count = len(analysis.instructions)
@@ -1741,7 +1743,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
             if file:
                 abs_p = self._safe_path(file)
                 if abs_p and os.path.isfile(abs_p):
-                    seed = open(abs_p, "r", encoding="utf-8", errors="replace").read()
+                    with open(abs_p, "r", encoding="utf-8", errors="replace") as _fh:
+                        seed = _fh.read()
 
             res = mcts_search_engine.search(
                 prompt,

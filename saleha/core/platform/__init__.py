@@ -14,6 +14,13 @@ and autonomous self-healing execution:
 
 from __future__ import annotations
 
+from saleha.core.platform.free_tier import (
+    FreeTierRouter,
+    QuotaBlock,
+    QuotaLedger,
+    classify_failure,
+    free_router,
+)
 from saleha.core.platform.git_native import (
     GitAutomationEngine,
     GitCommitResult,
@@ -41,13 +48,6 @@ from saleha.core.platform.model_provider import (
     ProviderResponse,
     default_provider,
     model_provider,
-)
-from saleha.core.platform.free_tier import (
-    FreeTierRouter,
-    QuotaBlock,
-    QuotaLedger,
-    classify_failure,
-    free_router,
 )
 from saleha.core.platform.self_healer import (
     SelfHealer,

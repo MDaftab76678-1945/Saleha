@@ -85,18 +85,17 @@ class EpisodicMemory:
         # loaded only the first record, losing a perfectly valid third one.
         # Each line now fails independently.
         try:
-            f = open(self.storage_path, "r", encoding="utf-8")
+            with open(self.storage_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    if not line.strip():
+                        continue
+                    try:
+                        data = json.loads(line)
+                        self.records.append(EpisodicRecord(**data))
+                    except (json.JSONDecodeError, TypeError):
+                        continue
         except OSError:
             return
-        with f:
-            for line in f:
-                if not line.strip():
-                    continue
-                try:
-                    data = json.loads(line)
-                    self.records.append(EpisodicRecord(**data))
-                except (json.JSONDecodeError, TypeError):
-                    continue
 
     def record(self, agent_id: int, summary: str, status: str, tags: Optional[List[str]] = None) -> EpisodicRecord:
         rec = EpisodicRecord(

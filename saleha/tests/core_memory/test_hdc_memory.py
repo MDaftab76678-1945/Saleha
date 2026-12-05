@@ -191,9 +191,8 @@ class HDCMemoryTests(unittest.TestCase):
             with patch(
                 "saleha.core.memory.hdc_memory.os.replace",
                 side_effect=OSError("disk full"),
-            ):
-                with self.assertRaises(RuntimeError):
-                    store.store_pattern("TypeError in parser", "check token type")
+            ), self.assertRaises(RuntimeError):
+                store.store_pattern("TypeError in parser", "check token type")
 
             self.assertEqual(len(store.memories), 0)
             self.assertIn("disk full", store.last_save_error)

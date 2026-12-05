@@ -31,6 +31,19 @@ from saleha.core.swarm.agent_worker_pool import (
     WorkerTaskResult,
     worker_pool,
 )
+from saleha.core.swarm.emergence_detector import (
+    EmergenceDetector,
+    EmergenceHealthReport,
+    emergence_detector,
+)
+from saleha.core.swarm.gnn_emergence_bridge import GNNEmergenceBridge
+from saleha.core.swarm.octopus_unified_mesh import (
+    ArmHypothesis,
+    ArmRole,
+    OctopusCentralMind,
+    OctopusConsensusOutcome,
+    RadialArmBrain,
+)
 from saleha.core.swarm.p2p_mesh import (
     MeshNodeHeartbeat,
     P2PMeshNode,
@@ -42,6 +55,7 @@ from saleha.core.swarm.p2p_swarm import (
     BatchResult,
     batched_fuzzing_engine,
 )
+from saleha.core.swarm.pbft_consensus_bridge import PBFTConsensusBridge
 from saleha.core.swarm.saleha_swarm_topology import (
     AgentControlBlock,
     AgentRole,
@@ -84,20 +98,6 @@ from saleha.core.swarm.swarm_self_play_arena import (
     SwarmSelfPlaySummary,
     swarm_self_play_arena,
 )
-from saleha.core.swarm.emergence_detector import (
-    EmergenceDetector,
-    EmergenceHealthReport,
-    emergence_detector,
-)
-from saleha.core.swarm.gnn_emergence_bridge import GNNEmergenceBridge
-from saleha.core.swarm.octopus_unified_mesh import (
-    ArmHypothesis,
-    ArmRole,
-    OctopusCentralMind,
-    OctopusConsensusOutcome,
-    RadialArmBrain,
-)
-from saleha.core.swarm.pbft_consensus_bridge import PBFTConsensusBridge
 from saleha.core.swarm.team_orchestrator import (
     TeamOrchestrator,
     TeamResult,

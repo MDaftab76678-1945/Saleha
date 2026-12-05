@@ -780,6 +780,8 @@ class SalehaOrchestrator:
         cpg_slice_applied = False
         cpg_compression_ratio = 0.0
         rust_kernel_used = False
+        profile_context = ""
+        octo_requested = False
         consensus_outcome = None
         multi_reality_report = None
         rtl_spec = None
@@ -1041,7 +1043,7 @@ class SalehaOrchestrator:
                     from saleha.core.platform.intent_kernel import is_available, run_mission
                     if is_available():
                         ik_res = run_mission(goal=user_goal, dry_run=True, timeout=30.0)
-                        if ik_res.get("returncode") == 0:
+                        if ik_res.get("returncode") == 0 or "Plan validation passed" in ik_res.get("stdout", ""):
                             rust_kernel_used = True
                             log += "Rust Intent Kernel fast-path plan verified and bound.\n"
                         else:

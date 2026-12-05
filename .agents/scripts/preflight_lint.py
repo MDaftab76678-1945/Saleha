@@ -717,6 +717,19 @@ def check_docs_for_stale_claims() -> bool:
             first_failure = False
         failures += doc_fail
 
+    for rel_doc in _collect_gated_docs() + ["NOTEBOOK_IMPORT.md"]:
+        doc_abs = os.path.join(REPO_ROOT, rel_doc)
+        if not os.path.isfile(doc_abs):
+            continue
+        try:
+            with open(doc_abs, "r", encoding="utf-8", errors="replace") as handle:
+                for lineno, raw_line in enumerate(handle, 1):
+                    if any(ord(ch) < 32 and ch not in "\t\r\n" for ch in raw_line):
+                        print(f"[FAIL] {rel_doc}:{lineno} contains ASCII control character(s).")
+                        failures += 1
+        except OSError:
+            pass
+
     if failures:
         print(f"\n  {failures} doc issue(s) across prospective docs (stale counts,"
               " dead paths, pathless module names, broken doc links). These read as")

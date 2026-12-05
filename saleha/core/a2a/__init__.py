@@ -22,7 +22,6 @@ from saleha.core.a2a.task_lifecycle import (
     TaskLifecycleManager,
     TaskState,
 )
-
 from saleha.core.a2a.x402_settlement import (
     M2MBudgetGovernor,
     X402PaymentChallenge,

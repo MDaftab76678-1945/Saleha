@@ -13078,7 +13078,7 @@ Evidence:
    - Enforces two-way Enum member validation (cls(member.value) == member), exception contract assertions with pytest.raises, and safe method invocation.
 
 2. Autonomous Self-Improvement Batch Execution:
-   - Executed consecutive autonomous self-improvement cycles, validating in tempdir sandbox and committing passing tests to uto/self-improve:
+   - Executed consecutive autonomous self-improvement cycles, validating in tempdir sandbox and committing passing tests to auto/self-improve:
      - saleha/core/a2a/router.py: Commit 32438e76e3145d5b20357147226507f8101972a4 (saleha/tests/core_a2a/test_router.py, 96 lines).
      - saleha/core/a2a/task_lifecycle.py: Commit 9294ad65111ed6116f51097bede939008c4427f1 (saleha/tests/core_a2a/test_task_lifecycle.py, 231 lines).
      - saleha/core/alignment/preference_store.py: Commit c85b733d88f4273f31cdb3c958a8309d4f2292ea (saleha/tests/core_alignment/test_preference_store.py, 141 lines).
@@ -13257,7 +13257,7 @@ Evidence:
      - Autonomous archive maintaining Pareto-optimal evolved hypotheses with peak fitness scores up to 100.0/100.0.
    - Formal Lean 4 Kernel Exporter (saleha/core/research/millennium_os/formal_exporter.py):
      - Generates valid Lean 4 / Mathlib theorem definitions and proof skeletons across all 7 Millennium domains.
-     - Implemented udit_lean_soundness() to detect unearned sorry or xiom stubs and enforce delimiter balance.
+     - Implemented audit_lean_soundness() to detect unearned sorry or axiom stubs and enforce delimiter balance.
    - CLI Tooling (saleha/cli/commands/frontier_cmd.py):
      - Added --discover option to execute evolutionary hypothesis generation and output Rich progress tables.
      - Added --export-lean option to export Lean 4 specifications directly from CLI.

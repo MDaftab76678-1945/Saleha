@@ -137,13 +137,8 @@ class HDCMemoryStore:
 
     def __init__(self, storage_path: Optional[Path] = None) -> None:
         if storage_path is None:
-            # Workspace-local fallback first to work cleanly inside sandboxed execution
-            ws_path = Path(".saleha") / "hdc_memory.json"
-            try:
-                ws_path.parent.mkdir(parents=True, exist_ok=True)
-                self.storage_path = ws_path
-            except OSError:
-                self.storage_path = Path(os.path.expanduser("~")) / ".saleha" / "hdc_memory.json"
+            # Defer directory creation until _save() so importing does not touch cwd.
+            self.storage_path = Path(".saleha") / "hdc_memory.json"
         else:
             self.storage_path = Path(storage_path)
 
@@ -441,4 +436,19 @@ class HDCMemoryStore:
         return vsa_bundle(bound_vectors)
 
 
-hdc_memory_store = HDCMemoryStore()
+class _LazyHDCMemoryStore:
+    """Defer HDCMemoryStore instantiation until first attribute access."""
+
+    def __init__(self) -> None:
+        self._instance: Optional[HDCMemoryStore] = None
+
+    def _get(self) -> HDCMemoryStore:
+        if self._instance is None:
+            self._instance = HDCMemoryStore()
+        return self._instance
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._get(), name)
+
+
+hdc_memory_store = _LazyHDCMemoryStore()

@@ -140,9 +140,7 @@ same rule as everything else.
 | `CHANGELOG.md` | Release/change history. |
 | `CODE_OF_CONDUCT.md` | Standard community doc. |
 | `CONTRIBUTING.md` | Contributor guide. |
-| `DEVELOPMENT.md` | Dev setup instructions — must agree with the Environment section of `AGENTS.md`; that section wins on conflict. |
 | `EVALS.md` | Evaluation/benchmark methodology — check against the fabricated-benchmark history (pass 20) before trusting any number in it. |
-| `GEMINI.md` | Pointer to `AGENTS.md` plus Gemini-only notes. |
 | `PRODUCT_BRIEF.md` | Product framing/pitch doc. |
 | `SECURITY.md` | Security policy/disclosure doc. |
 | `SOUL.md` | Root "soul" doc — relationship to `souls/` (below) not yet reconciled. |
@@ -240,21 +238,14 @@ Unlike most of section 8, these were traced end to end, not just listed.
   `fee-abstraction` (missing `src/state.rs` in `saleha-token`, unsatisfied
   `cw_storage_plus` trait bounds, `u128`/`Uint128` mismatches). Those counts
   are identical before and after the `mukti-*`/`mkt-*` rename to
-  `saleha-*`, so the rename did not cause them. `agent-marketplace/src/contract.rs`
-  has no `Cargo.toml` or `lib.rs` and is an orphan. Solidity under `bridge/`
+  `saleha-*`, so the rename did not cause them. `contracts/agent-marketplace/`
+  now has `Cargo.toml` and `src/lib.rs`. Solidity under `bridge/`
   and `contracts/` is SALEHA/Nexus-branded and unreferenced.
-- **`rust/`** is mostly self-admitted scaffolding, not a hidden feature.
-  `rust/Cargo.toml`'s own comments say `meridian-core`, `nexus-l1`,
-  `nexus-executor`, etc. "have no Cargo.toml yet" and need manifests before
-  they can even be enabled as workspace members — only `intent-kernel` is
-  currently a real, buildable crate (a `clap`-based CLI implementing intent
-  parsing / plan compilation / proof-logging, conceptually parallel to
-  Saleha's own agent execution model but a separate Rust reimplementation,
-  not called from Python). `nexus-executor/src/main.rs` literally contains
-  a block labeled `MOCKED INTERNAL CRATE INTERFACES (Replace with actual
-  crate imports in monorepo)` — this is not a fabrication in the
-  `AGENTS.md` sense (nothing claims it works), just unfinished and honestly
-  marked as such in the code itself.
+- **`rust/`** now builds `intent-kernel`, `crates/aor-ck`, `saleha-executor`,
+  and `agent-inference-router` (`inference_router.pyd`), and is called from
+  Python via `saleha/core/enri/rust_bridge.py`, `saleha/core/aft/aor_live_bridge.py`,
+  and `saleha/core/platform/sovereign_executor.py`. Unbuilt draft directories
+  (`meridian-core`, `nexus-l1`, `nexus-executor`) remain excluded from the workspace.
 
 ### 8.3 `saleha/` subpackages (as first indexed, pass 43)
 

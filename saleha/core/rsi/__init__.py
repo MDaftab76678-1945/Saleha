@@ -8,17 +8,11 @@ Provides autonomous recursive self-improvement architectures combining:
 4. Atomic hotpath promotion via NanosecondAdaptiveKernel with zero runtime downtime
 """
 
-from saleha.core.rsi.rsi_engine import (
-    RSICandidate,
-    RSIGenerationResult,
-    RecursiveSelfImprovementEngine,
-    rsi_engine,
-)
 from saleha.core.rsi.cosmic_rea_engine import (
     ArchitectureCandidate,
     BlueCodeRedTeamValidator,
-    CosmicREAEngine,
     CosmicREACycleResult,
+    CosmicREAEngine,
     DistributedRuntimeCoordinator,
     ExperimentRecord,
     ImprovementStrategy,
@@ -28,6 +22,12 @@ from saleha.core.rsi.cosmic_rea_engine import (
     SERAMetaEvaluator,
     SERAReport,
     SubtaskSpec,
+)
+from saleha.core.rsi.rsi_engine import (
+    RecursiveSelfImprovementEngine,
+    RSICandidate,
+    RSIGenerationResult,
+    rsi_engine,
 )
 
 __all__ = [

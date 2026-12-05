@@ -11,7 +11,7 @@ import ast
 import os
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Set, Tuple
 
 from saleha.tools.base import BaseTool, ToolResult
 
@@ -131,7 +131,7 @@ def build_repo_map(
     scored.sort(key=lambda item: (-item[0], item[1]))
     lines: List[str] = []
     used = 0
-    for score, rel in scored:
+    for _score, rel in scored:
         syms = symbols[rel]
         deps = graph["imports"].get(rel, [])
         rev_cnt = len(rev.get(rel, ()))
