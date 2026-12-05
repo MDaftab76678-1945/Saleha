@@ -254,6 +254,8 @@ class LoRATuner:
     def _resolve_hf_base(self, base_model: str) -> str:
         if base_model in BASE_MODEL_HF_MAP:
             return BASE_MODEL_HF_MAP[base_model]
+        if os.path.isdir(base_model):
+            return os.path.abspath(base_model)
         if "/" in base_model:  # already looks like an HF repo id
             return base_model
         raise ValueError(
