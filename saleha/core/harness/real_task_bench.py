@@ -54,6 +54,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, List, Optional, Tuple
 
 DEFAULT_MODEL = "qwen2.5-coder:3b"
+DEFAULT_SEED = 7
 
 
 @dataclass
@@ -342,6 +343,41 @@ def extract_code(text: str) -> str:
         return clean
 
 
+def _extract_last_error(lines: List[str]) -> str:
+    """Format and extract the actionable error from process output."""
+    if not lines:
+        return ""
+    last = lines[-1]
+    if last.strip() == "AssertionError":
+        source = [ln.strip() for ln in lines[:-1] if ln.strip().strip("^~ ")]
+        if source and not source[-1].startswith("File "):
+            last = f"AssertionError at: {source[-1]}"
+    elif len(lines) > 1:
+        tb_tail = [ln.strip() for ln in lines[-6:] if ln.strip()]
+        last = "\n".join(tb_tail)
+    return last[:500]
+
+
+def _run_in_docker_sandbox(script: str, end_line: str, timeout: int) -> Optional[Tuple[bool, str]]:
+    """Try executing inside an ephemeral Docker container if available."""
+    try:
+        from saleha.core.sandbox.docker_sandbox import DockerSandboxRunner, is_docker_available
+        if not is_docker_available():
+            return None
+        runner = DockerSandboxRunner(fallback_to_venv=False)
+        rc, stdout, stderr = runner.run_script_in_container(script, timeout=timeout)
+        if rc == 0:
+            if end_line in stdout:
+                return True, ""
+            return False, "exited with 0 before the tests finished"
+        err = (stderr or stdout or "").strip().splitlines()
+        if not err:
+            return False, f"exit {rc}"
+        return False, _extract_last_error(err)
+    except Exception:
+        return None
+
+
 def run_in_subprocess(code: str, test: str, timeout: int = 15,
                       use_docker: Optional[bool] = None) -> Tuple[bool, str]:
     """Execute code + test in a separate process or Docker container. Never in this one.
@@ -364,26 +400,9 @@ def run_in_subprocess(code: str, test: str, timeout: int = 15,
         else (os.environ.get("SALEHA_BENCH_DOCKER") == "1")
     )
     if should_docker:
-        try:
-            from saleha.core.sandbox.docker_sandbox import DockerSandboxRunner, is_docker_available
-            if is_docker_available():
-                runner = DockerSandboxRunner(fallback_to_venv=False)
-                rc, stdout, stderr = runner.run_script_in_container(script, timeout=timeout)
-                if rc == 0:
-                    if end_line in stdout:
-                        return True, ""
-                    return False, "exited with 0 before the tests finished"
-                err = (stderr or stdout or "").strip().splitlines()
-                if not err:
-                    return False, f"exit {rc}"
-                last = err[-1]
-                if last.strip() == "AssertionError":
-                    source = [ln.strip() for ln in err[:-1] if ln.strip().strip("^~ ")]
-                    if source and not source[-1].startswith("File "):
-                        last = f"AssertionError at: {source[-1]}"
-                return False, last[:200]
-        except Exception:
-            pass
+        docker_res = _run_in_docker_sandbox(script, end_line, timeout)
+        if docker_res is not None:
+            return docker_res
 
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "candidate.py")
@@ -403,13 +422,7 @@ def run_in_subprocess(code: str, test: str, timeout: int = 15,
         err = (proc.stderr or proc.stdout or "").strip().splitlines()
         if not err:
             return False, f"exit {proc.returncode}"
-        last = err[-1]
-        if last.strip() == "AssertionError":
-            # The tests' asserts carry no message; name the one that failed.
-            source = [ln.strip() for ln in err[:-1] if ln.strip().strip("^~ ")]
-            if source and not source[-1].startswith("File "):
-                last = f"AssertionError at: {source[-1]}"
-        return False, last[:200]
+        return False, _extract_last_error(err)
 
 
 def verify_tests_can_fail(tasks: Optional[List[Task]] = None,
@@ -489,15 +502,29 @@ def run_benchmark(model: str = DEFAULT_MODEL,
         repair_count = 0
         while not ok and repair_count < max_repairs:
             repair_count += 1
-            repair_prompt = (
-                f"Fix the following Python code for the task:\n{task.prompt}\n\n"
-                f"Your previous attempt failed the test suite with this error:\n{err}\n\n"
-                f"Failing code:\n```python\n{code}\n```\n\n"
-                f"Analyze the bug, fix it, and return the complete corrected Python code inside a ```python ``` block. Return only the code."
-            )
+            if repair_count == 1:
+                # Round 1: Targeted traceback repair
+                repair_prompt = (
+                    f"Task: {task.prompt}\n\n"
+                    f"Failing code:\n```python\n{code}\n```\n\n"
+                    f"Test execution error:\n{err}\n\n"
+                    f"Instructions:\n"
+                    f"1. Explain in 1-2 sentences why this error occurred.\n"
+                    f"2. Write the complete corrected Python implementation inside a ```python ``` block."
+                )
+            else:
+                # Round 2+: Attractor-Free Phase Reset (Lyapunov limit-cycle escape)
+                err_line = err.splitlines()[-1] if err else ""
+                repair_prompt = (
+                    f"{task.prompt}\n\n"
+                    f"Note: An earlier attempt failed the test suite with this error:\n"
+                    f"{err_line}\n\n"
+                    f"Write a fresh, clean, and completely correct Python implementation from scratch avoiding this defect. "
+                    f"Return the implementation inside a ```python ``` block."
+                )
             try:
-                temp = 0.2 if repair_count > 1 else 0.0
-                seed = 7 + repair_count * 13
+                temp = 0.2 if repair_count == 1 else 0.0
+                seed = DEFAULT_SEED
                 rep_reply = generate(repair_prompt, model, think=think, temperature=temp, seed=seed)
                 rep_code = extract_code(rep_reply)
                 re_ok, re_err = run_in_subprocess(rep_code, task.test, use_docker=use_docker)

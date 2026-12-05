@@ -3,12 +3,12 @@ Tests for Saleha Planetary-Scale & Astrodynamics Intelligence Engine.
 """
 
 import pytest
+
 from saleha.core.research.planetary_engine import (
     PLANETARY_BODIES,
     GeodesicRoute,
     OrbitState,
     PlanetaryBody,
-    PlanetaryEngine,
     planetary_engine,
 )
 

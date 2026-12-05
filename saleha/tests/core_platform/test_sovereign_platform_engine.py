@@ -8,10 +8,9 @@ hot-mount, and execute its own platform services.
 from __future__ import annotations
 
 import pytest
+
 from saleha.core.platform.sovereign_platform_engine import (
-    PlatformServiceArtifact,
     SovereignCategory,
-    SovereignObjective,
     SovereignPlatformEngine,
 )
 

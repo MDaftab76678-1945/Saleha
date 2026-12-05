@@ -65,7 +65,7 @@ def main():
     gen_time = round(time.perf_counter() - start_t, 2)
 
     generated_ids = [
-        output_ids[len(input_ids):] for input_ids, output_ids in zip(inputs.input_ids, generated_ids)
+        output_ids[len(input_ids):] for input_ids, output_ids in zip(inputs.input_ids, generated_ids, strict=True)
     ]
     response = tokenizer.batch_decode(generated_ids, skip_special_tokens=True)[0]
     tok_count = len(generated_ids[0])

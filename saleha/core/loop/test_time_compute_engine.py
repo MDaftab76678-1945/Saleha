@@ -19,9 +19,14 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from saleha.core.cognitive.cpg_context_slicer import CPGContextSlicer, SlicedContextResult
-from saleha.core.cognitive.grammar_constrained_engine import ASTGrammarStateMachine, GrammarValidationResult
-from saleha.core.platform.bytecode_execution_engine import BytecodeAnalysisReport, BytecodeExecutionEngine
-from saleha.core.sandbox.bounded_run import run_bounded
+from saleha.core.cognitive.grammar_constrained_engine import (
+    ASTGrammarStateMachine,
+    GrammarValidationResult,
+)
+from saleha.core.platform.bytecode_execution_engine import (
+    BytecodeAnalysisReport,
+    BytecodeExecutionEngine,
+)
 
 
 @dataclass
@@ -307,7 +312,7 @@ class TestTimeComputeEngine:
 
         # 2. Formal AST Verification
         try:
-            tree = ast.parse(rollout.full_source)
+            ast.parse(rollout.full_source)
             rollout.ast_valid = True
         except SyntaxError as se:
             rollout.ast_valid = False

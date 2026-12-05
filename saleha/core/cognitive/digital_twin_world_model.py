@@ -10,8 +10,8 @@ from __future__ import annotations
 import copy
 import random
 import time
-from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from dataclasses import asdict, dataclass
+from typing import Any, Dict, List, Optional
 
 
 @dataclass
@@ -91,7 +91,7 @@ class DigitalTwinWorldModel:
 
         for i in range(num_trajectories):
             perturbation = rng.choice(self.DEFAULT_PERTURBATIONS)
-            shadow = self.fork_shadow_state()
+            self.fork_shadow_state()
 
             # Simulate interaction between perturbation and proposed action
             if is_destructive_action and "db" in target_resource.lower():

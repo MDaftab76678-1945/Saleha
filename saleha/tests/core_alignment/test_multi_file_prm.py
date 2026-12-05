@@ -1,5 +1,5 @@
 """Tests for MultiFilePRM alignment verification."""
-from saleha.core.alignment.multi_file_prm import MultiFilePRM, MultiFilePRMScore
+from saleha.core.alignment.multi_file_prm import MultiFilePRM
 
 
 def test_multi_file_prm_empty_cluster() -> None:

@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import ast
 import unittest
-from pathlib import Path
 from typing import Tuple
 
 from saleha.core.loop.test_time_compute_engine import (
-    CandidateRollout,
     TestTimeComputeEngine,
     TestTimeComputeResult,
 )

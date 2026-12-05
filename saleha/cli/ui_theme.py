@@ -90,14 +90,14 @@ def render_categorized_help(group: click.Group, ctx: click.Context) -> str:
     extra_count = max(0, len(all_cmds) - shown)
     footer = Text()
     footer.append("Quickstart:\n", style="bold")
-    footer.append('  saleha run "fix failing tests"       # Plan, code, test & self-heal\n')
-    footer.append("  saleha enri bench                    # Run E1-E11 ENRI benchmarks\n")
+    footer.append(' saleha run "fix failing tests"       # Plan, code, test & self-heal\n')
+    footer.append(" saleha enri bench                    # Run E1-E11 ENRI benchmarks\n")
     footer.append(
-        "  saleha enri omni                     # Protein, robotics IK & weather physics\n"
+        " saleha enri omni                     # Protein, robotics IK & weather physics\n"
     )
-    footer.append("  saleha doctor                        # Check Ollama, Python, Rust & Git\n")
+    footer.append(" saleha doctor                        # Check Ollama, Python, Rust & Git\n")
     footer.append(
-        f"  saleha commands --all                # Browse all {len(all_cmds)} commands "
+        f" saleha commands --all                # Browse all {len(all_cmds)} commands "
         f"(+{extra_count} specialized)"
     )
     con.print(Panel(footer, border_style="blue", padding=(0, 1)))

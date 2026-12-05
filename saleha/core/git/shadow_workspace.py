@@ -29,7 +29,7 @@ import shutil
 import subprocess
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set
 
 from saleha.core.platform.path_utils import get_saleha_home
 
@@ -164,6 +164,7 @@ class GitShadowWorkspace:
                 env=env,
                 check=True,
                 capture_output=True,
+                timeout=60,
             )
             # 2. Write tree object into .git/objects
             res_tree = subprocess.run(
@@ -173,6 +174,7 @@ class GitShadowWorkspace:
                 check=True,
                 capture_output=True,
                 text=True,
+                timeout=60,
             )
             tree_sha = res_tree.stdout.strip()
 
@@ -184,6 +186,7 @@ class GitShadowWorkspace:
                 check=True,
                 capture_output=True,
                 text=True,
+                timeout=60,
             )
             commit_sha = res_commit.stdout.strip()
 
@@ -215,6 +218,7 @@ class GitShadowWorkspace:
                 capture_output=True,
                 text=True,
                 check=True,
+                timeout=60,
             )
             snapshot_files: Set[str] = set(res_tree.stdout.splitlines())
 
@@ -239,6 +243,7 @@ class GitShadowWorkspace:
                 capture_output=True,
                 text=True,
                 check=True,
+                timeout=60,
             )
             modified_or_missing = [f.strip() for f in res_diff.stdout.splitlines() if f.strip() in snapshot_files]
 
@@ -253,6 +258,7 @@ class GitShadowWorkspace:
                         cwd=self.root_dir,
                         capture_output=True,
                         check=True,
+                        timeout=60,
                     )
                     restored.extend(chunk)
 

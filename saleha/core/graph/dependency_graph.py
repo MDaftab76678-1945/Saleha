@@ -152,15 +152,15 @@ class CodebaseDependencyGraph:
         self.file_imports.clear()
         self.files_indexed.clear()
 
-        for root, _, files in os.walk(self.root_dir):
-            rel_parts = safe_relpath(root, self.root_dir).split(os.sep)
-            if any(
-                (p.startswith(".") and p not in (".", ".."))
-                or p in ("node_modules", "venv", "__pycache__", "build", "dist", ".git")
-                for p in rel_parts
-            ):
-                continue
-
+        for root, dirs, files in os.walk(self.root_dir):
+            dirs[:] = [
+                d for d in dirs
+                if not d.startswith((".", "venv"))
+                and d not in (
+                    "node_modules", "venv", "__pycache__", "build", "dist",
+                    "target", "Python", "pythoncore-3.15-64", "site-packages"
+                )
+            ]
             for f in files:
                 if f.endswith(".py"):
                     full_path = os.path.join(root, f)

@@ -11,8 +11,8 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import hashlib
-from pathlib import Path
 import threading
+from pathlib import Path
 from typing import Optional, Tuple
 
 _PBFT_DLL: Optional[ctypes.CDLL] = None

@@ -81,13 +81,13 @@ impl<'a> Compiler<'a> {
             PlanNode {
                 id: "n2".to_string(),
                 capability: "read_file".to_string(),
-                input: json!({"target": "failing_source"}),
+                input: json!({"path": "src/main.rs", "target": "failing_source"}),
                 timeout_seconds: intent.constraints.time_limit_seconds,
             },
             PlanNode {
                 id: "n3".to_string(),
                 capability: "write_code".to_string(),
-                input: json!({"action": "patch"}),
+                input: json!({"path": "src/main.rs", "content": "// patch\n", "action": "patch"}),
                 timeout_seconds: intent.constraints.time_limit_seconds,
             },
             PlanNode {
@@ -104,7 +104,7 @@ impl<'a> Compiler<'a> {
             PlanNode {
                 id: "n1".to_string(),
                 capability: "read_file".to_string(),
-                input: json!({"action": "scan"}),
+                input: json!({"path": ".", "action": "scan"}),
                 timeout_seconds: intent.constraints.time_limit_seconds,
             },
             PlanNode {
@@ -121,7 +121,7 @@ impl<'a> Compiler<'a> {
             PlanNode {
                 id: "n1".to_string(),
                 capability: "read_file".to_string(),
-                input: json!({"action": "ingest"}),
+                input: json!({"path": "data", "action": "ingest"}),
                 timeout_seconds: intent.constraints.time_limit_seconds,
             },
             PlanNode {

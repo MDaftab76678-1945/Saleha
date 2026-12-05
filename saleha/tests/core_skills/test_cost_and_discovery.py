@@ -22,7 +22,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, Dict, List
+from typing import Any
 
 from saleha.core.skills import discovery
 from saleha.core.skills.cost_governor import (

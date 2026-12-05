@@ -1,10 +1,9 @@
 """The studio's live preview builds its iframe document from string pieces; what it emits must parse."""
 
-import shutil
-import subprocess
 import unittest
 
 from saleha.server.web_server import HTML_PAGE
+
 
 class PreviewScriptTests(unittest.TestCase):
     def test_backend_gateway_page_redirects_to_studio(self) -> None:

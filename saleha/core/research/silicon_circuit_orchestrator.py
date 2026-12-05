@@ -219,7 +219,6 @@ endmodule
         return rtl, tb
 
     def _synthesize_fifo(self, name: str, spec: str, width: int) -> Tuple[str, str]:
-        depth = 16
         rtl = f"""// Module: {name} (Synchronous FIFO Buffer)
 // Spec: {spec}
 `timescale 1ns / 1ps

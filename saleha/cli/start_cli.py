@@ -39,7 +39,7 @@ def start_cmd(choice: int | None) -> None:
 
     for idx, (label, cmd) in options.items():
         console.print(
-            f"  [bold yellow][{idx}][/bold yellow] "
+            f" [bold yellow][{idx}][/bold yellow] "
             f"[bold white]{label}[/bold white] [dim]({cmd})[/dim]"
         )
 

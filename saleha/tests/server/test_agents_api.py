@@ -19,7 +19,12 @@ from saleha.core.platform import agent_profile_loader
 from saleha.core.platform.agent_profile_loader import AgentProfileRegistry
 from saleha.core.platform.agent_store import AgentStore, AgentStoreError
 from saleha.core.skills.custom_tools import CustomToolError, CustomToolStore, HttpToolSpec
-from saleha.core.skills.tool_calling import ToolDefinition, ToolParameter, ToolRegistry, global_tool_registry
+from saleha.core.skills.tool_calling import (
+    ToolDefinition,
+    ToolParameter,
+    ToolRegistry,
+    global_tool_registry,
+)
 from saleha.server import agents_api, studio_api, web_server
 from saleha.server.web_server import SalehaAPIHandler
 

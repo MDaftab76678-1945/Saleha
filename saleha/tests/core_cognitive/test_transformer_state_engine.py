@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from saleha.core.cognitive.transformer_state_engine import (
     LayerNorm,
+    MathematicalTransformerSimulator,
     MultiHeadAttention,
     RMSNorm,
     TransformerConfig,
-    MathematicalTransformerSimulator,
 )
 
 

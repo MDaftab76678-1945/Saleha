@@ -7,32 +7,34 @@ and autonomous research cycle execution.
 from __future__ import annotations
 
 import json
+import math
+
+import z3
 from click.testing import CliRunner
 
 from saleha.cli.commands import cli
+from saleha.core.research.millennium_os.candidate_generator import CandidateHypothesisGenerator
 from saleha.core.research.millennium_os.contracts import (
     EvidenceLevel,
     MillenniumDomain,
     ProblemStatus,
     ResearchCandidate,
 )
-from saleha.core.research.millennium_os.millennium_registry import MillenniumRegistry
-from saleha.core.research.millennium_os.engines.complexity_engine import ComplexityEngine
-from saleha.core.research.millennium_os.engines.poincare_engine import PoincareBenchmarkEngine
-from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
-from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine, EllipticCurve, ECPoint
-from saleha.core.research.millennium_os.engines.hodge_engine import HodgeDiamond, HodgeEngine
-from saleha.core.research.millennium_os.engines.yang_mills_engine import YangMillsEngine
-from saleha.core.research.millennium_os.cross_domain_mapper import CrossDomainIsomorphismMapper
-from saleha.core.research.millennium_os.hypothesis_evolution import HypothesisEvolutionEngine, MutationOperator
-from saleha.core.research.millennium_os.formal_exporter import FormalKernelExporter
-from saleha.core.research.millennium_os.research_director import MillenniumResearchDirector
-from saleha.core.research.millennium_os.candidate_generator import CandidateHypothesisGenerator
 from saleha.core.research.millennium_os.counterexample_hunter import CounterexampleHunter
-import math
-import z3
-
-
+from saleha.core.research.millennium_os.cross_domain_mapper import CrossDomainIsomorphismMapper
+from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine, ECPoint, EllipticCurve
+from saleha.core.research.millennium_os.engines.complexity_engine import ComplexityEngine
+from saleha.core.research.millennium_os.engines.hodge_engine import HodgeDiamond, HodgeEngine
+from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
+from saleha.core.research.millennium_os.engines.poincare_engine import PoincareBenchmarkEngine
+from saleha.core.research.millennium_os.engines.yang_mills_engine import YangMillsEngine
+from saleha.core.research.millennium_os.formal_exporter import FormalKernelExporter
+from saleha.core.research.millennium_os.hypothesis_evolution import (
+    HypothesisEvolutionEngine,
+    MutationOperator,
+)
+from saleha.core.research.millennium_os.millennium_registry import MillenniumRegistry
+from saleha.core.research.millennium_os.research_director import MillenniumResearchDirector
 
 
 def test_registry_contains_all_seven_problems() -> None:
@@ -175,8 +177,6 @@ def test_candidate_generator_all_domains() -> None:
 
 
 def test_navier_stokes_engine_incompressibility_and_energy() -> None:
-    from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
-
     engine = NavierStokesEngine(default_viscosity=0.01)
 
     # 1. Solenoidal field: u = (y, -x, 0) -> du/dx = 0, dv/dy = 0, dw/dz = 0 -> div = 0
@@ -204,8 +204,6 @@ def test_navier_stokes_engine_incompressibility_and_energy() -> None:
 
 
 def test_navier_stokes_bkm_and_prodi_serrin() -> None:
-    from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
-
     engine = NavierStokesEngine(default_viscosity=1e-3)
 
     # BKM evaluation on bounded regular flow
@@ -225,8 +223,6 @@ def test_navier_stokes_bkm_and_prodi_serrin() -> None:
 
 
 def test_bsd_elliptic_curve_group_law() -> None:
-    from saleha.core.research.millennium_os.engines.bsd_engine import EllipticCurve, ECPoint
-
     # Curve y^2 = x^3 - x (A = -1, B = 0), discriminant Δ = -16(-4) = 64 != 0
     curve = EllipticCurve(a=-1, b=0)
     p_inf = ECPoint(is_infinity=True)
@@ -256,8 +252,6 @@ def test_bsd_elliptic_curve_group_law() -> None:
 
 
 def test_bsd_point_counting_hasse_and_partial_l() -> None:
-    from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine
-
     # Curve y^2 = x^3 - x over F_3:
     # x=0 -> y^2=0 (1 pt: (0,0))
     # x=1 -> y^2=0 (1 pt: (1,0))

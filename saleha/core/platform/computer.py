@@ -234,7 +234,6 @@ def ground(instruction: str, shot_path: str = "", ollama_model: str = "") -> str
     """
     import base64
     import io as _io
-    import json as _json
 
     _require_windows()
     instruction = (instruction or "").strip()
@@ -307,8 +306,8 @@ def _mark_point(shot_path: str, img: Any, px: int, py: int, instruction: str) ->
 
 
 def _ask_ollama_vision(model: str, prompt: str, png_b64: str, timeout: float = 120.0) -> str:
-    import urllib.request as _url
     import json as _json
+    import urllib.request as _url
     body = {"model": model, "prompt": prompt, "images": [png_b64],
             "stream": False, "think": False, "options": {"temperature": 0.1}}
     try:
@@ -328,8 +327,8 @@ def _ask_ollama_vision(model: str, prompt: str, png_b64: str, timeout: float = 1
 def _ask_gemini_vision(prompt: str, png_b64: str, timeout: float = 120.0) -> str:
     # INTERIM: Gemini sees for us until Saleha grows her own vision model.
     # Then this becomes the Saleha-vision call and Gemini goes away.
-    import urllib.request as _url
     import json as _json
+    import urllib.request as _url
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         raise ComputerError("No vision model: set GEMINI_API_KEY or pass ollama_model=.")

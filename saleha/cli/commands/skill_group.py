@@ -87,6 +87,7 @@ def skill_run_cmd(skill_name: str, task: str, model: str, param: tuple,
                   verify: bool) -> None:
     """Run a skill: its tested code handler if it has one, else the model."""
     import json as _json
+
     from saleha.core.skills.skill_catalog import skill_catalog
     skill_catalog.load_personas()
     context: dict = {}
@@ -310,6 +311,7 @@ def skill_coverage_cmd(skill_name: str, task: str, model: str, param: tuple) -> 
     so the gaps are the first thing printed rather than the thing nobody reads.
     """
     import json as _json
+
     from saleha.core.skills.evidence import report_gaps
     from saleha.core.skills.skill_catalog import skill_catalog
     skill_catalog.load_personas()
@@ -349,9 +351,9 @@ def skill_export_cmd(skill_name: str, out: str) -> None:
     carries the proven code. A skill whose name or description violates the spec
     is not written; the violations are reported instead.
     """
-    import inspect
     import sys
     from pathlib import Path
+
     from saleha.core.skills import skill_export as exporter
     from saleha.core.skills.skill_catalog import skill_catalog
     skill_catalog.load_personas()

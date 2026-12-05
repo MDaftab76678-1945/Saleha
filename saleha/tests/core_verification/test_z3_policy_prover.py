@@ -1,8 +1,8 @@
 """Unit tests for Z3 SMT Mathematical Policy Prover."""
 
 from pathlib import Path
+
 from saleha.core.verification import (
-    MathematicalProofCertificate,
     PolicyVerdict,
     Z3PolicyProver,
 )

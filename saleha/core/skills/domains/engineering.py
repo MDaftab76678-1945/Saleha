@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import ast
 import json
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, List, Set
 
 # Modules that exist for their import side effects, or whose names are
 # conventionally unused. Removing these is how a "safe" unused-import cleanup

@@ -17,7 +17,6 @@ from typing import Any, Dict, List, Optional, Tuple
 from saleha.core.platform.git_native import git_engine
 
 
-
 @dataclass
 class StackFrame:
     file_path: str

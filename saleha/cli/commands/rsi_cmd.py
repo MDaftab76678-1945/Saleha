@@ -162,3 +162,129 @@ def rsi_audit_cmd(limit: int) -> None:
             pass
 
     console.print(table)
+
+
+@rsi_group.command("cosmic")
+@click.option("--goal", "-g", default="Implement zero-allocation integer sorting algorithm", help="High-level engineering goal")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON summary")
+def rsi_cosmic_cmd(goal: str, as_json: bool) -> None:
+    """Execute a COSMIC-REA Recursive Self-Improvement & Meta-Evolution cycle."""
+    from saleha.core.harness.code_executor import ExecutionResult
+    from saleha.core.rsi.cosmic_rea_engine import CosmicREAEngine, SubtaskSpec
+
+    engine = CosmicREAEngine()
+
+    # Define subtasks for the specified goal
+    subtasks = [
+        SubtaskSpec(
+            subtask_id="st_1_algorithm",
+            description=f"Design algorithmic core for {goal} with O(N log N) sorting behavior",
+            acceptance_criteria=[
+                "Returns a sorted list for unsorted input",
+                "Handles empty lists",
+            ],
+            parent_goal=goal,
+        ),
+        SubtaskSpec(
+            subtask_id="st_2_contract",
+            description="Formal boundary condition verification and single-element handling",
+            acceptance_criteria=[
+                "Handles single element lists",
+                "Does not mutate the caller's input list",
+            ],
+            parent_goal=goal,
+        ),
+    ]
+
+    candidate_code = (
+        "def sort_kernel(arr):\n"
+        "    if not arr or len(arr) <= 1:\n"
+        "        return list(arr)\n"
+        "    return sorted(arr)\n"
+    )
+
+    # Real independent physical executor: the assertions below run in a
+    # subprocess through CodeExecutor. The previous version returned a
+    # hardcoded ExecutionResult(success=True) without executing anything.
+    def _execute_test() -> ExecutionResult:
+        from saleha.core.harness.code_executor import CodeExecutor
+
+        harness = (
+            f"{candidate_code}\n\n"
+            "assert sort_kernel([]) == []\n"
+            "assert sort_kernel([1]) == [1]\n"
+            "assert sort_kernel([3, 1, 2]) == [1, 2, 3]\n"
+            "assert sort_kernel([5, -1, 5, 0]) == [-1, 0, 5, 5]\n"
+            "source = [3, 1, 2]\n"
+            "sort_kernel(source)\n"
+            "assert source == [3, 1, 2], 'input list was mutated'\n"
+        )
+        return CodeExecutor(timeout=10).execute(harness, language="python")
+
+    result = engine.run_evolution_cycle(
+        goal=goal,
+        subtasks=subtasks,
+        candidate_code=candidate_code,
+        test_executor_fn=_execute_test,
+    )
+
+    if as_json:
+        payload = {
+            "cycle_id": result.cycle_id,
+            "goal": result.goal,
+            "promoted": result.promoted,
+            "strategy": {
+                "id": result.active_strategy.strategy_id,
+                "generation": result.active_strategy.generation,
+                "mutation_rate": result.active_strategy.mutation_rate,
+                "temperature": result.active_strategy.exploration_temperature,
+                "score": result.active_strategy.score,
+            },
+            "sera_evaluation": {
+                "rubric_score": result.sera_report.rubric_score,
+                "definition_score": result.sera_report.definition_score,
+                "criteria_score": result.sera_report.criteria_score,
+                "coverage_score": result.sera_report.coverage_score,
+                "verdict": result.sera_report.verdict,
+                "physical_exit_code": result.sera_report.physical_exit_code,
+            },
+            "red_team_audit": {
+                "passed": result.red_team_report.passed,
+                "vulnerabilities": result.red_team_report.vulnerabilities_detected,
+                "static_checks_passed": result.red_team_report.static_checks_passed,
+            },
+            "distributed_coordination": {
+                "active_leases": result.active_leases,
+                "reconciled_facts": result.global_reconciled_facts,
+            },
+            "experiment_id": result.experiment_id,
+        }
+        click.echo(json.dumps(payload, indent=2))
+        return
+
+    # Rich formatted output
+    table = Table(title="COSMIC-REA Meta-Evolution & Verification Report", safe_box=True)
+    table.add_column("Evaluation Dimension", style="bold cyan")
+    table.add_column("Score / Status", style="bold")
+    table.add_column("Independent Evidence", style="dim")
+
+    verdict_style = "bold green" if result.promoted else "bold red"
+
+    vuln_count = len(result.red_team_report.vulnerabilities_detected)
+    table.add_row("SERA Task Decomposition", f"{result.sera_report.rubric_score * 100:.1f}%", f"Def: {result.sera_report.definition_score:.2f}, Crit: {result.sera_report.criteria_score:.2f}, Cov: {result.sera_report.coverage_score:.2f}")
+    table.add_row("Independent Physical Test", f"Exit Code {result.sera_report.physical_exit_code}", "Subprocess executed via CodeExecutor (Hinton-Amodei rule)")
+    table.add_row("BlueCode Red-Team Audit", "[green]PASS[/green]" if result.red_team_report.passed else "[red]FAIL[/red]", f"{result.red_team_report.static_checks_passed}/{result.red_team_report.static_checks_run} static checks passed, {vuln_count} vulnerabilities found")
+    table.add_row("DPBench Deadlock Avoidance", f"{result.active_leases} active lease(s)", "Wait-For Graph cycle check ran during lease acquisition")
+    table.add_row("Decrypto Knowledge Reconciliation", f"{result.global_reconciled_facts} facts", "Shared state reconciled from private beliefs")
+    table.add_row("Promotion Verdict", f"[{verdict_style}]{result.sera_report.verdict}[/{verdict_style}]", f"Experiment: {result.experiment_id}")
+
+    console.print(table)
+    console.print(Panel(
+        f"[bold cyan]Cycle ID:[/] {result.cycle_id}\n"
+        f"[bold cyan]Active Strategy:[/] {result.active_strategy.strategy_id} (Gen {result.active_strategy.generation}, Mut: {result.active_strategy.mutation_rate}, Temp: {result.active_strategy.exploration_temperature})\n"
+        f"[bold cyan]Evolution-of-Evolution:[/] Persistent Knowledge Base updated with experiment evidence\n"
+        f"[bold cyan]Final Status:[/] [{'green' if result.promoted else 'red'}]{'PROMOTED TO CODEBASE' if result.promoted else 'REJECTED - STRATEGY MUTATED'}[/]",
+        title="[bold green]COSMIC-REA Autonomous Evolution Summary[/bold green]",
+        border_style="green",
+    ))
+

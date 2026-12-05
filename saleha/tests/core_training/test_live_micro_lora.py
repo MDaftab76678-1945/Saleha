@@ -19,10 +19,6 @@ from saleha.core.cognitive.recurrent_depth_engine import (
 )
 from saleha.core.training.live_micro_lora import (
     LiveMicroLoRAEngine,
-    MicroLoRAPatch,
-    _dot_product,
-    _mat_vec_mul,
-    _vec_norm,
 )
 
 

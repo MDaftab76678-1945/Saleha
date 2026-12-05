@@ -10,7 +10,6 @@ Provides commands to simulate and inspect:
 from __future__ import annotations
 
 import json
-from typing import Optional
 
 import click
 from rich.panel import Panel
@@ -207,9 +206,9 @@ def circuit_cmd(dim: int) -> None:
     table.add_column("Shape", style="green")
     table.add_column("Function", style="white")
 
-    table.add_row("Identity Routing", f"{dim}x{dim}", "Zero-loss skip connection / pass-through")
-    table.add_row("State Accumulator", f"{dim}x{dim}", "Recurrent state memory integrator (alpha=0.9, beta=0.1)")
-    table.add_row("Parity Operator", f"{dim}x{dim}", "Normalized bipartite sign-alternating computation")
+    table.add_row("Identity Routing", f"{len(identity)}x{len(identity[0])}", "Zero-loss skip connection / pass-through")
+    table.add_row("State Accumulator", f"{len(accumulator)}x{len(accumulator[0])}", "Recurrent state memory integrator (alpha=0.9, beta=0.1)")
+    table.add_row("Parity Operator", f"{len(parity)}x{len(parity[0])}", "Normalized bipartite sign-alternating computation")
 
     console.print(table)
 

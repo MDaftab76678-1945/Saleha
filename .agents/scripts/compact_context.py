@@ -9,10 +9,9 @@ from __future__ import annotations
 
 import argparse
 import ast
-import os
 import sys
 from pathlib import Path
-from typing import Optional, List, Dict, Any
+from typing import Any, Dict, List, Optional
 
 
 def strip_docstrings_and_comments(source_code: str) -> str:

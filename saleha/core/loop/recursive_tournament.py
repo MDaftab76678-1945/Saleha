@@ -17,14 +17,12 @@ Implements frontier test-time compute scaling via Recursive Tournament Voting:
 from __future__ import annotations
 
 import ast
-import math
 import time
-import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from saleha.core.alignment.prm_mcts_engine import CodeStep, ProcessRewardModel
-from saleha.core.harness.code_executor import CodeExecutor, ExecutionResult
+from saleha.core.harness.code_executor import CodeExecutor
 from saleha.sandbox.ast_security_verifier import ASTContractAuditor
 
 
@@ -131,9 +129,7 @@ class ASTMetricsAnalyzer:
 
         complexity = 1
         for node in ast.walk(tree):
-            if isinstance(node, (ast.If, ast.While, ast.For, ast.AsyncFor)):
-                complexity += 1
-            elif isinstance(node, (ast.ExceptHandler, ast.With, ast.AsyncWith)):
+            if isinstance(node, (ast.If, ast.While, ast.For, ast.AsyncFor)) or isinstance(node, (ast.ExceptHandler, ast.With, ast.AsyncWith)):
                 complexity += 1
             elif isinstance(node, ast.BoolOp):
                 complexity += max(1, len(node.values) - 1)
@@ -462,10 +458,6 @@ class RecursiveTournamentEngine:
         """Performs localized AST refinement on the weakest PRM step."""
         if not base.prm_steps:
             return None
-
-        # Find the step with the lowest PRM score
-        sorted_steps = sorted(base.prm_steps, key=lambda s: s.prm_score)
-        weakest = sorted_steps[0]
 
         # Synthesize a guarded variant by adding input boundary validation
         code = base.code

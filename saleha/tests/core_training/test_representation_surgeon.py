@@ -5,6 +5,7 @@ Unit tests for Saleha Representation Surgeon and Weight-Space Attractor Surgery.
 from __future__ import annotations
 
 import math
+
 from saleha.core.training.representation_surgeon import (
     RepresentationSurgeon,
     compute_refusal_direction,

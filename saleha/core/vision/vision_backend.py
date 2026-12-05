@@ -19,27 +19,42 @@ from typing import Optional, Tuple
 
 import requests
 
-# Known Ollama vision-capable model families (2026 catalog)
+from saleha.core.platform.ollama_endpoint import ollama_base_url
+
+# Known Ollama vision-capable model families in priority order (2026 catalog)
 _VISION_MODEL_PATTERNS = (
-    "llava", "bakllava", "moondream", "minicpm-v", "llama3.2-vision",
-    "qwen2-vl", "qwen2.5-vl", "qwen3-vl", "gemma3",
+    "qwen3-vl", "qwen3vl", "gemma4", "ministral-3", "qwen3.5",
+    "qwen2.5-vl", "qwen2.5vl", "qwen2-vl", "qwen2vl",
+    "llama3.2-vision", "gemma3", "minicpm-v", "llava", "bakllava", "moondream",
 )
 
 _CODE_FENCE_RE = re.compile(r"```(?:[a-zA-Z]+)?\s*(.*?)```", re.DOTALL)
 
 
 def find_vision_model() -> Optional[str]:
-    """Returns the first vision-capable model found among installed Ollama models.
+    """Returns the highest-priority vision model found among installed Ollama models.
 
     Uses SmartRouter runtime probe (~/.saleha consistency). Returns None if
-    no vision model is found (signaling the caller to use fallback).
+    no vision model is found (signaling the caller to use fallback). Skips
+    `-cloud` aliases when SALEHA_LOCAL_ONLY=1 and prefers local tagged models.
     """
     from saleha.core.platform.smart_router import get_installed_ollama_models
     installed = get_installed_ollama_models()
-    for model in sorted(installed):
-        lowered = model.lower()
-        if any(pat in lowered for pat in _VISION_MODEL_PATTERNS):
-            return model
+    local_only = os.environ.get("SALEHA_LOCAL_ONLY", "").strip() == "1"
+
+    def _is_cloud(name: str) -> bool:
+        return name.lower().endswith("-cloud") or ":cloud" in name.lower()
+
+    candidates = [m for m in installed if not (local_only and _is_cloud(m))]
+    # Prefer tagged local names over bare aliases or cloud pointers
+    ordered = sorted(
+        candidates,
+        key=lambda m: (_is_cloud(m), ":" not in m, m.lower()),
+    )
+    for pat in _VISION_MODEL_PATTERNS:
+        for model in ordered:
+            if pat in model.lower():
+                return model
     return None
 
 
@@ -90,7 +105,7 @@ def generate_code_from_image(image_b64: str, layout_spec: str,
     chosen = model or find_vision_model()
     if not chosen:
         return None, ""
-    base_url = os.getenv("SALEHA_OLLAMA_URL", "http://localhost:11434")
+    base_url = ollama_base_url()
     payload = {
         "model": chosen,
         "prompt": (

@@ -61,7 +61,10 @@ def test_substrate_bridge_causal_hdc_and_sheaf(tmp_path: Path) -> None:
 def test_falsifiable_experiments_all_measured() -> None:
     results = run_all_experiments()
     ids = {r.experiment_id for r in results}
-    assert ids == {"E1", "E2", "E3", "E4", "E5", "E6/E7", "E8", "E9", "E10", "E11"}
+    assert ids == {
+        "E1", "E2", "E3", "E4", "E5", "E6/E7",
+        "E8", "E9", "E10", "E11", "E12", "E13", "E14",
+    }
     for res in results:
         assert res.enri_outperforms is True, f"{res.experiment_id} failed to outperform: {res}"
 

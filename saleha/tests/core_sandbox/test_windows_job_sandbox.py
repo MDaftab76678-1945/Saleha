@@ -5,6 +5,7 @@ Validates execution safety, wall-clock timeout killing, and memory limits.
 
 from __future__ import annotations
 
+import os
 import unittest
 
 from saleha.core.sandbox.windows_job_sandbox import IS_WINDOWS, WindowsJobSandbox
@@ -36,6 +37,19 @@ class TestWindowsJobSandbox:
         assert res.passed is False
         assert res.timed_out is True
         assert "CRITICAL_TIMEOUT" in res.error
+
+    def test_ephemeral_filesystem_isolation(self) -> None:
+        """Verifies default snippet execution runs in an ephemeral temp directory."""
+        snippet = (
+            "import os\n"
+            "with open('sandbox_probe_file.txt', 'w') as f:\n"
+            "    f.write('probe')\n"
+            "print(os.path.abspath('sandbox_probe_file.txt'))\n"
+        )
+        res = self.sandbox.run_isolated_python_snippet(snippet, timeout_sec=3.0)
+        assert res.passed is True
+        assert not os.path.exists("sandbox_probe_file.txt")
+        assert "sandbox_probe_file.txt" in res.output
 
     @unittest.skipUnless(IS_WINDOWS, "the memory cap is a Win32 Job Object; WindowsJobSandbox "
                                      "enforces nothing on POSIX, so this would only measure the OS")

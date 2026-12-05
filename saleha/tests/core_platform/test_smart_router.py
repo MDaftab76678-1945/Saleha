@@ -129,5 +129,37 @@ class SmartRouterRustTierTests(unittest.TestCase):
         self.assertFalse(info["rust_target"].startswith("Local"))
 
 
+class SmartRouterEnvAndLocalOnlyTests(unittest.TestCase):
+    def test_get_installed_ollama_models_normalizes_ollama_host(self) -> None:
+        import json
+        from unittest.mock import MagicMock, patch
+
+        from saleha.core.platform.smart_router import get_installed_ollama_models
+
+        class _Resp:
+            def read(self) -> bytes:
+                return json.dumps({"models": [{"name": "qwen2.5-coder:3b"}]}).encode("utf-8")
+            def __enter__(self) -> "_Resp":
+                return self
+            def __exit__(self, *a: object) -> bool:
+                return False
+
+        with patch.dict("os.environ", {"SALEHA_OLLAMA_URL": "", "OLLAMA_HOST": "0.0.0.0:11434"}), \
+             patch("urllib.request.urlopen", MagicMock(return_value=_Resp())) as mock_open:
+            models = get_installed_ollama_models(force_refresh=True)
+        req = mock_open.call_args.args[0]
+        self.assertTrue(req.full_url.startswith("http://127.0.0.1:11434/"))
+        self.assertIn("qwen2.5-coder:3b", models)
+
+    def test_failover_chain_respects_local_only(self) -> None:
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            router = SmartRouter(history_file=str(Path(tmp) / "router.json"))
+            with patch.dict("os.environ", {"SALEHA_LOCAL_ONLY": "1"}):
+                chain = router.get_failover_chain("design distributed architecture")
+        self.assertTrue(chain)
+        self.assertFalse(any("/" in m for m in chain), f"cloud model leaked into local chain: {chain}")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,9 +1,8 @@
 """Unit tests for Autonomous M2M Economy and x402 Micropayment Protocol."""
 
 import pytest
+
 from saleha.core.a2a import (
-    M2MBudgetGovernor,
-    X402PaymentChallenge,
     X402PaymentReceipt,
     X402SettlementEngine,
 )

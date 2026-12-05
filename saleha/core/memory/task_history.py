@@ -28,6 +28,11 @@ from saleha.core.platform.path_utils import get_saleha_home
 
 DEFAULT_HISTORY_PATH = str(get_saleha_home() / "history.jsonl")
 
+# Runs whose identity was not verified are counted here, never folded into a
+# genome that happened to be active. A success rate is only meaningful when it
+# is attached to the identity that produced it.
+UNATTRIBUTED_GENOME_ID = "unattributed"
+
 
 @dataclass
 class TaskRecord:
@@ -54,7 +59,20 @@ class TaskHistory:
         code: str = "",
         error: Optional[str] = None,
         **kwargs: Any,
-    ):
+    ) -> None:
+        # Tag the record with the identity that produced it. The two context
+        # variables are per-run (saleha/core/identity/context.py), so a caller
+        # does not have to thread a genome id through every log() call. An
+        # explicit genome_id= wins over the ambient one.
+        from saleha.core.identity.context import CURRENT_DNA_ERROR, CURRENT_GENOME_ID
+
+        genome_id = CURRENT_GENOME_ID.get()
+        dna_error = CURRENT_DNA_ERROR.get()
+        if genome_id:
+            kwargs.setdefault("genome_id", genome_id)
+        if dna_error:
+            kwargs.setdefault("dna_error", dna_error)
+
         record = TaskRecord(
             timestamp=time.strftime("%Y-%m-%d %H:%M:%S"),
             goal=goal,
@@ -65,10 +83,13 @@ class TaskHistory:
             error=error,
             extra=kwargs if kwargs else None,
         )
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        # Append-only -- one task per line, so no read-modify-write race
-        with open(self.path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(asdict(record), ensure_ascii=False) + "\n")
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            # Append-only -- one task per line, so no read-modify-write race
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(asdict(record), ensure_ascii=False) + "\n")
+        except OSError:
+            pass  # Non-fatal if task history is not writable in sandbox
 
     def _read_all(self) -> List[TaskRecord]:
         if not os.path.exists(self.path):
@@ -107,6 +128,30 @@ class TaskHistory:
 
     def all(self) -> List[TaskRecord]:
         return self._read_all()
+
+    def genome_stats(self) -> Dict[str, Dict[str, Any]]:
+        """Success/failure counts per genome, read back from recorded runs.
+
+        Returns ``{genome_id: {"total", "success", "failure", "success_rate"}}``.
+        Runs with no verified genome land under ``UNATTRIBUTED_GENOME_ID``, so a
+        genome's rate is never inflated by work it did not produce. A genome
+        with zero runs is absent rather than reported as 100%.
+        """
+        stats: Dict[str, Dict[str, Any]] = {}
+        for record in self._read_all():
+            genome_id = ""
+            if record.extra:
+                genome_id = str(record.extra.get("genome_id") or "")
+            key = genome_id or UNATTRIBUTED_GENOME_ID
+            bucket = stats.setdefault(key, {"total": 0, "success": 0, "failure": 0})
+            bucket["total"] += 1
+            if record.success:
+                bucket["success"] += 1
+            else:
+                bucket["failure"] += 1
+        for bucket in stats.values():
+            bucket["success_rate"] = bucket["success"] / bucket["total"]
+        return stats
 
     def summary(self, n: int = 10) -> str:
         records = self.recent(n)

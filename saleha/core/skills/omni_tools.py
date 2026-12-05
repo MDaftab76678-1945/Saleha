@@ -10,7 +10,7 @@ Provides dynamic tool definitions for:
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 
 def generate_image(
@@ -163,6 +163,7 @@ def smt_verify_bounds(indices: str, array_len: int, lower_bound: int = 0) -> str
     """Verify array access safety with continuous soft-hinge SMT loss function."""
     try:
         import json
+
         from saleha.core.verification.differentiable_smt_verifier import PurePythonSMTSimulator
         verifier = PurePythonSMTSimulator()
         if isinstance(indices, str):
@@ -188,7 +189,10 @@ def tda_code_topology(points_csv: str) -> str:
     """Compute persistent topological features and Betti numbers (beta_0, beta_1) of latent code manifold."""
     try:
         import json
-        from saleha.core.research.topological_persistence_kernel import PurePythonTopologicalSimulator
+
+        from saleha.core.research.topological_persistence_kernel import (
+            PurePythonTopologicalSimulator,
+        )
         try:
             pts = json.loads(points_csv)
         except Exception:
@@ -208,6 +212,7 @@ def minkowski_trajectory(initial_coords: str, target_coords: str, steps: int = 5
     """Compute relativistic Lorentz Hyperboloid geodesic trajectory between code state coordinates."""
     try:
         import json
+
         from saleha.core.research.minkowski_spacetime_evolution import PurePythonLorentzSimulator
         sim = PurePythonLorentzSimulator()
         try:

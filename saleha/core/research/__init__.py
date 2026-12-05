@@ -1,5 +1,128 @@
 """Experimental engines outside the main coding pipeline."""
 
+from saleha.core.research.aft_x_engine import (
+    AFTCompositeState,
+    AFTXEngine,
+    ArchitectureCandidateSpec,
+    ComputationEvent,
+    DynamicTopologyEngine,
+    EventDrivenTemporalEngine,
+    InformationField,
+    RecursiveEvolutionEngine,
+    TopologyEdge,
+    TopologyNode,
+)
+from saleha.core.research.deep_research_engine import (
+    DeepResearchEngine,
+    DeepResearchReport,
+    EvidenceItem,
+    ResearchHypothesis,
+    deep_research_engine,
+)
+from saleha.core.research.hardened_rtl_engine import (
+    ConflictPolicy,
+    HardenedRTLEngine,
+    HardenedRTLLinter,
+    HardenedRTLPackage,
+    HardwareSpecification,
+    ResetType,
+)
+from saleha.core.research.interaction_net_engine import (
+    INode,
+    InteractionNetReport,
+    LafontInteractionEngine,
+    NodeType,
+)
+from saleha.core.research.math_discovery_engine import (
+    AlgebraicOperator,
+    AutonomousMathDiscoveryEngine,
+    ConjectureDomain,
+    DiscoveryCampaignReport,
+    FormalConjecture,
+    FormalSMTTheoremProver,
+    MathematicalTheorem,
+    ProofStatus,
+)
+from saleha.core.research.multi_reality_engine import (
+    DynamicMorphogenesisEngine,
+    MorphogenesisPlan,
+    MultiRealityConsensusReport,
+    MultiRealityEngine,
+    MultiRealitySimulator,
+    RealitySimulationOutcome,
+    RealityType,
+    TopologyMorphology,
+)
 from saleha.core.research.planetary_engine import PlanetaryEngine, planetary_engine
+from saleha.core.research.project_genesis import (
+    GenesisBenchmarkTask,
+    GenesisExperimentReport,
+    ModelArchitectureType,
+    ModelPerformanceReport,
+    ProjectGenesisSimulator,
+)
+from saleha.core.research.sheaf_laplacian_engine import (
+    CellularSheafLaplacianEngine,
+    SheafConsensusResult,
+    SheafEdge,
+)
+from saleha.core.research.silicon_rtl_compiler import (
+    RTLModuleSpecification,
+    SiliconRTLCompiler,
+)
 
-__all__ = ["PlanetaryEngine", "planetary_engine"]
+__all__ = [
+    "AFTXEngine",
+    "AFTCompositeState",
+    "InformationField",
+    "DynamicTopologyEngine",
+    "TopologyNode",
+    "TopologyEdge",
+    "ComputationEvent",
+    "EventDrivenTemporalEngine",
+    "RecursiveEvolutionEngine",
+    "ArchitectureCandidateSpec",
+    "DeepResearchEngine",
+    "deep_research_engine",
+    "DeepResearchReport",
+    "EvidenceItem",
+    "ResearchHypothesis",
+    "PlanetaryEngine",
+    "planetary_engine",
+    "ProjectGenesisSimulator",
+    "ModelArchitectureType",
+    "GenesisBenchmarkTask",
+    "ModelPerformanceReport",
+    "GenesisExperimentReport",
+    "MultiRealityEngine",
+    "MultiRealitySimulator",
+    "DynamicMorphogenesisEngine",
+    "RealitySimulationOutcome",
+    "MultiRealityConsensusReport",
+    "MorphogenesisPlan",
+    "RealityType",
+    "TopologyMorphology",
+    "AutonomousMathDiscoveryEngine",
+    "FormalSMTTheoremProver",
+    "FormalConjecture",
+    "MathematicalTheorem",
+    "DiscoveryCampaignReport",
+    "AlgebraicOperator",
+    "ConjectureDomain",
+    "ProofStatus",
+    "SiliconRTLCompiler",
+    "RTLModuleSpecification",
+    "LafontInteractionEngine",
+    "NodeType",
+    "INode",
+    "InteractionNetReport",
+    "CellularSheafLaplacianEngine",
+    "SheafEdge",
+    "SheafConsensusResult",
+    "HardenedRTLEngine",
+    "HardenedRTLLinter",
+    "HardenedRTLPackage",
+    "HardwareSpecification",
+    "ResetType",
+    "ConflictPolicy",
+]

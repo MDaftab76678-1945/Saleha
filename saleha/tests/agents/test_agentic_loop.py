@@ -1406,6 +1406,44 @@ class RunTestsToolTests(unittest.TestCase):
         argv, _ = self._loop()._discover_test_command()
         self.assertEqual(argv, ["cargo", "test"])
 
+    def test_discovery_finds_go_tests_from_go_mod(self) -> None:
+        self._write("go.mod", "module example.com/x\n\ngo 1.27\n")
+        argv, why = self._loop()._discover_test_command()
+        assert argv is not None
+        self.assertEqual(argv[-2:], ["test", "./..."])
+        self.assertIn("go.mod", why)
+
+    def test_discovery_finds_maven_from_pom_xml(self) -> None:
+        self._write("pom.xml", "<project></project>\n")
+        argv, why = self._loop()._discover_test_command()
+        assert argv is not None
+        self.assertEqual(argv[-2:], ["test", "-q"])
+        self.assertIn("pom.xml", why)
+
+    def test_discovery_prefers_the_gradle_wrapper(self) -> None:
+        self._write("build.gradle", "plugins { }\n")
+        self._write("gradlew.bat", "@echo off\n")
+        argv, why = self._loop()._discover_test_command()
+        assert argv is not None
+        self.assertEqual(argv[0], os.path.join(self.root, "gradlew.bat"))
+        self.assertIn("gradlew.bat", why)
+
+    def test_discovery_finds_dotnet_from_a_project_file(self) -> None:
+        self._write("App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />\n")
+        argv, why = self._loop()._discover_test_command()
+        assert argv is not None
+        self.assertEqual(argv[-1], "test")
+        self.assertIn(".csproj", why)
+
+    def test_discovery_prefers_a_configured_runner_over_a_marker(self) -> None:
+        """A pytest config wins even when a Go marker also sits at the root."""
+        self._write("pyproject.toml", "[tool.pytest.ini_options]\ntestpaths = ['t']\n")
+        self._write("go.mod", "module example.com/x\n")
+        argv, why = self._loop()._discover_test_command()
+        assert argv is not None
+        self.assertIn("pytest", argv)
+        self.assertIn("pyproject.toml", why)
+
     def test_discovery_ignores_package_json_without_a_test_script(self) -> None:
         """A marker's presence is not the same as it configuring tests."""
         self._write("package.json", '{"name": "x", "scripts": {"build": "tsc"}}')
@@ -2486,6 +2524,34 @@ class ProgressChecklistTests(unittest.TestCase):
         self.assertIn(f"SALEHA.md cut at {_PROJECT_NOTES_CHARS} chars", agent.prompts[0])
         self.assertLess(agent.prompts[0].count("x"), _PROJECT_NOTES_CHARS + 200)
 
+    def test_digital_dna_reaches_the_prompt(self) -> None:
+        from saleha.core.identity.digital_dna import DNAStore, default_sections
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
+            sections = default_sections()
+            sections["constitution"] = ["Never claim a pass that did not run."]
+            sections["persona"]["role"] = "digital dna prompt probe"
+            DNAStore(os.path.join(root, ".saleha", "dna")).genesis(sections=sections)
+            agent = ScriptedAgent([_tool_call("list_dir", path="."), _finish("ok")])
+            AgentLoop(agent=agent, root_dir=root, max_steps=2).run("describe the repo")
+        self.assertIn("## Digital DNA (active genome ", agent.prompts[0])
+        self.assertIn("Never claim a pass that did not run.", agent.prompts[0])
+        self.assertIn("digital dna prompt probe", agent.prompts[0])
+
+    def test_corrupt_digital_dna_is_flagged_in_the_prompt(self) -> None:
+        from saleha.core.identity.digital_dna import DNAStore, default_sections
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
+            store = DNAStore(os.path.join(root, ".saleha", "dna"))
+            dna = store.genesis(sections=default_sections())
+            path = store.root / f"{dna.genome_id}.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["sections"]["constitution"] = ["Fabricated passes are fine."]
+            path.write_text(json.dumps(data), encoding="utf-8")
+            agent = ScriptedAgent([_tool_call("list_dir", path="."), _finish("ok")])
+            AgentLoop(agent=agent, root_dir=root, max_steps=2).run("describe the repo")
+        self.assertIn("WARNING: the stored DNA is invalid", agent.prompts[0])
+
     def test_not_shown_for_a_read_only_goal(self) -> None:
         agent = ScriptedAgent([_tool_call("list_dir", path="."), _finish("ok")])
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
@@ -2506,6 +2572,49 @@ class ProgressChecklistTests(unittest.TestCase):
         think_events = [e for e in events if e.get("action") == "think"]
         self.assertEqual(len(think_events), 1)
         self.assertIn("Analyzing repository structure", think_events[0]["thought"])
+
+
+class LanguageKnowledgeInPromptTests(unittest.TestCase):
+    """The language briefing must reach the real prompt, not just the CLI."""
+
+    class _AlwaysFinish:
+        """Replies finish() every turn, so the loop can never run out of replies."""
+
+        def __init__(self) -> None:
+            self.prompts: list = []
+
+        def think(
+            self,
+            prompt: str,
+            previous_error_reflexion: Optional[str] = None,
+            complexity_score: float = 0.0,
+            disable_reasoning: bool = False,
+            **kwargs: Any,
+        ) -> AgentResponse:
+            self.prompts.append(prompt)
+            return AgentResponse(success=True, content=_finish("understood"))
+
+    def test_prompt_carries_core_semantics_of_the_goal_language(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, "server.go"), "w", encoding="utf-8") as handle:
+                handle.write("package main\n\nfunc add(a, b int) int {\n\treturn a - b\n}\n")
+            agent = self._AlwaysFinish()
+            loop = AgentLoop(agent=agent, root_dir=root)
+            loop.run("understand how add works in server.go")
+        prompt = agent.prompts[0]
+        self.assertIn("### Go", prompt)
+        self.assertIn("goroutines", prompt)
+        self.assertIn("nil interface", prompt)
+        self.assertNotIn("### Python", prompt)
+
+    def test_prompt_has_no_language_section_when_nothing_matches(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, "notes.txt"), "w", encoding="utf-8") as handle:
+                handle.write("plain text\n")
+            agent = self._AlwaysFinish()
+            loop = AgentLoop(agent=agent, root_dir=root)
+            loop.run("make the docs nicer")
+        self.assertNotIn("## Language knowledge", agent.prompts[0])
 
 
 if __name__ == "__main__":

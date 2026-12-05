@@ -14,10 +14,9 @@ from __future__ import annotations
 import ast
 import os
 import re
-import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Optional, Tuple
 
 from saleha.core.harness.code_executor import CodeExecutor, ExecutionResult
 
@@ -120,7 +119,6 @@ class ReproducerSynthesizer:
         # 1. AST Syntax Check
         try:
             ast.parse(clean_code)
-            syntax_ok = True
         except Exception as exc:
             return ReproducerResult(
                 goal=goal,

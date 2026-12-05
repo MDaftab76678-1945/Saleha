@@ -8,7 +8,6 @@ import unittest
 
 from saleha.core.verification.differentiable_smt_verifier import (
     PurePythonSMTSimulator,
-    SMTVerificationResult,
     build_pytorch_differentiable_smt,
 )
 

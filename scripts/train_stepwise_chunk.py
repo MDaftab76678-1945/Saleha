@@ -129,9 +129,9 @@ if __name__ == "__main__":
 
     if args.count > 1:
         for idx in range(args.count):
-            print(f"\n=======================================================")
+            print("\n=======================================================")
             print(f">>> Running chunk batch {idx+1}/{args.count} <<<")
-            print(f"=======================================================")
+            print("=======================================================")
             cmd = [sys.executable, str(Path(__file__).resolve())]
             if args.chunk > 0 and idx == 0:
                 cmd.extend(["--chunk", str(args.chunk)])

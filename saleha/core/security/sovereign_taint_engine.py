@@ -396,13 +396,7 @@ class SovereignTaintEngine:
                 if found:
                     return found, origin, trace
 
-        elif isinstance(expr, ast.Starred):
-            return self._contains_taint(expr.value, tainted, sanitized)
-
-        elif isinstance(expr, ast.Await):
-            return self._contains_taint(expr.value, tainted, sanitized)
-
-        elif isinstance(expr, ast.NamedExpr):
+        elif isinstance(expr, ast.Starred) or isinstance(expr, ast.Await) or isinstance(expr, ast.NamedExpr):
             return self._contains_taint(expr.value, tainted, sanitized)
 
         return False, None, []

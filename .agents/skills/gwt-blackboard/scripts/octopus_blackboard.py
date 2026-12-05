@@ -13,7 +13,7 @@ import json
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Any, Optional
+from typing import Any, Dict, List, Optional
 
 DEFAULT_BLACKBOARD_PATH = Path(".agents/scratch/gwt_blackboard.json")
 

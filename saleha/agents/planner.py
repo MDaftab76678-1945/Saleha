@@ -18,7 +18,7 @@ from saleha.core.research.math_logic import MathLogicEngine
 class PlanResult:
     def __init__(self, success: bool, steps: list, recommendation: str, raw_response: str = "",
                  complexity_score: float = 0.0, clarifying_question: str = "",
-                 uncertainty_reasons: Optional[list] = None):
+                 uncertainty_reasons: Optional[list] = None) -> None:
         self.success = success
         self.steps = steps
         self.recommendation = recommendation
@@ -42,13 +42,13 @@ class PlanResult:
 # ==============================================================================
 
 class PlannerAgent(BaseAgent):
-    def __init__(self, model: str = "qwen2.5-coder:3b"):
+    def __init__(self, model: str = "qwen2.5-coder:3b") -> None:
         # Initialise BaseAgent with the "Planner" role.
         super().__init__(role="Planner", model=model)
         self.math_engine = MathLogicEngine()
 
     def create_plan(self, user_goal: str, context_has_target: bool = False,
-                    skip_clarity_check: bool = False) -> PlanResult:
+                    skip_clarity_check: bool = False, extra_context: str = "") -> PlanResult:
         """
         Builds a plan for the user's goal.
 
@@ -67,7 +67,7 @@ class PlannerAgent(BaseAgent):
             unc = active_inference_gate.assess(
                 user_goal, context_has_target=context_has_target)
             if unc.should_ask:
-                print(f"  [Planner] Goal too vague to act on "
+                print(f" [Planner] Goal too vague to act on "
                       f"(uncertainty {unc.score}). Asking instead of guessing.")
                 return PlanResult(
                     success=False,
@@ -83,9 +83,11 @@ class PlannerAgent(BaseAgent):
         complexity_result = self.math_engine.estimate_complexity(user_goal)
 
         # 2. Build the prompt based on complexity.
+        ctx_block = f"\nAdditional Context:\n{extra_context}\n" if extra_context else ""
         if complexity_result.recommendation == "REQUIRES_APPROVAL":
             prompt = f"""
 User goal: {user_goal}
+{ctx_block}
 Warning: this task is very large and risky (Complexity Score: {complexity_result.complexity_score}).
 Instruction: do NOT execute this task now. Tell the user clearly that it must be broken into
 small, specific pieces. Give only a clear warning and 2-3 suggestions for how to break it down.
@@ -94,6 +96,7 @@ Strict instruction: never repeat my instructions back.
         elif complexity_result.recommendation == "BREAK_DOWN":
             prompt = f"""
 User goal: {user_goal}
+{ctx_block}
 Complexity: medium/high (Score: {complexity_result.complexity_score}). Estimated files: {complexity_result.estimated_files}
 Instruction: break this task into 3 to 5 small, logical, sequential steps.
 Each step must be clear (for example: Step 1: create the file structure, Step 2: write the base code).
@@ -103,6 +106,7 @@ Strict instruction: never repeat my instructions back. Give only the list of ste
         else:
             prompt = f"""
 User goal: {user_goal}
+{ctx_block}
 Complexity: low (Score: {complexity_result.complexity_score}).
 
 Instruction:
@@ -113,8 +117,8 @@ Example: "I will write a Python function that adds two numbers."
 """
 
         # 3. BaseAgent
-        print(f"  [Planner] Complexity Analysis: {complexity_result.recommendation} (Score: {complexity_result.complexity_score})")
-        print("  [Planner] Requesting plan from local AI...")
+        print(f" [Planner] Complexity Analysis: {complexity_result.recommendation} (Score: {complexity_result.complexity_score})")
+        print(" [Planner] Requesting plan from local AI...")
 
         response: AgentResponse = self.think(prompt)
 

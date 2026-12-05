@@ -36,7 +36,6 @@ import random
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-
 # ============================================================================
 # Pure-Python Linear Algebra Primitives (Zero External Dependencies)
 # ============================================================================
@@ -81,7 +80,6 @@ def _mat_mul(a: Sequence[Sequence[float]], b: Sequence[Sequence[float]]) -> List
     """Multiplies matrix A (M x K) by matrix B (K x N) to produce (M x N)."""
     if not a or not b:
         return []
-    rows_a = len(a)
     cols_a = len(a[0])
     rows_b = len(b)
     cols_b = len(b[0])

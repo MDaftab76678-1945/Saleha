@@ -88,8 +88,8 @@ class DocGeneratorAgent(BaseAgent):
             if "agents" in mod["path"].replace("\\", "/").split("/"):
                 agent_classes.extend(mod["classes"])
         agent_node_lines = "\n".join(
-            f'        Agents --> {name}["{name}"]' for name in agent_classes[:12]
-        ) or '        Agents --> NoAgentsFound["(no classes found under agents/)"]'
+            f' Agents --> {name}["{name}"]' for name in agent_classes[:12]
+        ) or ' Agents --> NoAgentsFound["(no classes found under agents/)"]'
         agent_count_label = f"{len(agent_classes)} Agent Classes Found" if agent_classes else "No Agent Classes Found"
 
         mermaid_diagram = f"""```mermaid

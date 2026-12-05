@@ -9,7 +9,6 @@ from unittest.mock import MagicMock, patch
 
 from saleha.core.training.local_qlora_trainer import (
     LocalQLoRAConfig,
-    LocalQLoRAResult,
     LocalQLoRATrainer,
 )
 

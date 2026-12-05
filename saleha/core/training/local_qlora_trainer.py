@@ -117,18 +117,18 @@ class LocalQLoRATrainer:
             transformers = importlib.import_module("transformers")
             datasets = importlib.import_module("datasets")
 
-            LoraConfig = getattr(peft, "LoraConfig")
-            TaskType = getattr(peft, "TaskType")
-            get_peft_model = getattr(peft, "get_peft_model")
-            prepare_model_for_kbit_training = getattr(peft, "prepare_model_for_kbit_training")
+            LoraConfig = peft.LoraConfig
+            TaskType = peft.TaskType
+            get_peft_model = peft.get_peft_model
+            prepare_model_for_kbit_training = peft.prepare_model_for_kbit_training
 
-            AutoModelForCausalLM = getattr(transformers, "AutoModelForCausalLM")
-            AutoTokenizer = getattr(transformers, "AutoTokenizer")
-            BitsAndBytesConfig = getattr(transformers, "BitsAndBytesConfig")
-            DataCollatorForSeq2Seq = getattr(transformers, "DataCollatorForSeq2Seq")
-            Trainer = getattr(transformers, "Trainer")
-            TrainingArguments = getattr(transformers, "TrainingArguments")
-            Dataset = getattr(datasets, "Dataset")
+            AutoModelForCausalLM = transformers.AutoModelForCausalLM
+            AutoTokenizer = transformers.AutoTokenizer
+            BitsAndBytesConfig = transformers.BitsAndBytesConfig
+            DataCollatorForSeq2Seq = transformers.DataCollatorForSeq2Seq
+            Trainer = transformers.Trainer
+            TrainingArguments = transformers.TrainingArguments
+            Dataset = datasets.Dataset
         except (ImportError, AttributeError) as imp_err:
             return LocalQLoRAResult(
                 success=False,

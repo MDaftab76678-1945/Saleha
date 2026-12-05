@@ -20,14 +20,13 @@ if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
 from saleha.core.loop.self_improve import (
-    run_self_improvement_cycle,
-    read_log,
     BRANCH_NAME,
     LOG_PATH,
-    CORE_DIR,
-    TEST_DIR,
     _run,
-    _tested_on_auto_branch,
+    find_untested_module,
+    get_self_improvement_status,
+    read_log,
+    run_self_improvement_cycle,
 )
 
 
@@ -40,17 +39,8 @@ def _write_output(data: dict, output_path: str) -> None:
 
 def cmd_status(args: argparse.Namespace) -> None:
     """Summarizes current coverage, pending modules, and auto-branch state."""
-    tested_main = {
-        f[len("test_"):-len(".py")]
-        for f in os.listdir(TEST_DIR)
-        if f.startswith("test_") and f.endswith(".py")
-    }
-    tested_auto = _tested_on_auto_branch()
-    all_core_modules = sorted(
-        f[:-3] for f in os.listdir(CORE_DIR)
-        if f.endswith(".py") and not f.startswith("__")
-    )
-    untested = [m for m in all_core_modules if m not in tested_main and m not in tested_auto]
+    status = get_self_improvement_status()
+    next_candidate = find_untested_module()
 
     # Inspect commits on auto/self-improve branch
     branch_proc = _run(["git", "log", BRANCH_NAME, "--oneline", "-n", "10"], cwd=REPO_ROOT)
@@ -61,12 +51,12 @@ def cmd_status(args: argparse.Namespace) -> None:
     report = {
         "repo_root": REPO_ROOT,
         "auto_branch": BRANCH_NAME,
-        "total_core_modules": len(all_core_modules),
-        "tested_on_main": len(tested_main),
-        "tested_on_auto_branch": len(tested_auto),
-        "untested_remaining": len(untested),
-        "next_candidate": untested[0] if untested else None,
-        "untested_modules": untested,
+        "total_core_modules": status["total_core_modules"],
+        "tested_on_main": status["tested_local_count"],
+        "tested_on_auto_branch": status["tested_auto_branch_count"],
+        "untested_remaining": status["untested_modules_count"],
+        "next_candidate": next_candidate,
+        "untested_modules": status["untested_modules"],
         "recent_auto_commits": commits_on_auto,
         "recent_log_entries": recent_logs[-5:],
     }

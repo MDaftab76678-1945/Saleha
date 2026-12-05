@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
-from pathlib import Path
 import subprocess
 import sys
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any, Dict, List
 
 from saleha.core.cognitive.neuro_symbolic_engine import neuro_symbolic_engine
@@ -268,8 +268,23 @@ class SalehaMCPServer:
             ),
         }
 
+    def _dynamic_registry_tools(self) -> Dict[str, Any]:
+        """Auto-discover BaseTool plugins from `saleha.tools` (Octomind runtime bridge)."""
+        try:
+            from saleha.tools import tool_registry
+
+            tool_registry.auto_discover()
+            return {
+                t.name: t
+                for t in tool_registry.list_tools()
+                if t.name not in self._tools
+            }
+        except Exception:
+            return {}
+
     def server_manifest(self) -> Dict[str, Any]:
         """Return MCP Registry compatible server.json metadata."""
+        dynamic_names = sorted(self._dynamic_registry_tools().keys())
         return {
             "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
             "name": self.server_name,
@@ -288,7 +303,7 @@ class SalehaMCPServer:
                     "args": ["mcp", "serve"],
                 }
             ],
-            "tools": [t.name for t in self._tools.values()],
+            "tools": [t.name for t in self._tools.values()] + dynamic_names,
         }
 
     def export_server_json(self, output_path: Path | str = "server.json") -> Path:
@@ -298,12 +313,27 @@ class SalehaMCPServer:
         return target
 
     def list_tools(self) -> List[Dict[str, Any]]:
-        """Returns the list of available MCP tools in standard format."""
-        return [asdict(t) for t in self._tools.values()]
+        """Returns the list of available MCP tools (static + auto-discovered Saleha tools)."""
+        items = [asdict(t) for t in self._tools.values()]
+        for dyn in self._dynamic_registry_tools().values():
+            defn = dyn.to_mcp_definition()
+            items.append({
+                "name": defn["name"],
+                "description": defn["description"],
+                "inputSchema": defn["inputSchema"],
+            })
+        return items
 
     def call_tool(self, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         """Executes a tool call and returns standard MCP JSON response."""
         if tool_name not in self._tools:
+            dyn_tool = self._dynamic_registry_tools().get(tool_name)
+            if dyn_tool is not None:
+                res = dyn_tool.safe_execute(**(arguments or {}))
+                return {
+                    "isError": not res.success,
+                    "content": [{"type": "text", "text": json.dumps(res.to_dict(), indent=2, default=str)}],
+                }
             return {"isError": True, "content": [{"type": "text", "text": f"Tool '{tool_name}' not found."}]}
 
         if tool_name == "validate_ast_code" or tool_name == "score_code_rlif":

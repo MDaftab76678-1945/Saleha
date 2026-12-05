@@ -1,8 +1,6 @@
 """Tests for saleha.core.telemetry typed contracts and protocol adherence."""
 from __future__ import annotations
 
-import pytest
-
 from saleha.core.telemetry import (
     AuditLog,
     AuditLogProtocol,

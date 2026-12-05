@@ -14,6 +14,8 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Dict, Optional
 
+from saleha.core.platform.ollama_endpoint import ollama_base_url
+
 
 @dataclass
 class GatewayResponse:
@@ -55,7 +57,8 @@ class HybridModelGateway:
 
     def _is_ollama_alive(self) -> bool:
         try:
-            req = urllib.request.Request("http://localhost:11434/api/version", method="GET")
+            url = f"{ollama_base_url()}/api/version"
+            req = urllib.request.Request(url, method="GET")
             with urllib.request.urlopen(req, timeout=1) as resp:
                 return resp.status == 200
         except (urllib.error.URLError, OSError, ValueError):
@@ -70,16 +73,27 @@ class HybridModelGateway:
         """Dispatches generation request to specified or optimal provider."""
         selected_provider = (provider or self.default_provider).lower()
         start_time = time.time()
+        local_only = os.getenv("SALEHA_LOCAL_ONLY", "").strip() == "1"
 
         if selected_provider == "ollama":
-            res = self._call_ollama(prompt, system_prompt, model or "deepseek-coder:6.7b", temperature)
-            if res.success or not fallback:
+            res = self._call_ollama(prompt, system_prompt, model or "qwen2.5-coder:3b", temperature)
+            if res.success or not fallback or local_only:
                 return res
             # Fallback if Ollama is unavailable
             fallback_target = self._find_first_available_cloud_provider()
             if fallback_target:
                 return self.generate(prompt, system_prompt, provider=fallback_target, model=None, fallback=False)
             return res
+
+        if local_only:
+            return GatewayResponse(
+                content="",
+                provider=selected_provider,
+                model=model or "unknown",
+                latency=time.time() - start_time,
+                success=False,
+                error=f"Refused cloud provider '{selected_provider}' under SALEHA_LOCAL_ONLY=1.",
+            )
 
         # OpenAI-compatible providers
         PROVIDER_DEFAULTS = {
@@ -131,7 +145,7 @@ class HybridModelGateway:
 
     def _call_ollama(self, prompt: str, system: str, model: str, temp: float) -> GatewayResponse:
         start = time.time()
-        url = self.PROVIDER_ENDPOINTS["ollama"]
+        url = f"{ollama_base_url()}/api/generate"
         payload = {
             "model": model,
             "prompt": f"{system}\n\nUser: {prompt}\n\nAssistant:",

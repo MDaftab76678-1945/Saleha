@@ -235,7 +235,7 @@ class OllamaBackendTests(unittest.TestCase):
 
     def test_an_unreachable_host_raises_rather_than_pretending(self) -> None:
         backend = ollama_decision_backend(model="does-not-exist", timeout=0.001)
-        with self.assertRaises(Exception):
+        with self.assertRaises((OSError, ValueError, RuntimeError)):
             backend("pick one", ["a", "b"])
 
 

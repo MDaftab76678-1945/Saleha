@@ -430,10 +430,15 @@ async fn main() {
         tier: AgentTier::Enterprise,
     };
 
-    let task = "Analyze cryptographic volatility matrix and compile zero-knowledge report";
+    let args: Vec<String> = std::env::args().collect();
+    let task = if args.len() > 1 {
+        args[1..].join(" ")
+    } else {
+        "Analyze cryptographic volatility matrix and compile zero-knowledge report".to_string()
+    };
     let sig = identity.sign_message(task.as_bytes());
 
-    match executor.execute_task(&verified_agent, &sig, task, 0.05).await {
+    match executor.execute_task(&verified_agent, &sig, &task, 0.05).await {
         Ok(result) => {
             info!(
                 output = %result.output,

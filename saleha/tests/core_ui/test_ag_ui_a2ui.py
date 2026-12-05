@@ -4,7 +4,6 @@ from saleha.core.ui import (
     A2UIStateStore,
     AGUIEvent,
     AGUIEventType,
-    CollaborativeWorkspaceState,
 )
 
 

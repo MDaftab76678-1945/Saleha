@@ -11,7 +11,7 @@ import argparse
 import ast
 import json
 import sys
-from typing import Dict, List, Any
+from typing import Any, Dict
 
 
 class SafeExpressionEvaluator(ast.NodeVisitor):
@@ -53,19 +53,9 @@ class SafeExpressionEvaluator(ast.NodeVisitor):
                 return left // right if isinstance(node.op, ast.FloorDiv) else left / right
         elif isinstance(node, ast.Compare):
             left = self.eval_node(node.left)
-            for op, comparator in zip(node.ops, node.comparators):
+            for op, comparator in zip(node.ops, node.comparators, strict=True):
                 right = self.eval_node(comparator)
-                if isinstance(op, ast.Gt) and not (left > right):
-                    return False
-                elif isinstance(op, ast.GtE) and not (left >= right):
-                    return False
-                elif isinstance(op, ast.Lt) and not (left < right):
-                    return False
-                elif isinstance(op, ast.LtE) and not (left <= right):
-                    return False
-                elif isinstance(op, ast.Eq) and not (left == right):
-                    return False
-                elif isinstance(op, ast.NotEq) and not (left != right):
+                if isinstance(op, ast.Gt) and not (left > right) or isinstance(op, ast.GtE) and not (left >= right) or isinstance(op, ast.Lt) and not (left < right) or isinstance(op, ast.LtE) and not (left <= right) or isinstance(op, ast.Eq) and not (left == right) or isinstance(op, ast.NotEq) and not (left != right):
                     return False
                 left = right
             return True

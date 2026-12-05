@@ -1,6 +1,7 @@
 """Unit tests for A2A AgentCard discovery, task lifecycle state transitions, and router coordination."""
 
 import pytest
+
 from saleha.core.a2a import (
     A2ACoordinator,
     A2AInvalidStateTransitionError,

@@ -14,11 +14,39 @@ from saleha.core.rsi.rsi_engine import (
     RecursiveSelfImprovementEngine,
     rsi_engine,
 )
+from saleha.core.rsi.cosmic_rea_engine import (
+    ArchitectureCandidate,
+    BlueCodeRedTeamValidator,
+    CosmicREAEngine,
+    CosmicREACycleResult,
+    DistributedRuntimeCoordinator,
+    ExperimentRecord,
+    ImprovementStrategy,
+    PersistentKnowledgeBase,
+    RedTeamReport,
+    SERAEvaluationRubric,
+    SERAMetaEvaluator,
+    SERAReport,
+    SubtaskSpec,
+)
 
 __all__ = [
     "RSICandidate",
     "RSIGenerationResult",
     "RecursiveSelfImprovementEngine",
     "rsi_engine",
+    "ArchitectureCandidate",
+    "BlueCodeRedTeamValidator",
+    "CosmicREAEngine",
+    "CosmicREACycleResult",
+    "DistributedRuntimeCoordinator",
+    "ExperimentRecord",
+    "ImprovementStrategy",
+    "PersistentKnowledgeBase",
+    "RedTeamReport",
+    "SERAEvaluationRubric",
+    "SERAMetaEvaluator",
+    "SERAReport",
+    "SubtaskSpec",
 ]
 

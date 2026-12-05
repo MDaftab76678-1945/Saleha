@@ -15,14 +15,13 @@ from __future__ import annotations
 
 import contextlib
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from typing import Any, Dict, List, Optional, Set
 
-from saleha.core.sandbox.bounded_run import kill_tree, run_bounded
+from saleha.core.sandbox.bounded_run import kill_tree
 from saleha.core.sandbox.environment_sanitizer import sanitize_environment
 from saleha.core.sandbox.windows_job_sandbox import (
     IS_WINDOWS,

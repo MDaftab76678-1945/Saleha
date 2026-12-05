@@ -140,7 +140,7 @@ def main():
         data_collator=DataCollatorForSeq2Seq(tokenizer=tokenizer, pad_to_multiple_of=8),
     )
 
-    console.print(f"\n🔥 [bold white on red] LAUNCHING 4 FULL EPOCHS OF HARDCORE GPU TRAINING... [/]\n")
+    console.print("\n🔥 [bold white on red] LAUNCHING 4 FULL EPOCHS OF HARDCORE GPU TRAINING... [/]\n")
     start_time = time.time()
     train_result = trainer.train()
     training_time = round(time.time() - start_time, 2)

@@ -1,0 +1,953 @@
+{
+  "schema": 1,
+  "checked": "2026-11-14",
+  "note": "Stable core semantics per language, plus version facts only where an official page was fetched. A language with no `release` block means the current version was NOT verified at `checked` and must not be quoted.",
+  "languages": [
+    {
+      "id": "bash",
+      "display": "Bash",
+      "extensions": [
+        ".sh",
+        ".bash",
+        ".zsh",
+        ".bats"
+      ],
+      "comment": "#",
+      "paradigm": "imperative shell scripting; pipelines of processes",
+      "typing": "none: every value is a string, arithmetic is integer-only inside $(( ))",
+      "memory": "no manual management; each external command is a process, variables live in the shell",
+      "concurrency": "background jobs with & and wait, subshells, pipeline stages run in parallel; no shared memory",
+      "errors": "exit status codes; `set -e` is a weak guard and does not fire inside conditions, `&&`, or command substitution",
+      "package_manager": "system packages (apt/dnf/brew); no language-level manager",
+      "test_runner": "bats, or a plain script plus shellcheck",
+      "formatter": "shfmt; shellcheck for lint",
+      "build": "none",
+      "idioms": [
+        "quote every expansion: \"$var\"",
+        "\"$@\" over $* so arguments stay separate words",
+        "`[[ ]]` over `[ ]`, with `set -euo pipefail` at the top",
+        "`local` for every variable inside a function"
+      ],
+      "pitfalls": [
+        "an unquoted expansion word-splits and globs, so a filename with a space becomes two arguments",
+        "`set -e` does not exit inside `if`, `while`, `&&`, `||` or `$( )`, which is where the failures hide",
+        "a pipeline's status is the last command's unless `set -o pipefail`, so a failing `find | while` looks successful",
+        "leading-zero numbers are octal in `$(( 08 ))`, an arithmetic error",
+        "an unset variable inside `rm -rf \"$dir/\"` removes from the root of the filesystem"
+      ]
+    },
+    {
+      "id": "c",
+      "display": "C",
+      "extensions": [
+        ".c",
+        ".h"
+      ],
+      "comment": "//",
+      "paradigm": "procedural, imperative",
+      "typing": "static, weak implicit conversions between integer types",
+      "memory": "fully manual: malloc/free, stack vs heap, no bounds checking",
+      "concurrency": "pthreads or Win32 threads; atomics via stdatomic; no language-level async",
+      "errors": "return codes and errno; no exceptions",
+      "package_manager": "system packages / vcpkg",
+      "test_runner": "Unity, CMocka, or a plain assert harness",
+      "formatter": "clang-format; clang-tidy, cppcheck",
+      "build": "Make, CMake, or Meson",
+      "idioms": [
+        "size_t for sizes and counts, not int",
+        "check every allocation and every return value",
+        "`const` pointers for read-only parameters",
+        "one allocation per object with a single owner; document who frees"
+      ],
+      "pitfalls": [
+        "off-by-one buffer writes are memory corruption, not an exception",
+        "use-after-free and double free often pass tests and fail in production",
+        "`strcpy`/`sprintf`/`gets` are unsafe by construction; use the `n` variants or snprintf",
+        "implicit integer truncation and sign/unsigned comparison bugs",
+        "a missing `\\0` terminator turns a string into a read past the buffer"
+      ]
+    },
+    {
+      "id": "cpp",
+      "display": "C++",
+      "extensions": [
+        ".cpp",
+        ".cc",
+        ".cxx",
+        ".hpp",
+        ".hh",
+        ".hxx",
+        ".ipp"
+      ],
+      "comment": "//",
+      "paradigm": "multi-paradigm: procedural, OO, generic (templates), functional",
+      "typing": "static, weak-ish (implicit conversions are everywhere); templates are monomorphised at compile time",
+      "memory": "manual lifetimes; RAII and smart pointers (`unique_ptr`, `shared_ptr`); no GC",
+      "concurrency": "std::thread, mutex, atomics, condition_variable; std::async; coroutines (C++20) for async",
+      "errors": "exceptions plus error codes; many codebases compile with exceptions disabled and use `std::expected`",
+      "package_manager": "vcpkg / Conan / system packages",
+      "test_runner": "GoogleTest, Catch2, doctest",
+      "formatter": "clang-format; clang-tidy for lint",
+      "build": "CMake (or Bazel/Meson); header/translation-unit model",
+      "idioms": [
+        "RAII for every resource; never raw new/delete",
+        "Rule of Zero -- let the compiler generate copy/move",
+        "`const` correctness and `const&` parameters",
+        "`std::string_view`/`std::span` for non-owning views"
+      ],
+      "pitfalls": [
+        "undefined behaviour (out-of-bounds, dangling reference, signed overflow) can appear to work and then break under optimisation",
+        "iterators invalidated by vector growth or map erase",
+        "slicing: passing a derived object by value copies only the base part",
+        "`shared_ptr` cycles leak; use `weak_ptr` for back references",
+        "one-definition-rule violations across translation units link without error and misbehave at runtime"
+      ]
+    },
+    {
+      "id": "csharp",
+      "display": "C#",
+      "extensions": [
+        ".cs"
+      ],
+      "comment": "//",
+      "paradigm": "object-oriented, functional-influenced, component-oriented",
+      "typing": "static, nominal, with nullable reference types as an opt-in annotation",
+      "memory": "managed GC for reference types; structs are values; `Span<T>`/stackalloc for allocation-free hot paths",
+      "concurrency": "async/await over the task scheduler; `Task`, `ValueTask`; `Parallel` and channels for throughput",
+      "errors": "exceptions; `try/finally`; `IDisposable` plus `using`",
+      "package_manager": "NuGet (dotnet CLI)",
+      "test_runner": "xUnit or NUnit (`dotnet test`)",
+      "formatter": "dotnet format; analyzers for lint",
+      "build": "dotnet build / dotnet publish (JIT or AOT)",
+      "idioms": [
+        "LINQ for queries, but materialise with ToList when enumerating more than once",
+        "`record` for value-like immutable models",
+        "pattern matching with `switch` expressions",
+        "`async` all the way up -- never `.Result` or `.Wait()`"
+      ],
+      "pitfalls": [
+        "structs copy on assignment; mutating a copy silently changes nothing. Use `ref`/`in` or a class",
+        "`async void` cannot be awaited and its exceptions crash the process; only valid for event handlers",
+        "deferred LINQ execution re-runs the query each enumeration",
+        "string is immutable and reference-compared with `==` (operator overloaded, but `ReferenceEquals` differs)",
+        "capturing a loop variable in a lambda inside `for` uses the single shared variable"
+      ],
+      "release": {
+        "version": "C# 15 (.NET 11)",
+        "released": "2026-11-10",
+        "source": "https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/"
+      },
+      "recent_changes": [
+        "C# 15 is the default for projects targeting net11.0",
+        "C# 15 adds union types with exhaustive switch, closed hierarchies, extension indexers, and labeled break/continue",
+        "a memory-safety preview ties the unsafe context to the operations that touch unmanaged memory"
+      ]
+    },
+    {
+      "id": "dart",
+      "display": "Dart",
+      "extensions": [
+        ".dart"
+      ],
+      "comment": "//",
+      "paradigm": "object-oriented, class-based, with functional features",
+      "typing": "static, sound null safety (`String` vs `String?`)",
+      "memory": "generational GC; no manual free",
+      "concurrency": "isolates with message passing (no shared mutable state); `async`/`await` on a single-threaded event loop per isolate",
+      "errors": "exceptions; `try/catch/finally`; `Future` errors surface only when awaited",
+      "package_manager": "pub (pubspec.yaml)",
+      "test_runner": "package:test (`dart test`)",
+      "formatter": "dart format; `dart analyze` for lint",
+      "build": "dart compile (AOT) or Flutter build",
+      "idioms": [
+        "`final` and `const` by default",
+        "named parameters with `required` for readability",
+        "sealed classes plus exhaustive switch (Dart 3)",
+        "records and pattern matching for tuples/ADTs"
+      ],
+      "pitfalls": [
+        "isolates cannot share objects; only sendable data crosses",
+        "an unawaited `Future` swallows its error until the zone handler",
+        "`late` fields throw LateInitializationError if read before assignment",
+        "JS interop differs between dart2js and the VM, so a bug can appear only on the web target",
+        "mutable `List` defaults in constructors are shared, the same trap as Python"
+      ],
+      "release": {
+        "version": "3.14",
+        "released": "2026-11-11",
+        "source": "https://dart.dev/changelog"
+      },
+      "recent_changes": [
+        "3.14 (2026-11-11) adds `dart migrate` for automated SDK migrations and faster WebAssembly",
+        "Float32x4/Int32x4 gained IEEE 754 min/max and many SIMD ops; toString now returns 'V128'",
+        "the experimental synchronous isolate APIs accidentally exposed in 3.13 were unshipped"
+      ]
+    },
+    {
+      "id": "elixir",
+      "display": "Elixir",
+      "extensions": [
+        ".ex",
+        ".exs"
+      ],
+      "comment": "#",
+      "paradigm": "functional, concurrent, actor-based on the BEAM",
+      "typing": "dynamic with optional typespecs checked by dialyzer",
+      "memory": "per-process heap, garbage collected per process; data is immutable",
+      "concurrency": "millions of lightweight processes with message passing; supervisors restart failed processes",
+      "errors": "`{:ok, value}` / `{:error, reason}` tuples for expected failures; `raise`/`rescue` for exceptional ones",
+      "package_manager": "mix + Hex (mix.exs)",
+      "test_runner": "ExUnit (`mix test`)",
+      "formatter": "mix format",
+      "build": "mix compile / mix release",
+      "idioms": [
+        "`with` for chained happy-path matches",
+        "pattern matching in function heads instead of if/else",
+        "pipe operator for data flow",
+        "let it crash: isolate failure in a supervised process"
+      ],
+      "pitfalls": [
+        "variables are immutable; `if` returns a value, reassignment rebinds a new one",
+        "`=` is a match, not assignment; a mismatch raises MatchError",
+        "a process that dies without a supervisor takes its state with it",
+        "keyword lists and maps differ: maps have O(1) lookup on any key, keyword lists are lists of pairs",
+        "atom creation from untrusted strings leaks memory (atoms are not GC'd)"
+      ],
+      "release": {
+        "version": "1.20",
+        "released": "2026-06-03",
+        "source": "https://elixir-lang.org/blog/"
+      },
+      "recent_changes": [
+        "v1.20 (2026-06-03) makes Elixir a gradually typed language: every program is type checked for verified bugs",
+        "type inference and narrowing with reverse arrows was described in November 2026",
+        "1.19 (2025-10-16) added protocol and anonymous-function type checking plus faster compilation"
+      ]
+    },
+    {
+      "id": "go",
+      "display": "Go",
+      "extensions": [
+        ".go"
+      ],
+      "comment": "//",
+      "paradigm": "imperative, concurrent, composition over inheritance",
+      "typing": "static and nominal for declared types, but interfaces are satisfied structurally (implicitly)",
+      "memory": "concurrent tracing GC; escape analysis decides stack vs heap; no manual free",
+      "concurrency": "goroutines plus channels, CSP style; `select` for multiplexing; the race detector is `go test -race`",
+      "errors": "error values returned and checked, not exceptions; panics are for programmer errors only",
+      "package_manager": "go modules (go.mod)",
+      "test_runner": "go test (table-driven tests, `_test.go` files)",
+      "formatter": "gofmt / gofmt -s; go vet, staticcheck",
+      "build": "go build / go install",
+      "idioms": [
+        "wrap errors with `fmt.Errorf(\"...: %w\", err)` and inspect with errors.Is/As",
+        "accept interfaces, return structs",
+        "pass `context.Context` as the first parameter for anything cancellable",
+        "table-driven tests with subtests via `t.Run`"
+      ],
+      "pitfalls": [
+        "a nil interface holding a nil pointer is NOT nil (`err != nil` when the underlying value is a typed nil)",
+        "loop variable capture before Go 1.22 -- `for _, v := range` reused one variable across iterations",
+        "writing to a nil map panics; reads are fine",
+        "`defer` in a long loop piles up until the function returns",
+        "copying a struct containing a mutex silently breaks the lock"
+      ],
+      "release": {
+        "version": "1.27.4",
+        "released": "2026-11-10",
+        "source": "https://go.dev/doc/devel/release"
+      },
+      "recent_changes": [
+        "1.27 is the current line; 1.26 (2026-02) and 1.25 (2025-08) are the previous two supported majors",
+        "loop-variable-per-iteration semantics (1.22) changed long-standing aliasing bugs",
+        "testing/synctest and the simd packages are recent additions"
+      ]
+    },
+    {
+      "id": "haskell",
+      "display": "Haskell",
+      "extensions": [
+        ".hs",
+        ".lhs"
+      ],
+      "comment": "--",
+      "paradigm": "pure functional, lazy, statically typed",
+      "typing": "static with Hindley-Milner inference and type classes; annotate exported signatures",
+      "memory": "GHC garbage collection; laziness can retain thunks and leak space",
+      "concurrency": "green threads (forkIO) with MVar and STM; the runtime spreads them over cores",
+      "errors": "Maybe and Either for expected failure, Control.Exception for IO",
+      "package_manager": "cabal or stack (Hackage, Stackage)",
+      "test_runner": "tasty, HUnit, QuickCheck",
+      "formatter": "ormolu or fourmolu; hlint for lint",
+      "build": "cabal build or ghc",
+      "idioms": [
+        "total functions over partial ones (avoid head, tail, fromJust)",
+        "newtype for zero-cost type safety",
+        "a pure core with a thin IO shell",
+        "`<$>` and `<*>` instead of a do block when there is no dependency"
+      ],
+      "pitfalls": [
+        "lazy IO reads before the file is closed and leaks handles",
+        "foldl builds a gigantic thunk; foldl' is the strict version",
+        "a non-exhaustive pattern is only a warning by default and crashes at runtime",
+        "String is a linked list of Char and is very slow; use Text",
+        "numeric defaulting picks Integer or Double in ways that surprise at the boundary"
+      ]
+    },
+    {
+      "id": "java",
+      "display": "Java",
+      "extensions": [
+        ".java"
+      ],
+      "comment": "//",
+      "paradigm": "object-oriented, class-based, with functional additions (lambdas, streams)",
+      "typing": "static, nominal, generics implemented by erasure (no runtime type arguments)",
+      "memory": "JVM garbage collectors (G1 by default, ZGC for low pause); no manual free",
+      "concurrency": "platform threads plus virtual threads (Loom); `java.util.concurrent`; structured concurrency APIs are recent",
+      "errors": "checked exceptions (must be declared) and unchecked (RuntimeException); try-with-resources for cleanup",
+      "package_manager": "Maven or Gradle",
+      "test_runner": "JUnit 5",
+      "formatter": "spotless / google-java-format; checkstyle or spotbugs for lint",
+      "build": "javac, then Maven/Gradle packaging (jar/war)",
+      "idioms": [
+        "records for immutable data carriers",
+        "sealed interfaces plus pattern-matching switch for closed hierarchies",
+        "`Optional` as a return type, never as a field or parameter",
+        "try-with-resources over manual finally-close"
+      ],
+      "pitfalls": [
+        "generics are erased: `List<String>` and `List<Integer>` are the same class at runtime, so no instanceof on them",
+        "`==` compares references for objects; `equals`/`hashCode` must be overridden together",
+        "mutating a collection while iterating throws ConcurrentModificationException",
+        "string concatenation in a loop is O(n^2); use StringBuilder",
+        "Integer caching (-128..127) makes `==` accidentally work in tests and fail in production"
+      ]
+    },
+    {
+      "id": "javascript",
+      "display": "JavaScript",
+      "extensions": [
+        ".js",
+        ".mjs",
+        ".cjs",
+        ".jsx"
+      ],
+      "comment": "//",
+      "paradigm": "multi-paradigm: event-driven, functional, prototype-based OO",
+      "typing": "dynamic, weakly typed; coercion rules (`==`, `+`) are a top bug source",
+      "memory": "tracing garbage collector; no manual free",
+      "concurrency": "single-threaded event loop with promises/async-await; CPU work needs worker_threads or a child process",
+      "errors": "exceptions; async code must await or use .catch, an unhandled rejection kills Node processes",
+      "package_manager": "npm / pnpm / yarn",
+      "test_runner": "node:test, vitest, or jest",
+      "formatter": "prettier; eslint for lint",
+      "build": "package.json scripts; bundlers (vite, esbuild)",
+      "idioms": [
+        "`const` by default, `let` when reassigned, never `var`",
+        "early return instead of nested ifs",
+        "optional chaining `a?.b` and nullish coalescing `a ?? b` (not `||`, which swallows 0 and \"\")",
+        "structuredClone or spread for copies, never JSON round-trips for objects with Dates/Maps"
+      ],
+      "pitfalls": [
+        "`this` is call-site dependent; an unbound method passed as a callback loses its receiver",
+        "`==` coerces; `[1] == 1` is true. Use `===`",
+        "`typeof null === 'object'` -- null needs an explicit `=== null` check",
+        "floating point: `0.1 + 0.2 !== 0.3`",
+        "array methods like `forEach` cannot be awaited; `for await` or `Promise.all(map(...))` is required"
+      ],
+      "release": {
+        "version": "Node.js 26 (LTS) / 27 (alpha)",
+        "released": "2026-11",
+        "source": "https://nodejs.org/en/about/previous-releases"
+      },
+      "recent_changes": [
+        "Node 26 is the current Active LTS line; Node 27 is alpha and switches the project to an annual release cycle",
+        "Node 22 and 24 remain in LTS maintenance; 25 is EOL"
+      ]
+    },
+    {
+      "id": "julia",
+      "display": "Julia",
+      "extensions": [
+        ".jl"
+      ],
+      "comment": "#",
+      "paradigm": "multiple dispatch, functional, scientific/numeric",
+      "typing": "dynamic with an optional, powerful type system; JIT specialises on concrete types",
+      "memory": "tracing GC; arrays are column-major and heap allocated",
+      "concurrency": "tasks (`@spawn`) on a thread pool; distributed workers for multi-process",
+      "errors": "exceptions; `try/catch`; composite types are the return-value alternative",
+      "package_manager": "Pkg (Project.toml)",
+      "test_runner": "Test stdlib (`Pkg.test()`)",
+      "formatter": "JuliaFormatter.jl",
+      "build": "no build step; precompile with PackageCompiler for CLI apps",
+      "idioms": [
+        "multiple dispatch on types instead of if/else on typeof",
+        "type-stable functions: no changing return types",
+        "broadcasting (`.+`) over explicit loops for vectorised code",
+        "parametric structs for performance"
+      ],
+      "pitfalls": [
+        "global variables are type-unstable and slow; pass values as arguments",
+        "`1:10` is a range, not a vector; behaviour differs from `collect(1:10)` under mutation",
+        "arrays are 1-indexed",
+        "a function that returns different types per branch kills specialisation",
+        "first-call JIT latency is mistaken for a slow algorithm"
+      ],
+      "release": {
+        "version": "1.13.3",
+        "released": "2026-10-25",
+        "source": "https://julialang.org/downloads/"
+      },
+      "recent_changes": [
+        "1.13.3 (2026-10-25) is the current stable release",
+        "1.10.13 is the long-term support branch"
+      ]
+    },
+    {
+      "id": "kotlin",
+      "display": "Kotlin",
+      "extensions": [
+        ".kt",
+        ".kts"
+      ],
+      "comment": "//",
+      "paradigm": "object-oriented plus functional, JVM-targeted (also native/JS/wasm)",
+      "typing": "static, nominal; nullability is part of the type (`String` vs `String?`)",
+      "memory": "JVM GC (or native GC on Kotlin/Native)",
+      "concurrency": "coroutines with structured concurrency; `suspend` functions; Flow for streams",
+      "errors": "exceptions; `Result` and sealed classes for expected failures; `runCatching`",
+      "package_manager": "Gradle (Kotlin DSL)",
+      "test_runner": "JUnit 5 or kotlin.test; kotest for expressive assertions",
+      "formatter": "ktfmt or ktlint",
+      "build": "Gradle",
+      "idioms": [
+        "`val` by default, `var` only where mutation is real",
+        "data classes and `copy()` for immutable updates",
+        "sealed interfaces plus exhaustive `when`",
+        "scope functions (`let`, `run`, `apply`, `also`) with a clear receiver"
+      ],
+      "pitfalls": [
+        "`!!` throws on null and defeats the type system; prefer `?:` or early return",
+        "`==` is structural, `===` is identity -- opposite habit from Java",
+        "extension functions are resolved statically, so they do not override or dispatch polymorphically",
+        "platform types from Java (`String!`) can be null even when they look non-null",
+        "a coroutine launched in a `GlobalScope` outlives its caller and leaks"
+      ],
+      "release": {
+        "version": "2.4.21",
+        "released": "2026-10-08",
+        "source": "https://kotlinlang.org/docs/releases.html"
+      },
+      "recent_changes": [
+        "2.4.21 (2026-10-08) is the current bug-fix release of the 2.4 line, released 2026-06-03",
+        "2.5.0 is planned for December 2026; releases are language (2.x.0) or tooling (2.x.20) every few months",
+        "from 2.4.0 each JVM stdlib release line gets an 18-month security support window"
+      ]
+    },
+    {
+      "id": "lua",
+      "display": "Lua",
+      "extensions": [
+        ".lua"
+      ],
+      "comment": "--",
+      "paradigm": "imperative and procedural, with prototype-based OO through metatables",
+      "typing": "dynamic; only nil and false are falsy, so 0 and \"\" are true",
+      "memory": "incremental mark-and-sweep GC",
+      "concurrency": "coroutines only (cooperative); no OS threads in the language",
+      "errors": "error(), pcall and xpcall; no exceptions",
+      "package_manager": "luarocks",
+      "test_runner": "busted",
+      "formatter": "stylua; luacheck for lint",
+      "build": "none (interpreter), or LuaJIT",
+      "idioms": [
+        "`local` for every variable",
+        "tables as the only data structure: arrays, maps, objects",
+        "colon syntax for methods so self is passed",
+        "`pcall` around anything that can fail on bad input"
+      ],
+      "pitfalls": [
+        "`#t` is undefined for a table with holes, and array indices start at 1",
+        "assigning without `local` creates a global; a typo silently becomes one",
+        "5.3 split integers from floats, so 1 and 1.0 can be different table keys and / always returns a float",
+        "string concatenation coerces numbers, so \"10\" + 1 and \"10\" .. 1 behave differently than expected",
+        "closures capture the variable, not its value, so all closures in a loop see the final one"
+      ]
+    },
+    {
+      "id": "ocaml",
+      "display": "OCaml",
+      "extensions": [
+        ".ml",
+        ".mli"
+      ],
+      "comment": "(* *)",
+      "paradigm": "multi-paradigm: functional, imperative, object-oriented, with a module system",
+      "typing": "static with full inference; parametric polymorphism; modules and functors",
+      "memory": "generational GC with a minor and a major heap",
+      "concurrency": "OCaml 4 has a single runtime lock; OCaml 5 adds domains and effect handlers",
+      "errors": "exceptions, or Result for expected failure",
+      "package_manager": "opam with dune",
+      "test_runner": "alcotest or ounit2",
+      "formatter": "ocamlformat",
+      "build": "dune build",
+      "idioms": [
+        "pattern matching instead of if-chains",
+        "option instead of null",
+        "module signatures for abstraction",
+        "tail-recursive accumulators for loops"
+      ],
+      "pitfalls": [
+        "`=` is structural comparison that can be expensive or raise on functions; `==` is physical identity and almost never wanted",
+        "a non-exhaustive match is a warning, not an error, so the missing case fails at runtime",
+        "an argument dropped by accident turns the call into a partial application that silently returns a function",
+        "structural comparison on a cyclic value loops forever",
+        "mutable fields and physical equality disagree in tests that look correct"
+      ]
+    },
+    {
+      "id": "perl",
+      "display": "Perl",
+      "extensions": [
+        ".pl",
+        ".pm",
+        ".t"
+      ],
+      "comment": "#",
+      "paradigm": "multi-paradigm: procedural, object-oriented, functional-ish",
+      "typing": "dynamic; sigils ($ @ %) mark the kind of value, not a checked type",
+      "memory": "reference counting with a cycle collector; no manual free",
+      "concurrency": "fork, heavyweight ithreads, and event loops such as AnyEvent",
+      "errors": "die and eval, or Try::Tiny; $@ is cleared by a nested eval",
+      "package_manager": "cpanm from CPAN",
+      "test_runner": "prove with Test::More",
+      "formatter": "perltidy; perlcritic for lint",
+      "build": "Makefile.PL or a cpanfile",
+      "idioms": [
+        "`use strict; use warnings;` in every file",
+        "three-argument open with a lexical filehandle",
+        "`//` for defined-or, `||` for truth",
+        "list assignment instead of index arithmetic"
+      ],
+      "pitfalls": [
+        "two-argument open runs a shell command when the filename starts with a pipe",
+        "reading a file in list context slurps the whole file into memory",
+        "@array in scalar context is the element count, not the contents",
+        "$1 and other capture variables keep values from earlier matches",
+        "autovivification creates nested hashes just by reading them, so a typo becomes a key"
+      ]
+    },
+    {
+      "id": "php",
+      "display": "PHP",
+      "extensions": [
+        ".php",
+        ".phtml"
+      ],
+      "comment": "//",
+      "paradigm": "multi-paradigm: procedural, OO, functional-ish",
+      "typing": "dynamic with optional scalar type declarations; `declare(strict_types=1)` enables strict mode per file",
+      "memory": "request-scoped, reference-counted with a cycle collector; no manual free",
+      "concurrency": "process-per-request under FPM; Fibers for cooperative concurrency; no threads in userland",
+      "errors": "exceptions plus `Error`; `Throwable` is the root; `@` suppression hides real failures",
+      "package_manager": "Composer (composer.json)",
+      "test_runner": "PHPUnit or Pest",
+      "formatter": "php-cs-fixer / pint; phpstan or psalm for static analysis",
+      "build": "no build step; opcache in production",
+      "idioms": [
+        "declare(strict_types=1) at the top of every file",
+        "typed properties and constructor promotion",
+        "`??` and `?->` for null handling",
+        "early return over deep nesting"
+      ],
+      "pitfalls": [
+        "loose `==` comparison: `\"abc\" == 0` was true before PHP 8, and `\"1\" == \"01\"` is true -- use `===`",
+        "array functions return false/0/null on failure in older APIs; check with `=== false`",
+        "foreach iterates a copy of an array; mutating `$arr` inside does not affect the loop unless by reference",
+        "integer vs string keys: numeric string keys become integers",
+        "include/require paths depend on the include_path, so relative includes break when the entry script moves"
+      ],
+      "release": {
+        "version": "8.5.11 (8.6 in RC)",
+        "released": "2026-09-24",
+        "source": "https://www.php.net/releases/index.php"
+      },
+      "recent_changes": [
+        "8.5 is the current stable branch; 8.6 is at RC",
+        "8.4 added property hooks and asymmetric visibility",
+        "8.3 added typed class constants and readonly amendments"
+      ]
+    },
+    {
+      "id": "powershell",
+      "display": "PowerShell",
+      "extensions": [
+        ".ps1",
+        ".psm1",
+        ".psd1"
+      ],
+      "comment": "#",
+      "paradigm": "object-oriented shell; pipelines carry .NET objects, not text",
+      "typing": "optional type constraints ([int]$x); every value is still a .NET object",
+      "memory": ".NET garbage collector",
+      "concurrency": "jobs, runspaces, and ForEach-Object -Parallel in PowerShell 7",
+      "errors": "terminating and non-terminating errors are distinct; try/catch only catches terminating ones",
+      "package_manager": "PowerShellGet (Install-Module from PSGallery); winget for applications",
+      "test_runner": "Pester",
+      "formatter": "Invoke-Formatter (PSScriptAnalyzer); PSScriptAnalyzer for lint",
+      "build": "Publish-Module",
+      "idioms": [
+        "$PSScriptRoot instead of a relative path",
+        "-LiteralPath for paths that may contain wildcard characters",
+        "[CmdletBinding()] on every advanced function",
+        "Write-Verbose for progress, not Write-Host"
+      ],
+      "pitfalls": [
+        "a non-terminating error writes to the stream and never reaches catch, so the script continues after a failure",
+        "-eq is case-insensitive; -ceq is the case-sensitive comparison",
+        "a one-element result unrolls to a scalar, so .Count works on two results and is $null on one",
+        "-eq with $null on the left compares every element of an array instead of the array itself",
+        "the execution policy blocks unsigned scripts, which looks like a broken script on a fresh machine"
+      ]
+    },
+    {
+      "id": "python",
+      "display": "Python",
+      "extensions": [
+        ".py",
+        ".pyi"
+      ],
+      "comment": "#",
+      "paradigm": "multi-paradigm: imperative, object-oriented, functional",
+      "typing": "dynamic, duck typed, optional static hints (PEP 484) checked by mypy/pyright, not at runtime",
+      "memory": "reference counting plus a cyclic garbage collector; no manual free",
+      "concurrency": "threads limited by the GIL for CPU work; asyncio for IO; multiprocessing or native extensions for real parallelism",
+      "errors": "exceptions only; no checked exceptions; bare except swallows everything including KeyboardInterrupt",
+      "package_manager": "pip / uv",
+      "test_runner": "pytest (or unittest)",
+      "formatter": "ruff format or black; ruff for lint",
+      "build": "pyproject.toml (PEP 517/621)",
+      "idioms": [
+        "context managers (`with`) for anything acquired and released",
+        "comprehensions over manual append loops",
+        "dataclasses or attrs for plain data holders",
+        "f-strings over % or .format"
+      ],
+      "pitfalls": [
+        "mutable default argument (`def f(x, acc=[])`) is shared across every call -- the classic cross-test leak",
+        "late binding in closures: lambdas in a loop all see the final loop value",
+        "`is` compares identity, not equality; only correct for None/True/False and sentinels",
+        "integer division `//` vs `/`: `/` always returns float, so equality checks against ints break",
+        "shadowing a stdlib module name (logging.py, types.py) breaks imports for the whole package"
+      ],
+      "release": {
+        "version": "3.15.2",
+        "released": "2026-11",
+        "source": "https://docs.python.org/3/whatsnew/index.html"
+      },
+      "recent_changes": [
+        "free-threaded (no-GIL) builds are an official build option since 3.13 and mature in 3.14+",
+        "3.12 introduced PEP 695 `type` aliases and generic syntax (`class Box[T]:`)",
+        "3.13 added a new interactive shell and experimental JIT; 3.14 continued both"
+      ]
+    },
+    {
+      "id": "r",
+      "display": "R",
+      "extensions": [
+        ".r",
+        ".rmd"
+      ],
+      "comment": "#",
+      "paradigm": "functional, vectorised, statistical",
+      "typing": "dynamic; factors, NA and NULL are distinct kinds of missingness",
+      "memory": "copy-on-modify with reference counting; no manual free",
+      "concurrency": "single-threaded interpreter; `parallel`/`future` for processes; vectorised C code for speed",
+      "errors": "conditions: `stop`/`warning`/`message`, handled with `tryCatch`",
+      "package_manager": "CRAN / renv (renv.lock)",
+      "test_runner": "testthat",
+      "formatter": "styler; lintr",
+      "build": "R CMD build/INSTALL",
+      "idioms": [
+        "vectorised operations over for loops",
+        "`<-` for assignment, `=` only for arguments",
+        "data frames via tibbles for tabular work",
+        "`vapply`/`purrr::map_*` instead of `sapply`"
+      ],
+      "pitfalls": [
+        "1-based indexing and negative indices mean exclusion, not wrapping",
+        "NA propagates silently: `sum(c(1, NA))` is NA unless `na.rm = TRUE`",
+        "`sapply` simplifies to a vector or matrix and silently changes type",
+        "factors are integers underneath; converting to numeric without `as.character` gives codes",
+        "partial matching of `$` and argument names hides typos"
+      ]
+    },
+    {
+      "id": "ruby",
+      "display": "Ruby",
+      "extensions": [
+        ".rb",
+        ".rake",
+        ".gemspec"
+      ],
+      "comment": "#",
+      "paradigm": "object-oriented (everything is an object) with functional and block-based idioms",
+      "typing": "dynamic, duck typed; Sorbet/RBS add optional static typing",
+      "memory": "mark-and-sweep GC; no manual free",
+      "concurrency": "GVL limits parallel Ruby execution; threads for IO, ractors for parallelism, fibers for cooperative scheduling",
+      "errors": "exceptions via raise/rescue/ensure; `StandardError` is the default rescue target",
+      "package_manager": "Bundler (Gemfile)",
+      "test_runner": "RSpec or Minitest",
+      "formatter": "RuboCop (rubocop -a)",
+      "build": "no build step; gems packaged with `gem build`",
+      "idioms": [
+        "blocks with `yield` and `each` over manual index loops",
+        "`attr_reader` for read-only access, not public ivars",
+        "symbols for identifiers, strings for data",
+        "`&.` safe navigation instead of nil checks"
+      ],
+      "pitfalls": [
+        "`rescue` without a class catches StandardError broadly and hides bugs; `rescue => e` inside a loop silently continues",
+        "string vs symbol keys in hashes are different keys",
+        "mutable strings are shared: `a = b; a << \"x\"` mutates b too (use `dup`)",
+        "`==` vs `eql?` vs `equal?` differ; Hash lookup uses `hash`/`eql?`",
+        "method_missing and monkey patching fail loudly only at call time, never at load time"
+      ],
+      "release": {
+        "version": "4.0.9",
+        "released": "2026-10-23",
+        "source": "https://www.ruby-lang.org/en/news/"
+      },
+      "recent_changes": [
+        "4.0.9 (2026-10-23) fixes Onigmo regexp bugs behind four GitLab CVEs",
+        "4.1.0-preview1 (2026-10-12) adds Ractor local GC, YJIT on Windows, and autoload_relative",
+        "3.4.12 and 3.3.13 are the maintenance releases for the older branches"
+      ]
+    },
+    {
+      "id": "rust",
+      "display": "Rust",
+      "extensions": [
+        ".rs"
+      ],
+      "comment": "//",
+      "paradigm": "multi-paradigm: systems, functional-influenced, trait-based OO",
+      "typing": "static, strong, affine (move by default) with explicit borrowing and lifetimes",
+      "memory": "no GC; ownership plus RAII `Drop`; reference counting only when explicitly asked (`Rc`/`Arc`)",
+      "concurrency": "threads with `Send`/`Sync` enforced by the compiler; async via futures and an executor (tokio)",
+      "errors": "`Result<T, E>` with the `?` operator; `panic!` for unrecoverable bugs, not for expected failures",
+      "package_manager": "cargo (Cargo.toml)",
+      "test_runner": "cargo test; `cargo clippy` for lint",
+      "formatter": "rustfmt",
+      "build": "cargo build --release",
+      "idioms": [
+        "make invalid states unrepresentable with enums instead of bool flags",
+        "`Option`/`Result` combinators over unwrap; `?` over match pyramids",
+        "borrow (`&T`) instead of cloning",
+        "implement `From`/`TryFrom` so `?` does the conversion"
+      ],
+      "pitfalls": [
+        "the borrow checker rejects a mutable borrow while any immutable one is live -- restructure, do not clone blindly",
+        "`unwrap()` on user input is a crash, use `expect` with a reason or handle the error",
+        "integer overflow panics in debug builds and wraps in release -- behaviour differs between profiles",
+        "traits with a generic parameter monomorphise and grow the binary; `dyn Trait` boxes instead",
+        "async recursion needs boxing, and holding a non-Send guard across an await breaks Send bounds"
+      ],
+      "release": {
+        "version": "1.100.0",
+        "released": "2026-11-12",
+        "source": "https://blog.rust-lang.org/"
+      },
+      "recent_changes": [
+        "releases every six weeks; 1.100 shipped 2026-11-12",
+        "edition 2024 is the current edition; the next-generation trait solver and borrow checker are rolling out on nightly"
+      ]
+    },
+    {
+      "id": "scala",
+      "display": "Scala",
+      "extensions": [
+        ".scala",
+        ".sc"
+      ],
+      "comment": "//",
+      "paradigm": "functional plus object-oriented, JVM-targeted",
+      "typing": "static, very expressive (higher-kinded types, implicits/givens, union/intersection types in Scala 3)",
+      "memory": "JVM GC",
+      "concurrency": "futures, cats-effect/ZIO effect systems, virtual threads on newer JDKs",
+      "errors": "`Option`, `Either`, `Try`; exceptions exist but are discouraged for control flow",
+      "package_manager": "sbt / mill / scala-cli",
+      "test_runner": "munit, scalatest, or zio-test",
+      "formatter": "scalafmt; scalafix for rewrites",
+      "build": "sbt",
+      "idioms": [
+        "case classes plus sealed traits for ADTs",
+        "`for`-comprehensions over nested flatMap/map",
+        "immutable collections by default",
+        "given/implicit type classes instead of inheritance"
+      ],
+      "pitfalls": [
+        "implicit resolution failures produce very long, misleading compiler errors",
+        "`null` still exists for Java interop and can appear in `String` values",
+        "`==` is null-safe structural equality, but `eq` is identity -- the reverse of Java",
+        "a `Future` starts eagerly; sequencing it in a `for` does not make it lazy",
+        "path-dependent and variance rules make apparently identical types incompatible"
+      ]
+    },
+    {
+      "id": "sql",
+      "display": "SQL",
+      "extensions": [
+        ".sql"
+      ],
+      "comment": "--",
+      "paradigm": "declarative, set-based",
+      "typing": "engine-defined; implicit casts vary by dialect (Postgres strict, MySQL permissive)",
+      "memory": "managed by the engine; query plans and indexes decide cost",
+      "concurrency": "transactions with isolation levels; MVCC in Postgres, locking in others",
+      "errors": "SQLSTATE codes; transactions must be rolled back explicitly on failure",
+      "package_manager": "migrations (Flyway, Alembic, Rails migrations)",
+      "test_runner": "engine-specific, or a containerised database in CI",
+      "formatter": "sqlfluff / pg_format",
+      "build": "n/a",
+      "idioms": [
+        "explicit column lists, never `SELECT *` in application code",
+        "`EXISTS` over `IN (subquery)` for large sets",
+        "window functions instead of self-joins for running totals/ranks",
+        "parameterised queries for every value"
+      ],
+      "pitfalls": [
+        "`NULL` is not equal to anything, including NULL: `col <> 5` drops NULL rows; use `IS DISTINCT FROM`",
+        "`NOT IN` with a NULL in the list returns no rows at all",
+        "aggregate without GROUP BY on mixed columns is rejected, but grouping by the wrong column silently duplicates rows",
+        "implicit casts can prevent index use and turn a millisecond query into a full scan",
+        "dialect differences (LIMIT vs TOP vs FETCH FIRST, identifier quoting) break portability"
+      ]
+    },
+    {
+      "id": "swift",
+      "display": "Swift",
+      "extensions": [
+        ".swift"
+      ],
+      "comment": "//",
+      "paradigm": "multi-paradigm: protocol-oriented, OO, functional",
+      "typing": "static, strong; optionals (`T?`) must be unwrapped",
+      "memory": "automatic reference counting, no tracing GC; structs/enums are value types",
+      "concurrency": "async/await with actors for isolation; structured tasks; `@MainActor` for UI",
+      "errors": "throwing functions with `try/catch`; `Result`; optionals instead of null",
+      "package_manager": "Swift Package Manager (Package.swift), CocoaPods",
+      "test_runner": "XCTest or swift-testing",
+      "formatter": "swift-format; SwiftLint",
+      "build": "swift build / xcodebuild",
+      "idioms": [
+        "structs by default, classes only when identity or inheritance is needed",
+        "protocols plus extensions for shared behaviour",
+        "`guard let ... else { return }` for early exits",
+        "`if let`/`let x = x` shadows for readability"
+      ],
+      "pitfalls": [
+        "strong reference cycles between class instances need `weak`/`unowned`; structs cannot cycle",
+        "force unwrap `!` crashes at runtime; optionals are the point of the language",
+        "mutating a struct property through a `let` binding does not compile -- expected, not a bug",
+        "array/dictionary are copy-on-write value types: passing one does not share mutation",
+        "calling a `@MainActor` API from a background task is a compile error, and ignoring isolation with `Task.detached` reintroduces races"
+      ],
+      "release": {
+        "version": "6.4 (6.4.2 current patch)",
+        "released": "2026-09-15",
+        "source": "https://www.swift.org/blog/"
+      },
+      "recent_changes": [
+        "Swift 6.4 shipped 2026-09-15; the download page offers 6.4.2",
+        "work spans apps, servers, systems code, embedded devices and the browser",
+        "module tracking in debug info was completed in the 6.4 cycle (begun in 6.3)"
+      ]
+    },
+    {
+      "id": "typescript",
+      "display": "TypeScript",
+      "extensions": [
+        ".ts",
+        ".mts",
+        ".cts",
+        ".tsx"
+      ],
+      "comment": "//",
+      "paradigm": "multi-paradigm; adds a static structural type system on top of JavaScript",
+      "typing": "static, structural, erased at compile time -- nothing is checked at runtime, so external data still needs validation",
+      "memory": "same runtime as JavaScript (GC)",
+      "concurrency": "same as JavaScript (event loop)",
+      "errors": "compile-time type errors plus JavaScript runtime exceptions",
+      "package_manager": "npm / pnpm / yarn",
+      "test_runner": "vitest or jest; type-level tests via expect-type",
+      "formatter": "prettier; eslint with typescript-eslint",
+      "build": "tsc, tsgo, or a bundler; `strict: true` in tsconfig",
+      "idioms": [
+        "discriminated unions plus exhaustive `switch` with a `never` default",
+        "`unknown` at boundaries, then narrow -- never `any`",
+        "`satisfies` to check a value without widening its type",
+        "generics constrained with `extends` instead of overloads"
+      ],
+      "pitfalls": [
+        "`as` casts silence the compiler rather than checking anything",
+        "`any` disables checking for everything it touches",
+        "excess property checks only run on object literals, so a variable with extra fields passes",
+        "enums emit runtime code and behave differently from union types; prefer unions",
+        "optional properties with `exactOptionalPropertyTypes` off accept an explicit `undefined`"
+      ],
+      "release": {
+        "version": "7.0",
+        "released": "2026-07-08",
+        "source": "https://devblogs.microsoft.com/typescript/"
+      },
+      "recent_changes": [
+        "TypeScript 7.0 (2026-07-08) is the native Go port of the compiler: about 10x faster than 6.0",
+        "7.1 was in beta as of 2026-10-20; it adds import attributes in ambient modules",
+        "6.0 (2026-03-23) was the last release built on the JavaScript codebase, so 5.x-era projects meet a different foundation in 7.x"
+      ]
+    },
+    {
+      "id": "zig",
+      "display": "Zig",
+      "extensions": [
+        ".zig"
+      ],
+      "comment": "//",
+      "paradigm": "imperative, systems, compile-time metaprogramming",
+      "typing": "static, strong; explicit error unions (`!T`)",
+      "memory": "manual with explicit allocators passed in; no hidden allocations, no GC",
+      "concurrency": "std.Thread, std.Thread.Mutex; async was removed from the language and is being redesigned",
+      "errors": "error unions with `try`/`catch`; `unreachable` for impossible cases (UB in release-fast)",
+      "package_manager": "zig build with build.zig.zon",
+      "test_runner": "zig build test; `test` blocks in source",
+      "formatter": "zig fmt",
+      "build": "zig build / zig build-exe",
+      "idioms": [
+        "pass an allocator explicitly instead of allocating globally",
+        "`defer`/`errdefer` for cleanup",
+        "comptime instead of macros",
+        "explicit integer widths (u8, i32) chosen for the data"
+      ],
+      "pitfalls": [
+        "release-fast turns safety checks off, so an out-of-bounds access is silent corruption",
+        "`defer` inside a loop runs at scope end, not per iteration",
+        "allocator lifetime must outlive every allocation made from it",
+        "integer overflow panics in debug and wraps in release-fast",
+        "C interop types (c_int, c_long) differ per platform and are not fixed-width"
+      ],
+      "release": {
+        "version": "0.17.1",
+        "released": "2026-11-02",
+        "source": "https://ziglang.org/download/"
+      },
+      "recent_changes": [
+        "0.17.1 (2026-11-02) is the latest stable release",
+        "0.18.0-dev builds are published continuously from master"
+      ]
+    }
+  ]
+}

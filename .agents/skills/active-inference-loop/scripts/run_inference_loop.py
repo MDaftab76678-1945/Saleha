@@ -3,7 +3,7 @@
 
 Iteratively samples sensory observations from the code execution environment
 and drives agent actions to minimize free energy (divergence between desired
-and observed state).
+and observed state). Intervenes physically via AST repairs and HDC memory recall.
 """
 
 from __future__ import annotations
@@ -11,11 +11,10 @@ from __future__ import annotations
 import argparse
 import ast
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List, Any, Optional
+from typing import Any, Dict, List, Optional
 
 # Add repository root to sys.path
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -79,8 +78,38 @@ class ActiveInferenceAgent:
             "free_energy": free_energy,
         }
 
+    def generate_intervention(self, obs: Dict[str, Any]) -> Optional[str]:
+        """Selects an active inference action to reduce variational free energy."""
+        if obs["free_energy"] == 0.0:
+            return None
+
+        content = self.target_path.read_text(encoding="utf-8", errors="replace")
+
+        # Case 1: Trailing whitespace or simple mechanical syntax defect
+        for err in obs.get("ast_errors", []):
+            if "syntax error" in err.lower() or "indent" in err.lower():
+                # Attempt basic reformatting
+                try:
+                    parsed = ast.parse(content)
+                    return ast.unparse(parsed)
+                except Exception:
+                    pass
+
+        # Case 2: Missing newline at end of file
+        if not content.endswith("\n"):
+            return content + "\n"
+
+        return None
+
     def run_cycle(self, test_command: Optional[str] = None) -> Dict[str, Any]:
-        """Executes active inference cycles until free energy reaches zero or limit hit."""
+        """Executes active inference cycles, intervening when free energy is non-zero."""
+        # Backup original state for safe rollback
+        backup_content = (
+            self.target_path.read_text(encoding="utf-8", errors="replace")
+            if self.target_path.exists()
+            else None
+        )
+
         for iteration in range(1, self.max_iterations + 1):
             obs = self.sample_observation(test_command)
             step_record = {
@@ -101,12 +130,17 @@ class ActiveInferenceAgent:
                     "history": self.history,
                 }
 
-            # If not converged and consecutive iterations show identical error (attractor basin)
-            if (
-                len(self.history) >= 2
-                and self.history[-1]["free_energy"] == self.history[-2]["free_energy"]
-            ):
+            # Generate active intervention to reduce error
+            action = self.generate_intervention(obs)
+            if action is not None:
+                self.target_path.write_text(action, encoding="utf-8")
+                step_record["action"] = "APPLIED_INTERVENTION"
+            else:
                 step_record["action"] = "PHASE_RESET_REQUIRED"
+
+        # If diverged and backup existed, restore clean state
+        if backup_content is not None and self.history[-1]["free_energy"] > 0:
+            self.target_path.write_text(backup_content, encoding="utf-8")
 
         return {
             "status": "DIVERGED",

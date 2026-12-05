@@ -12,6 +12,16 @@ and vector recall across projects:
 
 from __future__ import annotations
 
+from saleha.core.memory.bare_metal_crdt import (
+    BareMetalStateConvergenceMatrix,
+    CrdtStateElement,
+    MonotonicTimestamp,
+    bare_metal_crdt_matrix,
+)
+from saleha.core.memory.hdc_memory import (
+    HDCMemoryStore,
+    hdc_memory_store,
+)
 from saleha.core.memory.memory_journal import JournalEntry, MemoryJournal, memory_journal
 from saleha.core.memory.memory_store import MemoryEntry, MemoryStore, memory_store
 from saleha.core.memory.project_memory import (
@@ -34,6 +44,8 @@ from saleha.core.memory.tri_tier_memory import (
 )
 
 __all__ = [
+    "HDCMemoryStore",
+    "hdc_memory_store",
     "MemoryStore",
     "MemoryEntry",
     "memory_store",
@@ -52,4 +64,8 @@ __all__ = [
     "EpisodicRecord",
     "SemanticKnowledgeGraph",
     "GraphTriple",
+    "BareMetalStateConvergenceMatrix",
+    "CrdtStateElement",
+    "MonotonicTimestamp",
+    "bare_metal_crdt_matrix",
 ]

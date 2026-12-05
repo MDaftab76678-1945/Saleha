@@ -11,6 +11,8 @@ Performs sandboxed counterfactual interventions:
 from __future__ import annotations
 
 import ast
+import contextlib
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -45,7 +47,7 @@ class CausalInterventionalDebugger:
     causes the assertion failure to flip to green without unintended side effects.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         pass
 
     def diagnose_expression_failure(
@@ -294,8 +296,8 @@ class CausalInterventionalDebugger:
     def _perturb_numeric(self, value: int | float) -> List[Any]:
         """Generate numeric perturbation candidates."""
         if isinstance(value, int):
-            return [0, 1, -1, value + 1, value - 1, value * 2]
-        return [0.0, 1.0, -1.0, value + 0.1, value - 0.1, value * 2.0]
+            return [0, 1, -1, -value, value + 1, value - 1, value * 2]
+        return [0.0, 1.0, -1.0, -value, value + 0.1, value - 0.1, value * 2.0]
 
     def _perturb_sequence(self, value: list | dict | str) -> List[Any]:
         """Generate sequence / collection perturbation candidates."""
@@ -334,6 +336,252 @@ class CausalInterventionalDebugger:
             if p != value and p not in candidates:
                 candidates.append(p)
         return candidates
+
+    def _run_test_in_namespace(self, code: str, test_code: str) -> bool:
+        """Executes code + test_code in a clean namespace and returns True if no assertion/exception fails."""
+        try:
+            ns: Dict[str, Any] = {}
+            exec(compile(code, "<cand>", "exec"), ns)  # saleha: allow-exec -- safe in-memory AST verification
+            exec(compile(test_code, "<test>", "exec"), ns)  # saleha: allow-exec -- safe in-memory AST verification
+            return True
+        except Exception:
+            return False
+
+    def _try_binop_mutation(self, tree: ast.AST, test_code: str) -> Optional[CausalDiagnosis]:
+        """Tests binary operator perturbations."""
+        bin_mutations: List[Tuple[type, type, str, str]] = [
+            (ast.Sub, ast.Add, "-", "+"),
+            (ast.Add, ast.Sub, "+", "-"),
+            (ast.Mult, ast.Div, "*", "/"),
+            (ast.Div, ast.Mult, "/", "*"),
+            (ast.FloorDiv, ast.Div, "//", "/"),
+        ]
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.BinOp):
+                continue
+            orig_op_type = type(node.op)
+            for src_t, dst_t, old_s, new_s in bin_mutations:
+                if orig_op_type is not src_t:
+                    continue
+                node.op = dst_t()
+                mutated_code = ast.unparse(tree)
+                node.op = orig_op_type()
+                if self._run_test_in_namespace(mutated_code, test_code):
+                    line = getattr(node, "lineno", 1)
+                    return CausalDiagnosis(
+                        root_cause_variable=f"binary operator '{old_s}' at line {line}",
+                        causal_effect_score=1.0,
+                        counterfactual_flips=[
+                            CounterfactualFlip(
+                                variable_name=f"line_{line}_binop",
+                                original_value=old_s,
+                                intervened_value=new_s,
+                                flipped_outcome=True,
+                                explanation=f"do(Op = '{new_s}') flips all failing assertions to PASSED",
+                            )
+                        ],
+                        suggested_patch_concept=f"Replace '{old_s}' with '{new_s}' at line {line}",
+                        is_causally_proven=True,
+                        details=f"Counterfactual operator intervention do(Op = '{new_s}') resolved all test failures.",
+                    )
+        return None
+
+    def _try_cmpop_mutation(self, tree: ast.AST, test_code: str) -> Optional[CausalDiagnosis]:
+        """Tests comparison operator perturbations."""
+        cmp_mutations: List[Tuple[type, type, str, str]] = [
+            (ast.Gt, ast.GtE, ">", ">="),
+            (ast.GtE, ast.Gt, ">=", ">"),
+            (ast.Lt, ast.LtE, "<", "<="),
+            (ast.LtE, ast.Lt, "<=", "<"),
+            (ast.Eq, ast.NotEq, "==", "!="),
+            (ast.NotEq, ast.Eq, "!=", "=="),
+            (ast.Gt, ast.Lt, ">", "<"),
+            (ast.Lt, ast.Gt, "<", ">"),
+        ]
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Compare):
+                continue
+            for idx, op in enumerate(node.ops):
+                orig_cmp_type = type(op)
+                for src_t, dst_t, old_s, new_s in cmp_mutations:
+                    if orig_cmp_type is not src_t:
+                        continue
+                    node.ops[idx] = dst_t()
+                    mutated_code = ast.unparse(tree)
+                    node.ops[idx] = orig_cmp_type()
+                    if self._run_test_in_namespace(mutated_code, test_code):
+                        line = getattr(node, "lineno", 1)
+                        return CausalDiagnosis(
+                            root_cause_variable=f"comparison operator '{old_s}' at line {line}",
+                            causal_effect_score=1.0,
+                            counterfactual_flips=[
+                                CounterfactualFlip(
+                                    variable_name=f"line_{line}_cmpop",
+                                    original_value=old_s,
+                                    intervened_value=new_s,
+                                    flipped_outcome=True,
+                                    explanation=f"do(Cmp = '{new_s}') flips all failing assertions to PASSED",
+                                )
+                            ],
+                            suggested_patch_concept=f"Replace '{old_s}' with '{new_s}' at line {line}",
+                            is_causally_proven=True,
+                            details=f"Counterfactual comparison intervention do(Cmp = '{new_s}') resolved all test failures.",
+                        )
+        return None
+
+    def diagnose_from_ast_operator_intervention(
+        self,
+        candidate_code: str,
+        test_code: str,
+    ) -> Optional[CausalDiagnosis]:
+        """Tests counterfactual operator interventions on the candidate AST to isolate faulty operators."""
+        try:
+            tree = ast.parse(candidate_code)
+        except Exception:
+            return None
+
+        if self._run_test_in_namespace(candidate_code, test_code):
+            return None
+
+        bin_diag = self._try_binop_mutation(tree, test_code)
+        if bin_diag is not None:
+            return bin_diag
+
+        return self._try_cmpop_mutation(tree, test_code)
+
+    def _extract_test_variables(self, test_ast: ast.AST) -> Dict[str, Any]:
+        """Extracts constant/evaluated variables assigned at module level in test AST."""
+        test_vars: Dict[str, Any] = {}
+        for node in getattr(test_ast, "body", []):
+            if not isinstance(node, ast.Assign):
+                continue
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    with contextlib.suppress(Exception):
+                        test_vars[target.id] = self._eval_node(node.value, test_vars)
+        return test_vars
+
+    def diagnose_assertion_from_test(
+        self,
+        test_code: str,
+        candidate_code: str,
+        error_message: str = "",
+    ) -> CausalDiagnosis:
+        """Diagnoses an assertion failure by combining AST operator and input parameter interventions."""
+        op_diag = self.diagnose_from_ast_operator_intervention(candidate_code, test_code)
+        if op_diag is not None:
+            return op_diag
+
+        try:
+            test_ast = ast.parse(test_code)
+            cand_ast = ast.parse(candidate_code)
+        except Exception as e:
+            if error_message:
+                out_diag = self.diagnose_from_test_output(error_message)
+                if out_diag:
+                    return out_diag
+            return CausalDiagnosis(
+                root_cause_variable="",
+                causal_effect_score=0.0,
+                is_causally_proven=False,
+                details=f"Parsing error: {e}",
+            )
+
+        cand_funcs = {
+            node.name: node
+            for node in ast.walk(cand_ast)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+
+        test_vars = self._extract_test_variables(test_ast)
+
+        for node in ast.walk(test_ast):
+            if not isinstance(node, ast.Assert):
+                continue
+
+            call_diag = self._diagnose_call_assertion(node, cand_funcs, candidate_code, test_vars)
+            if call_diag is not None:
+                return call_diag
+
+            try:
+                expr_str = ast.unparse(node.test)
+                expr_diag = self.diagnose_expression_failure(expr_str, test_vars)
+                if expr_diag.is_causally_proven:
+                    return expr_diag
+            except Exception:
+                pass
+
+        if error_message:
+            out_diag = self.diagnose_from_test_output(error_message)
+            if out_diag:
+                return out_diag
+
+        return CausalDiagnosis(
+            root_cause_variable="",
+            causal_effect_score=0.0,
+            is_causally_proven=False,
+            details="No single parameter or operator intervention resolved the failure.",
+        )
+
+    def _diagnose_call_assertion(
+        self,
+        node: ast.Assert,
+        cand_funcs: Dict[str, Any],
+        candidate_code: str,
+        test_vars: Dict[str, Any],
+    ) -> Optional[CausalDiagnosis]:
+        """Diagnoses assert func(...) == expected."""
+        if not (isinstance(node.test, ast.Compare) and isinstance(node.test.left, ast.Call)):
+            return None
+        call = node.test.left
+        fn_name = getattr(call.func, "id", "")
+        if fn_name not in cand_funcs or len(node.test.comparators) != 1:
+            return None
+
+        target_func = cand_funcs[fn_name]
+        try:
+            expected = self._eval_node(node.test.comparators[0], test_vars)
+            failing_kwargs: Dict[str, Any] = {}
+            for i, arg in enumerate(call.args):
+                if i < len(target_func.args.args):
+                    failing_kwargs[target_func.args.args[i].arg] = self._eval_node(arg, test_vars)
+            for kw in call.keywords:
+                if kw.arg:
+                    failing_kwargs[kw.arg] = self._eval_node(kw.value, test_vars)
+
+            local_ns: Dict[str, Any] = {}
+            exec(compile(candidate_code, "<cand>", "exec"), local_ns)  # saleha: allow-exec -- safe in-memory AST verification
+            fn = local_ns[fn_name]
+            fn_diag = self.diagnose_function_failure(fn, failing_kwargs, expected)
+            if fn_diag.is_causally_proven:
+                return fn_diag
+        except Exception:
+            pass
+        return None
+
+    def diagnose_from_test_output(self, test_output: str) -> Optional[CausalDiagnosis]:
+        """Extracts assertion failures from test runner output and computes causal diagnosis."""
+        m = re.search(r">\s*assert\s+(?P<expr>[^\n]+)", test_output)
+        if not m:
+            return None
+        expr = m.group("expr").strip()
+        state: Dict[str, Any] = {}
+        for line in test_output.splitlines():
+            line_str = line.strip()
+            where_m = re.match(r"(?:E\s+where\s+)?(?P<var>[a-zA-Z_]\w*)\s*=\s*(?P<val>[^\n]+)", line_str)
+            if where_m:
+                vname = where_m.group("var")
+                vraw = where_m.group("val").strip()
+                try:
+                    state[vname] = ast.literal_eval(vraw)
+                except Exception:
+                    pass
+
+        if not state:
+            return None
+
+        diag = self.diagnose_expression_failure(expr, state)
+        return diag if diag.is_causally_proven else None
 
 
 # Global singleton and aliases

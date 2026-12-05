@@ -9,32 +9,28 @@ Emits verified Lean 4 / Mathlib theorems backed by Z3 SMT proofs and cryptograph
 
 from __future__ import annotations
 
-import copy
-import hashlib
 import json
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from saleha.core.research.millennium_os.cegis_engine import (
+    MillenniumCegisEngine,
+)
 from saleha.core.research.millennium_os.contracts import (
-    EvidenceLevel,
     MillenniumDomain,
-    ResearchCandidate,
 )
 from saleha.core.research.millennium_os.cross_domain_mapper import (
     CrossDomainIsomorphismMapper,
 )
-from saleha.core.research.millennium_os.hypothesis_evolution import (
-    EvolvedHypothesis,
-    HypothesisEvolutionEngine,
-    MutationOperator,
-)
-from saleha.core.research.millennium_os.cegis_engine import (
-    CegisSynthesisResult,
-    MillenniumCegisEngine,
-)
 from saleha.core.research.millennium_os.formal_exporter import (
     FormalKernelExporter,
+)
+from saleha.core.research.millennium_os.hypothesis_evolution import (
+    HypothesisEvolutionEngine,
+)
+from saleha.core.swarm.fencing_token import (
+    FencingTokenManager,
 )
 from saleha.core.verification.evidence_graph import (
     EvidenceGraph,
@@ -44,10 +40,6 @@ from saleha.core.verification.evidence_graph import (
 )
 from saleha.core.verification.semantic_bridge import (
     SemanticBridgeCompiler,
-    SemanticBridgeReceipt,
-)
-from saleha.core.swarm.fencing_token import (
-    FencingTokenManager,
 )
 
 

@@ -8,8 +8,6 @@ locally on localhost without cloud APIs, subscriptions, or external CDNs.
 from __future__ import annotations
 
 import json
-import os
-import sys
 from typing import Optional
 
 import click
@@ -43,9 +41,9 @@ def app_create_cmd(prompt: str, name: Optional[str], port: int, no_browser: bool
 
     if not as_json:
         console.print(Panel.fit(
-            f"[bold cyan]🎯 Goal:[/] {prompt}\n"
-            f"[bold cyan]📁 Workspace:[/] {engine.workspace_root}\n"
-            f"[bold cyan]🛡️ Mode:[/] [bold green]100% Local Autonomous App Synthesis[/]",
+            f"[bold cyan] Goal:[/] {prompt}\n"
+            f"[bold cyan] Workspace:[/] {engine.workspace_root}\n"
+            f"[bold cyan][SEC] Mode:[/] [bold green]100% Local Autonomous App Synthesis[/]",
             title="[bold green]Saleha Autonomous App Engine[/]",
             border_style="cyan",
         ))
@@ -80,13 +78,13 @@ def app_create_cmd(prompt: str, name: Optional[str], port: int, no_browser: bool
             f"  • Location   : [dim]{app.directory}[/]\n"
             f"  • Files Built: [green]{len(app.files_created)} files[/] (index.html, style.css, app.js, server.py)\n"
             f"  • Status     : [{'green' if app.running else 'yellow'}]{'RUNNING & LIVE' if app.running else 'SAVED TO DISK'}[/]",
-            title="[bold green]🚀 Live App Ready[/]",
+            title="[bold green] Live App Ready[/]",
             border_style="green",
         ))
     else:
         console.print(Panel(
             f"[bold red]App verification failed:[/] {app.verification_error}",
-            title="[bold red]❌ Synthesis Error[/]",
+            title="[bold red][FAIL] Synthesis Error[/]",
             border_style="red",
         ))
         raise click.exceptions.Exit(1)

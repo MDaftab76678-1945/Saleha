@@ -7,8 +7,8 @@ barriers, and ground-truth verification milestones for all 7 Clay Millennium pro
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from dataclasses import dataclass
+from typing import Any, Dict, List
 
 from saleha.core.research.millennium_os.contracts import MillenniumDomain, ProblemStatus
 

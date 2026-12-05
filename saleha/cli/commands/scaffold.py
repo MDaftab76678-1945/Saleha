@@ -45,10 +45,10 @@ def new_cmd(stack: str, name: str, into: str, force: bool) -> None:
         f"[cyan]{res.project_dir}[/cyan] ({len(res.files_written)} files)"
     )
     if not res.verify_ran:
-        console.print(f"  [yellow]Verification skipped:[/yellow] {res.verify_detail}")
+        console.print(f" [yellow]Verification skipped:[/yellow] {res.verify_detail}")
     elif res.verify_ok:
-        console.print("  [green]Verification passed[/green] (the scaffold builds/tests clean)")
+        console.print(" [green]Verification passed[/green] (the scaffold builds/tests clean)")
     else:
-        console.print("  [bold red]Verification FAILED[/bold red]")
-        console.print(f"  [dim]{res.verify_detail}[/dim]")
+        console.print(" [bold red]Verification FAILED[/bold red]")
+        console.print(f" [dim]{res.verify_detail}[/dim]")
         raise SystemExit(1)

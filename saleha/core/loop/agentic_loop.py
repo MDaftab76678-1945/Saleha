@@ -39,6 +39,19 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple, Union
 
 from saleha.agents.base_agent import AgentResponse
+from saleha.core.loop.lenient_json import (
+    balanced_objects,
+    extract_call_object,
+)
+from saleha.core.loop.lenient_json import (
+    escape_raw_controls as _escape_raw_controls_impl,
+)
+from saleha.core.loop.lenient_json import (
+    loads_lenient as _loads_lenient_impl,
+)
+from saleha.core.loop.lenient_json import (
+    triple_quoted_to_json as _triple_quoted_to_json_impl,
+)
 from saleha.core.platform.path_utils import get_saleha_home, safe_relpath
 from saleha.core.sandbox.bounded_run import run_bounded
 
@@ -254,85 +267,50 @@ def _parse_failed_node_ids(output: str) -> List[str]:
 
 
 def _loads_lenient(payload: str) -> Optional[Dict]:
-    """Parse a model-written JSON object, tolerating raw newlines in strings.
+    """Parse a model-written JSON/dict payload leniently.
 
-    Measured against a real repo bug: a `patch_file` call whose `search` value
-    spanned several source lines was rejected outright, costing a step, because
-    `json.loads` forbids a literal newline inside a string and the model wrote
-    exactly what it saw in the file:
-
-        {"tool": "patch_file", "args": {"search": "if total is None:
-                total = 0
-        ", ...}}                                    -> JSONDecodeError
-
-    The same call with `\\n` escapes parses fine. Multi-line `search` text is
-    the natural shape for the one tool that matters most here, so rejecting it
-    penalises the model for being literal rather than for being wrong. Strict
-    parsing is tried first and this only runs as a fallback, so a well-formed
-    payload is never reinterpreted.
+    Implemented once in `saleha.core.loop.lenient_json` so the agent loop and
+    the tool-calling dispatcher cannot drift apart in what they accept.
     """
-    if not payload:
-        return None
-    try:
-        parsed = json.loads(payload)
-        return parsed if isinstance(parsed, dict) else None
-    except json.JSONDecodeError:
-        pass
-    for candidate in (payload, _triple_quoted_to_json(payload)):
-        try:
-            parsed = json.loads(_escape_raw_controls(candidate))
-        except json.JSONDecodeError:
-            continue
-        if isinstance(parsed, dict):
-            return parsed
-    return None
-
-
-# A Python triple-quoted value where JSON wants a string. Measured
-# (qwen2.5-coder:3b, `saleha fix` on a real bug): four replies in a row
-# were `"search": """def discount(...):\n    """Docstring."""\n ..."""`, the
-# run hit the parse-retry limit and ended with nothing fixed. The closing
-# quotes are the ones followed by the next key or the closing brace, so a
-# docstring inside the value does not end it early.
-_TRIPLE_QUOTED_VALUE = re.compile(
-    r':\s*"""(.*?)"""(?=\s*(?:,\s*"[A-Za-z_]\w*"\s*:|\}))', re.DOTALL)
+    return _loads_lenient_impl(payload)
 
 
 def _triple_quoted_to_json(payload: str) -> str:
-    return _TRIPLE_QUOTED_VALUE.sub(lambda m: ": " + json.dumps(m.group(1)), payload)
+    """Turn a triple-quoted value where JSON wants a string (see lenient_json)."""
+    return _triple_quoted_to_json_impl(payload)
 
 
 def _escape_raw_controls(payload: str) -> str:
-    """Escape newlines and tabs that sit inside a double-quoted string.
+    """Escape newlines/tabs that sit inside a double-quoted string."""
+    return _escape_raw_controls_impl(payload)
 
-    Quote state is tracked so separators between fields are left untouched.
+
+def _parse_defect_hint(raw: str) -> str:
+    """Name the specific structural defect in an unparseable reply.
+
+    Measured (pass 149, `saleha fix` on a three-line bug): the retry text was
+    generic, so qwen3.5:9b sent four structurally identical malformed blocks
+    and the run ended having changed nothing. A retry that says *what* is
+    wrong with the reply the model just wrote costs nothing and is the only
+    kind of feedback the model can act on within one turn.
     """
-    out: List[str] = []
-    in_string = False
-    escaped = False
-    for ch in payload:
-        if escaped:
-            out.append(ch)
-            escaped = False
-            continue
-        if ch == "\\":
-            out.append(ch)
-            escaped = True
-            continue
-        if ch == '"':
-            in_string = not in_string
-            out.append(ch)
-            continue
-        if in_string and ch == "\n":
-            out.append("\\n")
-            continue
-        if in_string and ch == "\r":
-            continue
-        if in_string and ch == "\t":
-            out.append("\\t")
-            continue
-        out.append(ch)
-    return "".join(out)
+    text = (raw or "").strip()
+    if not text:
+        return "Your reply was empty."
+    fence = re.search(r"```[A-Za-z0-9_\-]*[ \t]*\r?\n?(.*?)```", text, re.DOTALL)
+    payload = fence.group(1).strip() if fence else text
+    if "{" not in payload:
+        return ("Your reply had no JSON object in it at all -- the tool call "
+                "must be a JSON object with a \"tool\" string and an \"args\" "
+                "object.")
+    if not balanced_objects(payload):
+        return ("The JSON object in your reply never closes -- a closing brace "
+                "is missing.")
+    if _loads_lenient_impl(payload) is None and _loads_lenient_impl(balanced_objects(payload)[0]) is None:
+        return ("The object in your block is not valid JSON or a Python dict "
+                "(a trailing comma or an unquoted key is the usual cause).")
+    return ("The object you wrote never named a tool: it needs a \"tool\" "
+            "string and an \"args\" object holding the arguments.")
 
 # Concrete next action to name when a completion claim is rejected for
 # missing a given kind of evidence. Measured on qwen2.5-coder:3b: a
@@ -664,7 +642,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
         "diagnose_causal_fault": '{"file": "<.py file>", "function": "<func name>", "test_code": "<optional reproducer>"}',
         "disassemble_bytecode": '{"path": "<.py file path>", "function": "<optional function name>"}',
         "scale_test_time_search": '{"file": "<.py file path>", "function": "<func name>", "error_feedback": "<optional error trace>"}',
-        "mcts_search": '{"prompt": "<problem description>", "test_code": "<optional python assertions>"}',
+        "mcts_search": '{"prompt": "<problem description>", "test_code": "<optional python assertions>", "file": "<optional file to seed and patch>"}',
         "synthesize_reproducer": '{"goal": "<bug description>", "target_file": "<optional file path>"}',
         "verify_blast_radius": '{"modified_file": "<file that was changed>"}',
         "generate_image": '{"prompt": "<visual description>", "width": <int>, "height": <int>, "format": "png|svg|webp"}',
@@ -706,6 +684,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
                  snn_engine: Optional[Any] = None,
                  enable_prompt_cache_hierarchy: bool = True,
                  enable_experiential_learning: bool = True,
+                 enable_skill_recall: bool = True,
                  enable_grammar_guard: bool = True,
                  enable_sbfl_localization: bool = True,
                  enable_shadow_isolation: bool = False,
@@ -716,6 +695,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
         self.enable_thinking = enable_thinking
         self.enable_prompt_cache_hierarchy = enable_prompt_cache_hierarchy
         self.enable_experiential_learning = enable_experiential_learning
+        self.enable_skill_recall = enable_skill_recall
         self.enable_grammar_guard = enable_grammar_guard
         self.enable_sbfl_localization = enable_sbfl_localization
         self.enable_shadow_isolation = enable_shadow_isolation
@@ -1224,6 +1204,46 @@ Never invent tool outputs. One block per reply. Be efficient."""
         if cargo:
             return (["cargo", "test"], "Cargo.toml present")
 
+        # Java: Maven and Gradle markers. The wrapper wins when present because
+        # it pins the build, falling back to whatever mvn/gradle is on PATH.
+        if read("pom.xml") is not None:
+            import shutil
+            return ([shutil.which("mvn") or "mvn", "test", "-q"], "pom.xml present")
+        gradle_wrapper = next(
+            (name for name in ("gradlew.bat", "gradlew", "gradlew.cmd")
+             if os.path.isfile(os.path.join(root, name))),
+            None,
+        )
+        if gradle_wrapper is not None:
+            return ([os.path.join(root, gradle_wrapper), "test"],
+                    f"{gradle_wrapper} present")
+        if read("build.gradle") is not None or read("build.gradle.kts") is not None:
+            import shutil
+            return ([shutil.which("gradle") or "gradle", "test"],
+                    "build.gradle present")
+
+        # .NET: any project or solution at the root, `dotnet test` covers it.
+        try:
+            dotnet_marker = next(
+                (name for name in os.listdir(root)
+                 if name.endswith((".csproj", ".fsproj", ".vbproj", ".sln"))),
+                None,
+            )
+        except OSError:
+            dotnet_marker = None
+        if dotnet_marker is not None:
+            import shutil
+            return ([shutil.which("dotnet") or "dotnet", "test"],
+                    f"{dotnet_marker} present")
+
+        # Go ships its own test runner and go.mod is the marker that this is a
+        # real Go module. Measured on this box: without this branch a Go repo
+        # reported "no test command found", so no fix could ever be proven.
+        if read("go.mod") is not None:
+            import shutil
+            return ([shutil.which("go") or "go", "test", "./..."],
+                    "go.mod present")
+
         pkg = read("package.json")
         if pkg:
             try:
@@ -1261,9 +1281,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
 
         return (None,
                 "looked for pyproject.toml [tool.pytest.ini_options], pytest.ini, "
-                "tox.ini, setup.cfg [tool:pytest], Cargo.toml, package.json "
-                '"test" script, a tests/ directory, and test_*.py files at the '
-                "root -- none found")
+                "tox.ini, setup.cfg [tool:pytest], Cargo.toml, pom.xml, build.gradle, "
+                "a .csproj/.sln, go.mod, package.json \"test\" script, a tests/ "
+                "directory, and test_*.py files at the root -- none found")
 
     def _tool_run_tests(self, target: str = "") -> str:
         """Run the project's real test suite and report what actually happened.
@@ -1333,6 +1353,16 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 if hint:
                     self.sbfl_hints_injected = getattr(self, "sbfl_hints_injected", 0) + 1
                     output = f"{output}\n\n{hint}"
+            except Exception:
+                pass
+        if proc.returncode != 0:
+            try:
+                from saleha.core.verification.causal_debugger import causal_debugger
+                causal_diag = causal_debugger.diagnose_from_test_output(output)
+                if causal_diag and causal_diag.is_causally_proven:
+                    output = (f"{output}\n\n[Causal Diagnostic Hint] Root cause: "
+                              f"{causal_diag.suggested_patch_concept} (variable '{causal_diag.root_cause_variable}', "
+                              f"ACE: {causal_diag.causal_effect_score:.2f})")
             except Exception:
                 pass
         if hasattr(self, "observation_folder"):
@@ -1593,10 +1623,20 @@ Never invent tool outputs. One block per reply. Be efficient."""
         if not abs_p or not os.path.isfile(abs_p):
             return f"file not found or blocked: {file}"
         try:
-            from saleha.core.verification.causal_debugger import CausalInterventionalDebugger
             import ast
+
+            from saleha.core.verification.causal_debugger import CausalInterventionalDebugger
             debugger = CausalInterventionalDebugger()
             source = open(abs_p, "r", encoding="utf-8", errors="replace").read()
+
+            if test_code:
+                diag = debugger.diagnose_assertion_from_test(test_code, source)
+                if diag.is_causally_proven:
+                    return (
+                        f"Causal fault localized in {function}(): {diag.suggested_patch_concept} "
+                        f"(ACE score {diag.causal_effect_score:.2f}, variable: '{diag.root_cause_variable}'). {diag.details}"
+                    )
+
             tree = ast.parse(source)
             target_func = None
             for node in ast.walk(tree):
@@ -1615,6 +1655,15 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 bool_expr = "True"
 
             failing_state = {arg.arg: 0 for arg in target_func.args.args}
+            if target_func.args.defaults:
+                num_defaults = len(target_func.args.defaults)
+                default_args = target_func.args.args[-num_defaults:]
+                for a, d in zip(default_args, target_func.args.defaults, strict=True):
+                    try:
+                        failing_state[a.arg] = ast.literal_eval(d)
+                    except Exception:
+                        pass
+
             diagnosis = debugger.diagnose_expression_failure(bool_expr, failing_state)
             if diagnosis.is_causally_proven:
                 return (f"Causal fault localized in {function}(): "
@@ -1682,21 +1731,33 @@ Never invent tool outputs. One block per reply. Be efficient."""
         except Exception as e:
             return f"test-time search error: {e}"
 
-    def _tool_mcts_search(self, prompt: str, test_code: str = "") -> str:
+    def _tool_mcts_search(self, prompt: str, test_code: str = "", file: str = "") -> str:
         """Execute Monte Carlo Tree Search across candidate branches with ground-truth test execution."""
         from saleha.core.loop.mcts_search_engine import mcts_search_engine
         try:
             target_model = getattr(self.agent, "model_name", None) or "qwen2.5-coder:3b"
+            seed = None
+            abs_p = None
+            if file:
+                abs_p = self._safe_path(file)
+                if abs_p and os.path.isfile(abs_p):
+                    seed = open(abs_p, "r", encoding="utf-8", errors="replace").read()
+
             res = mcts_search_engine.search(
                 prompt,
                 test_suite=test_code if test_code else None,
                 num_branches=4,
                 model=target_model,
+                seed_code=seed,
             )
             if res.verified_clean:
+                patch_note = ""
+                if abs_p and self.allow_write:
+                    _write_text(abs_p, res.winner_code)
+                    patch_note = f" Winning patch applied to {file}."
                 return (
                     f"MCTS search SUCCESS ({res.search_duration_ms:.1f}ms): verified clean winner "
-                    f"({res.passed_branches_count}/{res.total_branches_explored} passed):\n"
+                    f"({res.passed_branches_count}/{res.total_branches_explored} passed):{patch_note}\n"
                     f"```python\n{res.winner_code}\n```"
                 )
             return (
@@ -2812,7 +2873,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
                             "scout_symbols", "find_importers",
                             "goto_definition", "find_references", "inspect_symbol",
                             "get_document_symbols", "diagnose_causal_fault",
-                            "disassemble_bytecode", "scale_test_time_search")
+                            "disassemble_bytecode")
         # Last region the tools actually located (path, start, end), from
         # get_file_outline or find_symbols. A rejection that says "read the
         # exact lines" is useless if the model has to invent the numbers --
@@ -2870,6 +2931,32 @@ Never invent tool outputs. One block per reply. Be efficient."""
         notes = _project_notes(self.root_dir)
         notes_section = (f"## Project notes (from {PROJECT_NOTES_FILE} in this repo)\n{notes}\n\n"
                          if notes else "")
+        # The active Digital DNA becomes part of the prompt, so a promoted
+        # genome changes behaviour instead of sitting inert on disk.
+        from saleha.core.identity.runtime import dna_prompt_section
+        dna_section = dna_prompt_section(self.root_dir)
+        # Core semantics of the languages this task actually touches, so a
+        # non-Python bug is not patched with Python habits. Empty when nothing
+        # matched, which keeps the prompt byte-identical for the common case.
+        from saleha.core.knowledge import brief_for_goal
+        language_section = brief_for_goal(self.root_dir, goal)
+
+        # Skills distilled from earlier verified runs go back into the
+        # prompt (Hermes-style recall): a lesson learned once is applied on
+        # the next run instead of sitting inert on disk. Matching is
+        # deterministic keyword overlap, no model call. Empty when nothing
+        # matches or no skills exist, which keeps the prompt byte-identical
+        # for the common case.
+        learned_skills_section = ""
+        if self.enable_skill_recall:
+            try:
+                from saleha.core.skills.experiential_synthesizer import recall_skills
+                learned_skills_section = recall_skills(goal)
+                if learned_skills_section:
+                    emit({"step": 0, "action": "skills-recalled",
+                          "observation": _truncate(learned_skills_section, 200)})
+            except Exception:
+                learned_skills_section = ""
 
         # Reproduce before editing, as the strongest SWE-bench agents do: the
         # model sees which assert fails, on which input, before it has read
@@ -2991,7 +3078,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
                     from saleha.core.cognitive.prompt_cache_hierarchy import PromptCacheHierarchy
                     static_sys = system
                     ws_ctx = (
-                        f"{notes_section}## Goal\n{goal}\n\n"
+                        f"{notes_section}{dna_section}{language_section}{learned_skills_section}## Goal\n{goal}\n\n"
                         f"{repro_section}"
                         f"{scout_section}"
                     )
@@ -3013,7 +3100,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
                     last_prefix_key = assembly.prefix_cache_key
                 except Exception:
                     prompt = (
-                        f"{system}\n\n{notes_section}## Goal\n{goal}\n\n"
+                        f"{system}\n\n{notes_section}{dna_section}{language_section}{learned_skills_section}## Goal\n{goal}\n\n"
                         f"{snn_guidance}"
                         f"{repro_section}"
                         f"{checklist_section}"
@@ -3024,7 +3111,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
                     )
             else:
                 prompt = (
-                    f"{system}\n\n{notes_section}## Goal\n{goal}\n\n"
+                    f"{system}\n\n{notes_section}{dna_section}{language_section}{learned_skills_section}## Goal\n{goal}\n\n"
                     f"{snn_guidance}"
                     f"{repro_section}"
                     f"{checklist_section}"
@@ -3470,10 +3557,11 @@ Never invent tool outputs. One block per reply. Be efficient."""
                     return result
 
                 observation = (
-                    "Your reply contained no tool_call or finish block, so "
-                    "nothing ran. Reply with EXACTLY ONE fenced tool_call "
-                    "block and no prose around it, in the format given at the "
-                    "top of this prompt. For example, call list_dir with "
+                    "Your reply contained no usable tool_call block, so "
+                    "nothing ran. " + _parse_defect_hint(raw_content) + " "
+                    "Reply with EXACTLY ONE fenced tool_call block and no "
+                    "prose around it, in the format given at the top of this "
+                    "prompt. For example, call list_dir with "
                     '"path" set to ".". Do not describe what you will do -- '
                     "emit the block itself."
                 )
@@ -3633,8 +3721,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
                         # must then restore that file, not the model's.
                         pre_patch_rel, pre_patch_text = searched_pre or (pre_patch_rel, pre_patch_text)
                     else:
-                        if getattr(self, "hotpath_kernel", None) is not None:
-                            raw_observation = str(self.hotpath_kernel.execute(handler, args))
+                        hotpath = getattr(self, "hotpath_kernel", None)
+                        if hotpath is not None:
+                            raw_observation = str(hotpath.execute(handler, args))
                         else:
                             raw_observation = str(handler(**args))
                     if hasattr(self, "observation_folder"):
@@ -3960,75 +4049,12 @@ Never invent tool outputs. One block per reply. Be efficient."""
             call = parsed_turn.tool_calls[0]
             return call.name, call.arguments
 
-        # 2. Markdown fenced block ```tool_call {...}``` or ```json {...}```
-        m = re.search(r"```(?:tool_call|json)?\s*(\{.*?\})\s*```", text or "", re.DOTALL)
-        data = None
-        if m:
-            data = _loads_lenient(m.group(1))
-        if not data:
-            # Fallback to direct raw JSON object
-            try:
-                data = json.loads(text)
-            except (json.JSONDecodeError, TypeError):
-                data = None
-
-        if not data:
-            # A `tool_call:` YAML block, which qwen3:8b emits verbatim:
-            #
-            #     ```python
-            #     tool_call:
-            #       name: read_file
-            #       arguments: {"path": "src/requests/utils.py"}
-            #     ```
-            #
-            # Measured: the model picks the right tool and the right argument,
-            # but nothing here is a JSON object spanning the call, so neither
-            # the fenced-object branch nor the embedded-object scan below can
-            # recover it and a correct intent is discarded. The `arguments:`
-            # value is already valid JSON on its own, so only the two keys
-            # need lifting out.
-            y_name = re.search(r"^\s*name\s*:\s*['\"]?([\w.\-]+)['\"]?\s*$",
-                               text or "", re.MULTILINE)
-            y_args = re.search(r"^\s*(?:arguments|args)\s*:\s*(\{.*?\})\s*$",
-                               text or "", re.MULTILINE | re.DOTALL)
-            if y_name:
-                y_parsed = _loads_lenient(y_args.group(1)) if y_args else {}
-                data = {"name": y_name.group(1),
-                        "arguments": y_parsed if y_parsed is not None else {}}
-
-        if not data:
-            # Real observed shape: the model explains itself first and emits
-            # a bare (unfenced) JSON object inside the prose, e.g.
-            #   I'll check the file first.
-            #   {"tool": "read_file", "args": {"path": "app.py"}}
-            # The whole reply is not valid JSON, so json.loads(text) above
-            # fails, and there is no fence for the regex to match. Scan for
-            # embedded objects and take the first one that looks like a call
-            # rather than discarding a perfectly good intent.
-            for m2 in re.finditer(r"\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}", text or "", re.DOTALL):
-                try:
-                    cand = json.loads(m2.group(0))
-                except json.JSONDecodeError:
-                    continue
-                if isinstance(cand, dict) and (
-                    "tool" in cand or "name" in cand or "action" in cand
-                    or "tool_call" in cand or "finish" in cand
-                ):
-                    data = cand
-                    break
-
-        if isinstance(data, dict):
-            # Some models (observed: qwen2.5-coder) nest the call one level
-            # deeper as {"tool_call": {"tool": ..., "args": ...}} instead of
-            # the flat shape -- unwrap it rather than treating it as a parse
-            # failure, since the model's intent is otherwise correct.
-            if "tool_call" in data and isinstance(data["tool_call"], dict):
-                data = data["tool_call"]
-            name = data.get("tool") or data.get("name") or data.get("action")
-            args = data.get("args") or data.get("arguments") or data.get("action_input") or {}
-            if name and isinstance(args, dict):
-                return str(name), args
-        return None
+        # 2. Every JSON-ish shape a small model actually writes: a fenced
+        # block (whatever its label), a bare object, a `name:`/`arguments:`
+        # block, a Python dict literal, or the tool name used as the JSON key.
+        # Implemented once in `saleha.core.loop.lenient_json` so the agent loop
+        # and the tool-calling dispatcher accept the same set of replies.
+        return extract_call_object(text or "")
 
 
 def discover_test_command(root_dir: str) -> Tuple[Optional[List[str]], str]:

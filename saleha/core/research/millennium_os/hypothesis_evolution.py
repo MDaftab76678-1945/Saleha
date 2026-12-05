@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import copy
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple
 
+from saleha.core.research.millennium_os.candidate_generator import (
+    CandidateHypothesisGenerator,
+)
 from saleha.core.research.millennium_os.contracts import (
     EvidenceLevel,
     MillenniumDomain,
@@ -21,13 +24,9 @@ from saleha.core.research.millennium_os.contracts import (
 )
 from saleha.core.research.millennium_os.counterexample_hunter import (
     CounterexampleHunter,
-    HunterScanReport,
 )
 from saleha.core.research.millennium_os.cross_domain_mapper import (
     CrossDomainIsomorphismMapper,
-)
-from saleha.core.research.millennium_os.candidate_generator import (
-    CandidateHypothesisGenerator,
 )
 
 
@@ -152,7 +151,9 @@ class HypothesisEvolutionEngine:
 
         # Gate 1: Barrier check for P vs NP
         if candidate.domain == MillenniumDomain.P_VS_NP:
-            from saleha.core.research.millennium_os.engines.complexity_engine import ComplexityEngine
+            from saleha.core.research.millennium_os.engines.complexity_engine import (
+                ComplexityEngine,
+            )
             audit = ComplexityEngine().audit_proof_technique(candidate.strategy, candidate.assumptions)
             if audit.can_resolve_p_vs_np:
                 score += 30.0

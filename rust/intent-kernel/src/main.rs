@@ -115,6 +115,22 @@ enum Commands {
 
     /// Show knowledge base summary
     Knowledge,
+
+    /// Fast Rust workspace CWE & dangerous sink pre-scanner
+    ScanCwe {
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Fast Rust workspace top-level AST/lexical symbol & import indexer
+    IndexSymbols {
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -286,6 +302,36 @@ fn main() -> anyhow::Result<()> {
                         fix.frequency, fix.category, fix.error_message
                     );
                 }
+            }
+        }
+
+        Commands::ScanCwe { root, json } => {
+            let report = security::scan_workspace_cwes(&root);
+            if json {
+                println!("{}", serde_json::to_string(&report)?);
+            } else {
+                println!(
+                    "Rust scan: {} python files in {} us ({} findings across {} files)",
+                    report.files_scanned,
+                    report.elapsed_us,
+                    report.findings.len(),
+                    report.hit_files.len()
+                );
+            }
+        }
+
+        Commands::IndexSymbols { root, json } => {
+            let report = repo_index::index_workspace(&root);
+            if json {
+                println!("{}", serde_json::to_string(&report)?);
+            } else {
+                println!(
+                    "Rust index: {} files, {} defs, {} classes in {} us",
+                    report.files_indexed,
+                    report.total_defs,
+                    report.total_classes,
+                    report.elapsed_us
+                );
             }
         }
     }

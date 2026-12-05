@@ -8,7 +8,6 @@ import unittest
 
 from saleha.core.cognitive.atomic_ast_tokenizer import (
     AtomicASTMicroTokenizer,
-    MicroToken,
     Opcode,
 )
 

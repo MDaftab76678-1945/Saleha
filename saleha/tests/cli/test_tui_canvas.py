@@ -46,6 +46,7 @@ class TUICanvasTests(unittest.TestCase):
 
     def test_start_tui_canvas_interactive_commands(self):
         from unittest.mock import MagicMock
+
         from saleha.cli.tui_canvas import start_tui_canvas
 
         mock_console = MagicMock()

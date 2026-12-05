@@ -27,3 +27,6 @@ personas. `tests/` = suite. `contracts/` = on-chain, not wired to the loop.
    wrong answer gets caught by the next reader, a fake pass is built not to be.
 3. Prove a claim by running it; check where its ground truth came from.
 4. Run `preflight_lint.py` after editing -- it is the commit gate.
+5. Non-Python work: the loop already receives that language's core semantics
+   (`core/knowledge/data/languages.json`). `saleha lang brief <file>` prints it;
+   a version there without a source URL is a bug, never a guess.

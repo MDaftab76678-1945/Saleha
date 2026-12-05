@@ -52,6 +52,7 @@ _OTHER_FAILED = [
 ]
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 from saleha.core.platform.path_utils import get_saleha_home
+
 DATASET = os.environ.get("SALEHA_FIX_DATASET", str(get_saleha_home() / "proven_fixes.jsonl"))
 
 

@@ -5,6 +5,7 @@ Unit tests for Saleha Nanosecond Adaptive Hotpath Kernel and Lock-Free Ring Buff
 from __future__ import annotations
 
 import time
+
 from saleha.core.loop.nanosecond_adaptive_kernel import (
     NanosecondAdaptiveKernel,
     NanosecondRingBuffer,

@@ -142,7 +142,7 @@ def main():
         data_collator=DataCollatorForSeq2Seq(tokenizer=tokenizer, pad_to_multiple_of=8),
     )
 
-    console.print(f"\n🔥 [bold white on blue] STARTING 3-EPOCH REAL GPU TRAINING ON ALL 5 LEADERBOARD DOMAINS... [/]\n")
+    console.print("\n🔥 [bold white on blue] STARTING 3-EPOCH REAL GPU TRAINING ON ALL 5 LEADERBOARD DOMAINS... [/]\n")
     start_time = time.time()
     train_result = trainer.train()
     training_time = round(time.time() - start_time, 2)
@@ -166,7 +166,7 @@ def main():
 
     summary_panel = f"""[bold]Master Checkpoint:[/] [green]{output_dir}[/]
 [bold]Final Loss Achieved:[/] [green]{train_result.metrics.get('train_loss', 0.0):.4f}[/]
-[bold]Total Optimization Steps:[/] [yellow]{train_result.global_step} Steps (3.0 Epochs)[/]
+[bold]Total Optimization Steps:[/] [yellow]{train_result.global_step} Steps (3.0 Epochs, {training_time}s)[/]
 [bold]Status:[/] [bold white on green] ALL 5 ARTIFICIAL ANALYSIS LEADERBOARD DOMAINS PHYSICALLY TRAINED ON GPU [/]"""
     console.print(Panel(summary_panel, title="[bold green]Real Physical Checkpoint Verified[/]", border_style="green"))
 

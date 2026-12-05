@@ -349,7 +349,6 @@ class FreeTierRouter(ModelProvider):
         """(hops to try now, human-readable reasons the others were skipped)."""
         hops: List[RouteHop] = []
         skipped: List[str] = []
-        now = self._now()
         for provider in self._provider_source():
             name = getattr(provider, "provider_name", "cloud")
             for model in models_for(provider, requested_model):

@@ -231,6 +231,53 @@ def second():
             self.assertIn("summary", payload)
             self.assertEqual(payload["summary"]["total_classes"], 1)
 
+    def test_polyglot_rust_typescript_indexing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            rs_file = os.path.join(tmpdir, "lib.rs")
+            with open(rs_file, "w", encoding="utf-8") as f:
+                f.write("pub struct KernelConfig {\n    pub workers: usize,\n}\npub fn start_kernel() {\n}\n")
+
+            ts_file = os.path.join(tmpdir, "app.ts")
+            with open(ts_file, "w", encoding="utf-8") as f:
+                f.write("export class AgentStudio {}\nexport function renderUI() {}\n")
+
+            go_file = os.path.join(tmpdir, "main.go")
+            with open(go_file, "w", encoding="utf-8") as f:
+                f.write("package main\ntype Dispatcher struct {}\nfunc RunService() {}\n")
+
+            indexer = CodebaseIndexer(root_dir=tmpdir)
+            files = indexer.scan()
+            self.assertIn("lib.rs", files)
+            self.assertIn("app.ts", files)
+            self.assertIn("main.go", files)
+
+            # Symbol map checks
+            self.assertIn("KernelConfig", files["lib.rs"].classes)
+            self.assertIn("start_kernel", files["lib.rs"].functions)
+            self.assertIn("AgentStudio", files["app.ts"].classes)
+            self.assertIn("renderUI", files["app.ts"].functions)
+            self.assertIn("Dispatcher", files["main.go"].classes)
+            self.assertIn("RunService", files["main.go"].functions)
+
+            self.assertEqual(indexer.find_symbol("start_kernel"), ["lib.rs"])
+            self.assertEqual(indexer.find_symbol("AgentStudio"), ["app.ts"])
+            self.assertEqual(indexer.find_symbol("RunService"), ["main.go"])
+
+    def test_smart_patcher_polyglot_syntax_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            rs_file = os.path.join(tmpdir, "kernel.rs")
+            with open(rs_file, "w", encoding="utf-8") as f:
+                f.write("pub fn run() {}\n")
+
+            # Valid update
+            res_ok = SmartPatcher.apply_patch(rs_file, "pub fn run() -> i32 { 42 }\n")
+            self.assertTrue(res_ok["success"])
+
+            # Broken syntax update should be rejected
+            res_err = SmartPatcher.apply_patch(rs_file, "pub fn broken( { invalid\n")
+            self.assertFalse(res_err["success"])
+            self.assertIn("syntax error", res_err["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

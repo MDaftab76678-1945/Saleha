@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import ast
 import http.server
-import json
 import os
 import re
 import socket
@@ -23,9 +22,7 @@ import time
 import webbrowser
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
-
-from saleha.core.platform.path_utils import get_saleha_home
+from typing import Any, Dict, List, Optional
 
 
 @dataclass

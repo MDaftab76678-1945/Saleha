@@ -90,6 +90,13 @@ from saleha.core.swarm.emergence_detector import (
     emergence_detector,
 )
 from saleha.core.swarm.gnn_emergence_bridge import GNNEmergenceBridge
+from saleha.core.swarm.octopus_unified_mesh import (
+    ArmHypothesis,
+    ArmRole,
+    OctopusCentralMind,
+    OctopusConsensusOutcome,
+    RadialArmBrain,
+)
 from saleha.core.swarm.pbft_consensus_bridge import PBFTConsensusBridge
 from saleha.core.swarm.team_orchestrator import (
     TeamOrchestrator,
@@ -152,4 +159,9 @@ __all__ = [
     "SwarmSelfPlaySummary",
     "CurriculumLevelController",
     "RewardAggregator",
+    "ArmRole",
+    "ArmHypothesis",
+    "OctopusConsensusOutcome",
+    "RadialArmBrain",
+    "OctopusCentralMind",
 ]

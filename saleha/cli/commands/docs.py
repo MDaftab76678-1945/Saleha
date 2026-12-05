@@ -98,9 +98,9 @@ def doc_gen_cli_cmd(target_dir: str, output: Optional[str]):
     console.print(f'\n[bold cyan]Autonomous Doc Generator — Scanning:[/] [yellow]{target_dir}[/]\n')
     spec = doc_generator.scan_and_generate_docs(target_dir)
     console.print(f'[bold green]Documentation Synthesized in {spec.generation_time_ms}ms![/bold green]')
-    console.print(f'  Modules Scanned : {len(spec.modules_found)}')
-    console.print(f'  Classes Found   : {spec.total_classes}')
-    console.print(f'  Public Functions: {spec.total_functions}\n')
+    console.print(f' Modules Scanned : {len(spec.modules_found)}')
+    console.print(f' Classes Found   : {spec.total_classes}')
+    console.print(f' Public Functions: {spec.total_functions}\n')
     if output:
         out_path = Path(output)
         out_path.parent.mkdir(parents=True, exist_ok=True)

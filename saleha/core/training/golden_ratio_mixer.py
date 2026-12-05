@@ -20,7 +20,7 @@ import struct
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Set, Tuple
 
 THINK_RE = re.compile(r"^<think>\s*(.*?)\s*</think>\s*(.*)$", re.DOTALL)
 CODE_FENCE_RE = re.compile(r"```(?:python)?\n(.*?)```", re.DOTALL)

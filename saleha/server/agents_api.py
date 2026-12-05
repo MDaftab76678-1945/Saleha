@@ -12,7 +12,12 @@ from __future__ import annotations
 import urllib.parse
 from typing import Any, Dict, Optional
 
-from saleha.core.platform.agent_store import AgentStore, AgentStoreError, markdown_of, profile_detail
+from saleha.core.platform.agent_store import (
+    AgentStore,
+    AgentStoreError,
+    markdown_of,
+    profile_detail,
+)
 from saleha.core.skills.custom_tools import CustomToolError, CustomToolStore, HttpToolSpec
 
 _tool_store: Optional[CustomToolStore] = None

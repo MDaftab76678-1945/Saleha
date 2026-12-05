@@ -13,10 +13,7 @@ from __future__ import annotations
 
 import ast
 import json
-import tempfile
 from pathlib import Path
-
-import pytest
 
 from saleha.core.rsi.rsi_engine import (
     ConstantFoldingTransformer,

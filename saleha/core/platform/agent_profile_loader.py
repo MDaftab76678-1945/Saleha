@@ -100,7 +100,11 @@ class AgentProfileRegistry:
     def _load_dir(self, target_dir: str, source: str) -> None:
         if not os.path.isdir(target_dir):
             return
-        for filename in sorted(os.listdir(target_dir)):
+        try:
+            files = sorted(os.listdir(target_dir))
+        except OSError:
+            return
+        for filename in files:
             if filename.startswith("agent_") and filename.endswith(".md"):
                 file_path = os.path.join(target_dir, filename)
                 try:

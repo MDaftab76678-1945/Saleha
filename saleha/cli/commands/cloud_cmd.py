@@ -36,7 +36,7 @@ def key_issue(label: str, calls_per_day: Optional[int], tokens_per_day: Optional
         return
     console.print("[yellow]Copy this key now -- it is not stored in plaintext and "
                   "will not be shown again:[/]")
-    console.print(f"  [bold]{record['key']}[/]")
+    console.print(f" [bold]{record['key']}[/]")
     console.print(f"hash prefix {record['hash_prefix']} · label {record['label']} · "
                   f"{record['calls_per_day']} calls/day · "
                   f"{record['tokens_per_day']} tokens/day")

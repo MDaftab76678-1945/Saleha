@@ -29,7 +29,7 @@ def main():
     if not os.path.exists(adapter_path):
         adapter_path = os.path.abspath("models/saleha_3b_master_adapter")
 
-    console.print(f"📥 Loading Base Model & Merging LoRA Weights on [yellow]NVIDIA GPU[/]...")
+    console.print("📥 Loading Base Model & Merging LoRA Weights on [yellow]NVIDIA GPU[/]...")
     tokenizer = AutoTokenizer.from_pretrained(adapter_path, trust_remote_code=True)
     from transformers import BitsAndBytesConfig
 

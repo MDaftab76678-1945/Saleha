@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import ast
 import json
-import os
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +11,7 @@ from typing import Any, List, Optional
 from unittest.mock import MagicMock, patch
 
 from saleha.agents.base_agent import AgentResponse
-from saleha.core.loop.agentic_loop import AgentLoop, LoopResult
+from saleha.core.loop.agentic_loop import AgentLoop
 
 
 class _ScriptedAgent:
@@ -223,3 +221,53 @@ class AgenticLoopIntegratedAdvancementsTests(unittest.TestCase):
             self.assertIn("Test-time compute SUCCESS", out)
             self.assertIn("Patch applied", out)
             self.assertIn("<=", target_file.read_text(encoding="utf-8"))
+
+    def test_diagnose_causal_fault_with_test_code(self) -> None:
+        calc_file = self.root / "calc_fault.py"
+        calc_file.write_text("def compute(a, b):\n    return a - b\n", encoding="utf-8")
+        loop = AgentLoop(
+            agent=_ScriptedAgent([]),
+            root_dir=str(self.root),
+        )
+        test_code = "assert compute(10, 4) == 14\n"
+        out = loop._tool_diagnose_causal_fault("calc_fault.py", "compute", test_code=test_code)
+        self.assertIn("Causal fault localized in compute()", out)
+        self.assertIn("Replace '-' with '+'", out)
+
+    def test_mcts_search_tool_with_file_patch(self) -> None:
+        calc_file = self.root / "calc_mcts.py"
+        calc_file.write_text("def calc(a, b):\n    return a - b\n", encoding="utf-8")
+        loop = AgentLoop(
+            agent=_ScriptedAgent([]),
+            root_dir=str(self.root),
+            allow_write=True,
+        )
+        test_code = "assert calc(2, 3) == 5\nassert calc(10, 10) == 20\n"
+        out = loop._tool_mcts_search(
+            prompt="Sum two numbers",
+            test_code=test_code,
+            file="calc_mcts.py",
+        )
+        self.assertIn("MCTS search SUCCESS", out)
+        self.assertIn("Winning patch applied to calc_mcts.py", out)
+        self.assertIn("a + b", calc_file.read_text(encoding="utf-8"))
+
+    def test_causal_diagnostic_hint_in_run_tests(self) -> None:
+        mock_proc = MagicMock()
+        mock_proc.returncode = 1
+        mock_proc.stdout = (
+            "def test_index_out_of_bounds():\n"
+            ">       assert index < max_len\n"
+            "E       where index = 5\n"
+            "E       where max_len = 5\n"
+        )
+        mock_proc.stderr = ""
+        loop = AgentLoop(
+            agent=_ScriptedAgent([]),
+            root_dir=str(self.root),
+        )
+        with patch.object(loop, "_discover_test_command", return_value=(["pytest"], "pytest detected")), \
+             patch("saleha.core.loop.agentic_loop.run_bounded", return_value=mock_proc):
+            out = loop._tool_run_tests()
+            self.assertIn("[Causal Diagnostic Hint]", out)
+            self.assertIn("Root cause:", out)

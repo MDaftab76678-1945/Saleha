@@ -110,7 +110,7 @@ class TestMCPManagerWorkspaceLoading(unittest.TestCase):
                 return orig_open(file, *args, **kwargs)
 
             import unittest.mock as mock
-            with mock.patch("os.path.isfile", side_effect=mock_isfile), mock.patch("builtins.open", side_effect=mock_open):
+            with mock.patch("os.path.isfile", side_effect=mock_isfile), mock.patch("builtins.open", side_effect=mock_open), mock.patch("saleha.core.platform.mcp_runtime.DEFAULT_CONFIG_PATH", cfg_path):
                 servers = mgr._load()
                 self.assertIn("community_tool", servers)
                 self.assertEqual(servers["community_tool"].command, "python")

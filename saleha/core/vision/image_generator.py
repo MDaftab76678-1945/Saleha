@@ -10,11 +10,9 @@ Provides physical, zero-fabrication image generation across multiple formats:
 from __future__ import annotations
 
 import hashlib
-import math
-import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Optional, Tuple
 
 
 @dataclass
@@ -99,7 +97,12 @@ class SalehaImageGenerator:
             if fmt == "svg":
                 return self._generate_svg(prompt, resolved_out, width, height, actual_seed)
             else:
-                return self._generate_raster(prompt, resolved_out, fmt, width, height, actual_seed)
+                try:
+                    return self._generate_raster(prompt, resolved_out, fmt, width, height, actual_seed)
+                except ModuleNotFoundError:
+                    # Fallback to vector SVG when raster libraries (e.g. PIL) are not installed
+                    svg_out = resolved_out.with_suffix(".svg")
+                    return self._generate_svg(prompt, svg_out, width, height, actual_seed)
         except Exception as exc:
             return ImageGenerationResult(
                 prompt=prompt,

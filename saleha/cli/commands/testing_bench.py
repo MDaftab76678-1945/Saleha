@@ -35,7 +35,7 @@ def test(code_file: str, as_json: bool) -> None:
     if as_json:
         result = tester.test_code(code)
     else:
-        console.print(Panel.fit(f'[bold cyan]🧪 Testing:[/] {code_file}', title='[bold green]Saleha Tester[/]', border_style='green'))
+        console.print(Panel.fit(f'[bold cyan] Testing:[/] {code_file}', title='[bold green]Saleha Tester[/]', border_style='green'))
         with Progress(SpinnerColumn(), TextColumn('[progress.description]{task.description}'), console=console) as progress:
             progress.add_task('[cyan]Testing code...', total=None)
             result = tester.test_code(code)
@@ -46,9 +46,9 @@ def test(code_file: str, as_json: bool) -> None:
         return
     console.print()
     if result.passed:
-        console.print(Panel('[bold green]✅ PASSED[/] - Code is syntactically correct and secure', border_style='green'))
+        console.print(Panel('[bold green][OK] PASSED[/] - Code is syntactically correct and secure', border_style='green'))
     else:
-        console.print(Panel(f'[bold red]❌ FAILED[/] - {result.error_type}', border_style='red'))
+        console.print(Panel(f'[bold red][FAIL] FAILED[/] - {result.error_type}', border_style='red'))
         # escape(): the reason can contain brackets ("[import-check]") that
         # rich otherwise eats as markup, printing "(pattern: '')".
         from rich.markup import escape
@@ -97,7 +97,7 @@ def benchmark_cmd(model: str, limit: int, dry_run: bool, as_json: bool) -> None:
         click.echo(json.dumps(payload, ensure_ascii=True))
         return
     from rich.table import Table
-    table = Table(title=f'📊 Saleha Benchmark Report — Model: {score.model}', border_style='green')
+    table = Table(title=f' Saleha Benchmark Report — Model: {score.model}', border_style='green')
     table.add_column('Task ID', style='bold cyan')
     table.add_column('Difficulty', style='dim')
     table.add_column('Passed', style='bold')
@@ -111,7 +111,7 @@ def benchmark_cmd(model: str, limit: int, dry_run: bool, as_json: bool) -> None:
         if res['passed'] is None:
             pass_txt = '[dim]not run[/]'
         else:
-            pass_txt = '[green]✅ PASS[/]' if res['passed'] else '[red]❌ FAIL[/]'
+            pass_txt = '[green][OK] PASS[/]' if res['passed'] else '[red][FAIL] FAIL[/]'
         table.add_row(res['task_id'], res['difficulty'], pass_txt, f"{res['latency_sec']}s")
     console.print(table)
 
@@ -125,7 +125,7 @@ def benchmark_cmd(model: str, limit: int, dry_run: bool, as_json: bool) -> None:
             f'rate.[/] {score.total_tasks} task(s) would be attempted.',
             title='[bold yellow]Dry run[/]', border_style='yellow'))
         return
-    console.print(Panel(f'[bold cyan]Model:[/] {score.model}\n[bold cyan]Pass@1 Rate:[/] [bold green]{score.pass_rate}%[/] ({score.passed_tasks}/{score.total_tasks} passed)\n[bold cyan]Average Latency:[/] {score.avg_latency_sec}s per task', title='[bold green]🏆 Benchmark Summary[/]', border_style='green'))
+    console.print(Panel(f'[bold cyan]Model:[/] {score.model}\n[bold cyan]Pass@1 Rate:[/] [bold green]{score.pass_rate}%[/] ({score.passed_tasks}/{score.total_tasks} passed)\n[bold cyan]Average Latency:[/] {score.avg_latency_sec}s per task', title='[bold green] Benchmark Summary[/]', border_style='green'))
 
 @cli.command(name='sandbox-selfcheck')
 @click.option('--limit', '-l', default=None, type=int, help='Limit number of instances')
@@ -220,7 +220,8 @@ def benchmark_local_cmd(model: str, limit: int, preflight: bool,
 
     def _report(outcome):
         mark = '[green]PASS[/]' if outcome.passed else '[red]FAIL[/]'
-        detail = f'  {outcome.error}' if outcome.error else ''
+        err_line = outcome.error.strip().splitlines()[-1] if outcome.error else ''
+        detail = f'  {err_line[:70]}' if err_line else ''
         console.print(f'  {outcome.task_id:<24} {mark}  ({outcome.duration_sec}s){detail}')
 
     run = local_benchmark.run_suite(model=chosen, limit=limit, on_task=_report,
@@ -346,19 +347,19 @@ def resolve_issue_cmd(issue_ref: str, branch: str, auto_pr: bool, test_command: 
     colour = 'green' if res.tests_passed else (
         'red' if res.tests_passed is False else 'yellow')
     console.print(f'[bold {colour}]{res.summary}[/]')
-    console.print(f'  Branch: [cyan]{res.branch_name}[/]')
+    console.print(f' Branch: [cyan]{res.branch_name}[/]')
     if res.diff_result:
-        console.print(f'  Changes: {res.diff_result.change_summary}')
+        console.print(f' Changes: {res.diff_result.change_summary}')
     if res.tests_passed is None:
-        console.print('  Tests: [yellow]not run[/]')
+        console.print(' Tests: [yellow]not run[/]')
     else:
-        console.print(f"  Tests: "
+        console.print(f" Tests: "
                       f"[{'green' if res.tests_passed else 'red'}]"
                       f"{'passed' if res.tests_passed else 'FAILED'}[/]")
     if res.pr_result and res.pr_result.pr_url:
-        console.print(f'  Pull Request: [bold blue]{res.pr_result.pr_url}[/]')
+        console.print(f' Pull Request: [bold blue]{res.pr_result.pr_url}[/]')
     elif res.pr_result:
-        console.print(f'  Status: [yellow]{res.pr_result.message}[/]')
+        console.print(f' Status: [yellow]{res.pr_result.message}[/]')
 
     if res.caveats:
         console.print('\n[bold yellow]Not established by this run:[/]')
@@ -371,6 +372,9 @@ def resolve_issue_cmd(issue_ref: str, branch: str, auto_pr: bool, test_command: 
 
 @cli.command(name='agent-bench')
 @click.option('--model', '-m', default=None, help='Model to benchmark (e.g. qwen2.5-coder:3b, qwen3.5:4b)')
+@click.option('--suite', type=click.Choice(['basic', 'multi-file']), default='basic', show_default=True,
+              help='Benchmark suite: basic (16 repo tasks) or multi-file (8 cross-module hard bugs)')
+@click.option('--octopus', is_flag=True, help='Enable Octopus multi-model test-time search + reproducer verifier')
 @click.option('--limit', '-l', default=None, type=int, help='Limit number of tasks to run')
 @click.option('--max-steps', default=15, type=int, help='Max loop steps per task')
 @click.option('--timeout', default=300, type=int, help='Per-task timeout in seconds')
@@ -378,7 +382,7 @@ def resolve_issue_cmd(issue_ref: str, branch: str, auto_pr: bool, test_command: 
               help='Use TouristSolver fast path before ReAct AgentLoop (matches `saleha agent` default)')
 @click.option('--save-report', default=True, is_flag=True, help='Save report to .saleha/benchmarks/latest.md')
 @click.option('--json', 'as_json', is_flag=True, help='Output report as JSON')
-def agent_bench_cmd(model: Optional[str], limit: Optional[int], max_steps: int,
+def agent_bench_cmd(model: Optional[str], suite: str, octopus: bool, limit: Optional[int], max_steps: int,
                     timeout: int, fast_path: bool, save_report: bool, as_json: bool) -> None:
     """Run Saleha's physical repository benchmark (16 tasks with double-gate hidden tests).
 
@@ -389,14 +393,20 @@ def agent_bench_cmd(model: Optional[str], limit: Optional[int], max_steps: int,
     Example: saleha agent-bench -m qwen2.5-coder:3b
     """
     from saleha.core.harness.agent_bench import AGENT_TASKS, run_bench
+    from saleha.core.harness.multi_file_bench import (
+        MULTI_FILE_HARD_TASKS,
+        run_multi_file_bench,
+        run_octopus_bench,
+    )
     from saleha.core.harness.real_task_bench import DEFAULT_MODEL
 
     chosen_model = model or DEFAULT_MODEL
-    tasks = AGENT_TASKS[:limit] if limit else AGENT_TASKS
+    base_tasks = MULTI_FILE_HARD_TASKS if suite == 'multi-file' else AGENT_TASKS
+    tasks = base_tasks[:limit] if limit else base_tasks
 
     if not as_json:
         console.print(Panel(
-            f"[bold cyan]⚡ SALEHA REPO AGENT BENCHMARK[/bold cyan]\n"
+            f"[bold cyan][FAST] SALEHA REPO AGENT BENCHMARK[/bold cyan]\n"
             f"Model: [bold yellow]{chosen_model}[/] | Tasks: [bold green]{len(tasks)}[/] | Max steps: {max_steps}\n"
             f"[dim]Physical verification: each task is evaluated by hidden pytest suites outside the repo.[/dim]",
             border_style="cyan"
@@ -414,7 +424,7 @@ def agent_bench_cmd(model: Optional[str], limit: Optional[int], max_steps: int,
     table.add_column("Detail", style="dim", width=30)
 
     def on_task(outcome):
-        res_str = "[bold green]✅ PASS[/]" if outcome.solved else "[bold red]❌ FAIL[/]"
+        res_str = "[bold green][OK] PASS[/]" if outcome.solved else "[bold red][FAIL] FAIL[/]"
         claim_str = "[green]Yes[/]" if outcome.agent_claimed else "[dim]No[/]"
         table.add_row(
             outcome.task_id,
@@ -428,16 +438,33 @@ def agent_bench_cmd(model: Optional[str], limit: Optional[int], max_steps: int,
         )
         if not as_json:
             status_msg = f"{outcome.task_id:<24} {'PASS' if outcome.solved else 'FAIL'} ({outcome.seconds}s, steps={outcome.steps}, rollbacks={outcome.rollbacks_executed}, folded={outcome.observations_folded})"
-            console.print(f"  {'[green]✓[/]' if outcome.solved else '[red]✗[/]'} {status_msg}")
+            console.print(f"  {'[green][OK][/]' if outcome.solved else '[red][/]'} {status_msg}")
 
-    report = run_bench(
-        model=chosen_model,
-        tasks=tasks,
-        on_task=on_task,
-        max_steps=max_steps,
-        timeout_sec=float(timeout),
-        use_fast_path=fast_path,
-    )
+    if suite == 'multi-file':
+        report = run_multi_file_bench(
+            model=chosen_model,
+            octopus=octopus,
+            tasks=tasks,
+            on_task=on_task,
+            max_steps=max_steps,
+            timeout_sec=float(timeout),
+            use_fast_path=fast_path,
+        )
+    elif octopus:
+        report = run_octopus_bench(
+            tasks=tasks,
+            on_task=on_task,
+            timeout_sec=float(timeout),
+        )
+    else:
+        report = run_bench(
+            model=chosen_model,
+            tasks=tasks,
+            on_task=on_task,
+            max_steps=max_steps,
+            timeout_sec=float(timeout),
+            use_fast_path=fast_path,
+        )
 
     if as_json:
         payload = {
@@ -481,7 +508,7 @@ def agent_bench_cmd(model: Optional[str], limit: Optional[int], max_steps: int,
         f"• Shadow Rollbacks Executed: [bold cyan]{report.total_rollbacks}[/]\n"
         f"• Folded Observations: [bold cyan]{report.total_observations_folded}[/] ({report.total_tokens_saved} tokens saved)\n"
         f"• Total Time: [dim]{report.total_seconds:.1f}s[/]",
-        title="🏆 Final Report",
+        title=" Final Report",
         border_style=summary_color
     ))
 
@@ -503,7 +530,7 @@ def benchmark_eval_cmd(model: str) -> None:
     Example: saleha benchmark-eval
     """
     from saleha.core.harness.benchmark_harness import BenchmarkHarness
-    console.print(Panel('[bold yellow]📊 Saleha Autonomous Evaluation Benchmark Harness[/bold yellow]', border_style='yellow'))
+    console.print(Panel('[bold yellow] Saleha Autonomous Evaluation Benchmark Harness[/bold yellow]', border_style='yellow'))
     with Progress(SpinnerColumn(), TextColumn('[progress.description]{task.description}'), transient=True) as progress:
         progress.add_task(description='Evaluating benchmark task suite...', total=None)
         harness = BenchmarkHarness(model=model)
@@ -521,7 +548,7 @@ def test_ui_cmd(path: str) -> None:
     from saleha.core.vision.browser_agent import browser_agent
     rep = browser_agent.inspect_file(path)
     col = 'green' if rep.is_ui_valid else 'yellow'
-    console.print(Panel(f'[bold {col}]🌐 Headless Browser DOM & UI Audit: {path}[/bold {col}]\n{rep.summary}', border_style=col))
+    console.print(Panel(f'[bold {col}] Headless Browser DOM & UI Audit: {path}[/bold {col}]\n{rep.summary}', border_style=col))
 
 @cli.command(name='swebench-eval')
 def swebench_eval_cmd() -> None:
@@ -532,7 +559,7 @@ def swebench_eval_cmd() -> None:
     """
     from saleha.core.harness.swebench_runner import swebench_runner
     rep = swebench_runner.run_benchmark_suite()
-    console.print(Panel(f'[bold cyan]📊 SWE-Bench Benchmark Scorecard[/bold cyan]\n{rep.summary}', border_style='cyan'))
+    console.print(Panel(f'[bold cyan] SWE-Bench Benchmark Scorecard[/bold cyan]\n{rep.summary}', border_style='cyan'))
 
 @cli.command('solve-issue')
 @click.argument('issue_description')
@@ -540,7 +567,7 @@ def swebench_eval_cmd() -> None:
 def solve_issue_cli_cmd(issue_description: str, repo: str) -> None:
     """Autonomously triage, patch, test, and generate a GitHub PR for an issue."""
     from saleha.agents.issue_resolver import issue_resolver
-    console.print(f'\n[bold cyan]🐙 Autonomous Issue Resolver Bot — Target:[/] [white]{repo}[/]')
+    console.print(f'\n[bold cyan] Autonomous Issue Resolver Bot — Target:[/] [white]{repo}[/]')
     console.print(f'[dim]Analyzing issue report: "{issue_description[:60]}..."[/dim]\n')
     plan = issue_resolver.resolve_issue(issue_description, repo_name=repo)
     if plan.success:
@@ -556,8 +583,53 @@ def solve_issue_cli_cmd(issue_description: str, repo: str) -> None:
         console.print(f'  • Suggested Branch: [bold cyan]{plan.branch_name}[/] [dim](not created)[/]')
         console.print(f"  • Security Audit  : {('[green]PASS (0 CVEs)[/]' if plan.security_clean else '[yellow]Hardened[/]')}")
         console.print(f"  • Generated tests : {('[green]passed in sandbox[/]' if plan.tests_passed else '[red]FAILED[/]')}")
-        console.print('  [dim]This repository\'s own test suite was not run.[/]\n')
-        console.print(Panel(plan.pr_body_markdown, title='[bold green]📦 Generated GitHub PR Markdown[/]', border_style='green'))
+        console.print(' [dim]This repository\'s own test suite was not run.[/]\n')
+        console.print(Panel(plan.pr_body_markdown, title='[bold green] Generated GitHub PR Markdown[/]', border_style='green'))
     else:
-        console.print('[bold red]❌ Failed to resolve issue automatically.[/]')
+        console.print('[bold red][FAIL] Failed to resolve issue automatically.[/]')
+
+
+@cli.command(name='infra-status')
+@click.option('--json', 'as_json', is_flag=True, help='Output runtime discovery as JSON')
+def infra_status_cmd(as_json: bool) -> None:
+    """Inspect local inference stack (Ollama, llama.cpp, vLLM, and GPU VRAM)."""
+    from saleha.core.platform.local_backends import discover_local_runtimes
+
+    data = discover_local_runtimes()
+    if as_json:
+        click.echo(json.dumps(data, ensure_ascii=True, indent=2))
+        return
+    ol = data['ollama']
+    lc = data['llama_cpp']
+    vl = data['vllm']
+    console.print(Panel(
+        f"[bold cyan]Local Inference Stack[/]\n"
+        f"• GPU VRAM: {data['gpu'].get('gpus') or data['gpu'].get('detail')}\n"
+        f"• Ollama  : live={ol['server_live']} models={len(ol['models'])} ({ol['url']})\n"
+        f"• llama.cpp: live={lc['server_live']} cli={bool(lc['llama_cli'])} server_bin={bool(lc['llama_server_bin'])} gguf_conv={lc['gguf_converter_present']}\n"
+        f"• vLLM    : live={vl['server_live']} pkg={vl['python_pkg_installed']} ({vl['server_url']})",
+        title="Saleha Local Inference Infra",
+        border_style="cyan",
+    ))
+
+
+@cli.command(name='train-minimind')
+@click.option('--arch', type=click.Choice(['transformer', 'hybrid']), default='hybrid', show_default=True)
+@click.option('--preset', type=click.Choice(['nano', 'mini', 'small']), default='nano', show_default=True)
+@click.option('--steps', default=20, type=int, show_default=True)
+@click.option('--corpus', default=None, help='Path to .txt/.jsonl/.zip training corpus')
+@click.option('--compare', is_flag=True, help='Benchmark Standard Transformer vs Saleha Hybrid head-to-head')
+def train_minimind_cmd(arch: str, preset: str, steps: int, corpus: Optional[str], compare: bool) -> None:
+    """Pretrain a MiniMind Transformer or Saleha DeltaNet+LaCT Hybrid LM from scratch."""
+    from dataclasses import asdict
+
+    from saleha.core.training.minimind_trainer import compare_architectures, train_minimind
+
+    if compare:
+        res = compare_architectures(preset_name=preset, steps=steps, corpus_path=corpus)
+        click.echo(json.dumps({k: asdict(v) for k, v in res.items()}, indent=2))
+    else:
+        res = train_minimind(arch=arch, preset_name=preset, steps=steps, corpus_path=corpus)
+        click.echo(json.dumps(asdict(res), indent=2))
+
 

@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import pytest
-
 from saleha.core.cognitive.grammar_constrained_engine import (
     ASTGrammarStateMachine,
-    GrammarValidationResult,
 )
 
 

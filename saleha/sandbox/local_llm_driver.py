@@ -147,7 +147,7 @@ class LocalLLMDriver:
         # loop "passed" tasks it never sent to a model.
         return {"error": "no local model answered -- " + "; ".join(failures)}
 
-    async def get_embedding(self, text: str, model: str = "nomic-embed-text") -> List[float]:
+    async def get_embedding(self, text: str, model: str = "qwen3-embedding:0.6b") -> List[float]:
         payload = {"model": model, "prompt": text}
 
         def _call_embed() -> List[float]:

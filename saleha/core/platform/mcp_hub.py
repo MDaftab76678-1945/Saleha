@@ -54,6 +54,7 @@ class UniversalMCPHub:
     SUPPORTED_PLATFORMS = [
         "cursor",
         "claude",
+        "gemini",
         "vscode",
         "windsurf",
         "zed",
@@ -94,16 +95,16 @@ class UniversalMCPHub:
         saleha_executable = sys.executable
         servers_map["saleha"] = {
             "command": saleha_executable,
-            "args": ["-m", "saleha.core.platform.mcp_engine", "serve"]
+            "args": ["-m", "saleha.core.platform.mcp_server"]
         }
 
         config_data: Dict[str, Any] = {}
 
-        if platform == "claude":
+        if platform in ("claude", "gemini"):
             config_data = {
                 "mcpServers": servers_map
             }
-            default_filename = "claude_desktop_config.json"
+            default_filename = "gemini_desktop_mcp.json" if platform == "gemini" else "claude_desktop_config.json"
 
         elif platform == "cursor":
             config_data = {
@@ -253,7 +254,8 @@ class UniversalMCPHub:
             ("aws-kb", "AWS Bedrock Knowledge Base and enterprise semantic cloud search", "npx", ["-y", "mcp-server-aws-kb"], "cloud"),
             ("cloudflare", "Cloudflare DNS, Workers KV, and R2 bucket object manager", "npx", ["-y", "mcp-server-cloudflare"], "cloud"),
             ("obsidian", "Obsidian Markdown personal knowledge vault search and graph link", "npx", ["-y", "mcp-server-obsidian"], "productivity"),
-            ("trello", "Trello Kanban boards, list cards, and team task coordinator", "npx", ["-y", "mcp-server-trello"], "productivity")
+            ("trello", "Trello Kanban boards, list cards, and team task coordinator", "npx", ["-y", "mcp-server-trello"], "productivity"),
+            ("notebooklm", "Google NotebookLM notebook, source, and research assistant MCP server", "notebooklm-mcp", [], "ai")
         ]
 
         for name, desc, cmd, args, cat in server_specs:

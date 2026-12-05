@@ -11,35 +11,32 @@ Validates:
 from __future__ import annotations
 
 import time
+
 import pytest
 
-from saleha.core.verification.evidence_graph import (
-    EvidenceEdge,
-    EvidenceGraph,
-    EvidenceNode,
-    EvidenceNodeType,
-    EvidenceStatus,
+from saleha.core.research.millennium_os.autonomous_prover import (
+    AutonomousConjectureProver,
+)
+from saleha.core.research.millennium_os.contracts import (
+    MillenniumDomain,
+)
+from saleha.core.swarm.dynamic_topology_router import (
+    DynamicTopologyRouter,
+    TopologyType,
 )
 from saleha.core.swarm.fencing_token import (
     FencingToken,
     FencingTokenManager,
     StaleFencingTokenError,
 )
+from saleha.core.verification.evidence_graph import (
+    EvidenceGraph,
+    EvidenceNode,
+    EvidenceNodeType,
+    EvidenceStatus,
+)
 from saleha.core.verification.semantic_bridge import (
-    FormalObligation,
     SemanticBridgeCompiler,
-    SemanticBridgeReceipt,
-)
-from saleha.core.swarm.dynamic_topology_router import (
-    CandidatePath,
-    DynamicTopologyRouter,
-    TopologyType,
-)
-from saleha.core.research.millennium_os.autonomous_prover import (
-    AutonomousConjectureProver,
-)
-from saleha.core.research.millennium_os.contracts import (
-    MillenniumDomain,
 )
 
 

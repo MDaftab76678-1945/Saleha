@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
-from pathlib import Path
 import threading
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 _GNN_DLL: Optional[ctypes.CDLL] = None

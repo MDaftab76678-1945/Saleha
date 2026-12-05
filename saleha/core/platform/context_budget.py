@@ -80,6 +80,13 @@ KNOWN_CONTEXT_WINDOWS = {
     "qwen3.5:4b": 262144,  # read from `ollama show qwen3.5:4b` on this box
     "qwen3.5:9b": 40960,
     "qwen3.5": 262144,
+    # Measured via `ollama show` on this machine:
+    "gemma4:e4b": 131072,
+    "gemma4:31b-cloud": 8192,  # unmeasured cloud alias; keep conservative default
+    "qwen3-vl:4b": 262144,
+    "ministral-3:3b": 262144,
+    "phi4-mini": 131072,
+    "qwen3-embedding:0.6b": 32768,
     "deepseek-coder:6.7b": 16384,
     "deepseek-r1:7b": 32768,
     "deepseek-r1:14b": 65536,

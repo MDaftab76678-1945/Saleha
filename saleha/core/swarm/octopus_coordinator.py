@@ -325,7 +325,9 @@ class OctopusCoordinator:
         def _run_coder() -> Tuple[str, Dict[str, Any]]:
             lower_goal = goal.lower()
             if any(k in lower_goal for k in ("verilog", "vhdl", "hardware circuit", "synthesize circuit", "counter circuit", "fifo circuit", "uart circuit")):
-                from saleha.core.research.silicon_circuit_orchestrator import SiliconCircuitOrchestrator
+                from saleha.core.research.silicon_circuit_orchestrator import (
+                    SiliconCircuitOrchestrator,
+                )
                 orch = SiliconCircuitOrchestrator()
                 des = orch.synthesize_hardware_circuit(spec_goal=goal)
                 code = des.verilog_rtl
@@ -391,7 +393,7 @@ class OctopusCoordinator:
             return f"Generated code ({len(res.code)} chars)", {"code": res.code}
 
         def _run_toolforge() -> Tuple[str, Dict[str, Any]]:
-            from saleha.core.skills.omni_tools import OMNI_TOOLS, register_omni_tools
+            from saleha.core.skills.omni_tools import register_omni_tools
             from saleha.tools.base import tool_registry
             tool_registry.auto_discover()
             register_omni_tools(tool_registry)

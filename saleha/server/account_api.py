@@ -17,7 +17,13 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List, Optional
 
-from saleha.core.platform.user_store import ROLE_ADMIN, ROLE_USER, Session, UserStore, UserStoreError
+from saleha.core.platform.user_store import (
+    ROLE_ADMIN,
+    ROLE_USER,
+    Session,
+    UserStore,
+    UserStoreError,
+)
 
 PROVIDER_KEYS: Dict[str, Dict[str, str]] = {
     "gemini": {"env": "GEMINI_API_KEY", "label": "Google Gemini"},

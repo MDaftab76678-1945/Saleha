@@ -37,7 +37,6 @@ from typing import List, Optional, Tuple
 from saleha.agents.base_agent import AgentResponse, BaseAgent
 from saleha.agents.coder import CoderAgent
 from saleha.agents.tester import TesterAgent
-
 from saleha.core.platform.path_utils import get_saleha_projects_dir
 
 DEFAULT_PROJECTS_DIR = str(get_saleha_projects_dir())

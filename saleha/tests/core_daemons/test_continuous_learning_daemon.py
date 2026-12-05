@@ -10,7 +10,6 @@ from unittest import mock
 from saleha.core.alignment import RLHFStore
 from saleha.core.daemons.continuous_learning_daemon import (
     ContinuousLearningDaemon,
-    DaemonCycleResult,
 )
 
 

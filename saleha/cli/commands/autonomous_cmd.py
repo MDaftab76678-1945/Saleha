@@ -111,3 +111,61 @@ def autonomous_cmd(
     console.print(table)
     console.print(f"\n[bold white]Recommended Test Verification Command:[/] [yellow]{result['recommended_test_command']}[/]")
     console.print("[dim]Cryptographic event logged to .agents/scratch/flight_recorder.jsonl[/]")
+
+
+@cli.command("autopilot")
+@click.argument("workspace", default=".", type=click.Path(exists=True, file_okay=False))
+@click.option(
+    "--goal",
+    "-g",
+    default="Harden security and fix all failing tests",
+    help="Mission goal",
+)
+@click.option("--model", "-m", default="qwen2.5-coder:3b", help="Local Ollama model when reachable")
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    help="Verify in isolated mirror without modifying workspace",
+)
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON mission receipt")
+def autopilot_cmd(
+    workspace: str,
+    goal: str,
+    model: str,
+    dry_run: bool,
+    as_json: bool,
+) -> None:
+    """Autonomously discover, PoC-exploit, harden CWEs, and repair multi-file repos."""
+    import sys
+    from dataclasses import asdict
+
+    from saleha.core.loop.autopilot import SalehaAutopilot
+
+    receipt = SalehaAutopilot(workspace_root=workspace, model=model).run_mission(
+        goal=goal,
+        apply_to_workspace=not dry_run,
+    )
+    if as_json:
+        click.echo(json.dumps(asdict(receipt), indent=2))
+    else:
+        status = (
+            "[bold green]VERIFIED[/bold green]"
+            if receipt.success
+            else "[bold red]FAILED[/bold red]"
+        )
+        console.print(
+            Panel(
+                f"Status: {status} | Duration: {receipt.duration_seconds}s | "
+                f"Model used: {receipt.llm_used}\n"
+                f"Tests exit: {receipt.tests_before_exit} -> {receipt.tests_after_exit} | "
+                f"CWEs: {receipt.cwes_before} -> {receipt.cwes_after} | "
+                f"Red-PoCs fixed: {receipt.pocs_post_passed}/{receipt.pocs_pre_failed}\n"
+                f"Patches applied: {len(receipt.patches_applied)} | "
+                f"SHA256: [dim]{receipt.receipt_sha256[:24]}[/dim]\n{receipt.summary}",
+                title="Saleha Autopilot Mission Receipt",
+                border_style="cyan",
+                safe_box=True,
+            )
+        )
+    if not receipt.success:
+        sys.exit(1)

@@ -8,10 +8,8 @@ import unittest
 
 from saleha.core.cognitive.syntax_code_graph import (
     SCGGraph,
-    SCGNode,
     SCGParser,
 )
-
 
 SAMPLE_CODE = """
 x = 5

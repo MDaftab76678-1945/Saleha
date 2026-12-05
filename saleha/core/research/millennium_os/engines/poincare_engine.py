@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List
 
 
 @dataclass(frozen=True)
@@ -41,7 +41,7 @@ class PoincareBenchmarkEngine:
         t = 0.0
         r_sq = r * r
 
-        for i in range(time_steps):
+        for _i in range(time_steps):
             if r_sq <= 0.01:
                 # Approaching neckpinch / round extinction singularity
                 steps.append(

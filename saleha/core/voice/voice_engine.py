@@ -7,8 +7,11 @@ routes commands to the Autonomous Agent loop, and synthesizes audio responses.
 
 from __future__ import annotations
 
+import importlib.util
+import math
 import os
 import struct
+import tempfile
 import time
 from dataclasses import dataclass
 
@@ -51,37 +54,88 @@ Developer Spoke: "{spoken_text}"
 Respond in a very concise, punchy spoken style (1-2 sentences maximum).
 Explain the action you will take to solve their request."""
 
-        resp = self.agent.think(prompt, complexity_score=0.2)
-        spoken_response = resp.content.strip() if resp.success else f"Understood. Executing {spoken_text}."
+        try:
+            resp = self.agent.think(prompt, complexity_score=0.2)
+        except Exception as exc:
+            return VoiceInteractionResult(
+                recognized_transcript=spoken_text,
+                action_taken="failed",
+                response_text=f"Voice agent execution error: {exc}",
+                duration_sec=round(time.time() - start_t, 3),
+                success=False,
+                audio_output_path="",
+            )
 
-        # Optional audio synthesis simulation
+        if not resp or not resp.success:
+            err_msg = getattr(resp, "error_message", "") or "Voice assistant reasoning failed."
+            return VoiceInteractionResult(
+                recognized_transcript=spoken_text,
+                action_taken="failed",
+                response_text=err_msg,
+                duration_sec=round(time.time() - start_t, 3),
+                success=False,
+                audio_output_path="",
+            )
+
+        spoken_response = resp.content.strip()
+
+        # Real audio synthesis via pyttsx3 when available; fallback to audible acoustic chime
         audio_path = ""
         if simulate_audio:
-            audio_dir = os.path.join(os.path.expanduser("~"), ".saleha", "audio")
-            os.makedirs(audio_dir, exist_ok=True)
+            audio_dir = os.environ.get("SALEHA_AUDIO_DIR")
+            if not audio_dir:
+                try:
+                    candidate = os.path.join(os.path.expanduser("~"), ".saleha", "audio")
+                    os.makedirs(candidate, exist_ok=True)
+                    test_file = os.path.join(candidate, ".probe")
+                    with open(test_file, "w") as fp:
+                        fp.write("1")
+                    os.remove(test_file)
+                    audio_dir = candidate
+                except OSError:
+                    audio_dir = os.path.join(tempfile.gettempdir(), "saleha", "audio")
+                    os.makedirs(audio_dir, exist_ok=True)
             audio_path = os.path.join(audio_dir, "response.wav")
+            saved_tts = False
             try:
-                sample_rate = 8000
-                num_samples = 400
-                raw_data = b"\x00\x00" * num_samples
-                data_size = len(raw_data)
-                file_size = 36 + data_size
-                with open(audio_path, "wb") as fp:
-                    fp.write(b"RIFF")
-                    fp.write(struct.pack("<I", file_size))
-                    fp.write(b"WAVEfmt ")
-                    fp.write(struct.pack("<I", 16))         # PCM chunk size
-                    fp.write(struct.pack("<H", 1))          # PCM format
-                    fp.write(struct.pack("<H", 1))          # 1 channel (mono)
-                    fp.write(struct.pack("<I", sample_rate))# 8000 Hz
-                    fp.write(struct.pack("<I", sample_rate * 2)) # byte rate
-                    fp.write(struct.pack("<H", 2))          # block align
-                    fp.write(struct.pack("<H", 16))         # 16-bit depth
-                    fp.write(b"data")
-                    fp.write(struct.pack("<I", data_size))
-                    fp.write(raw_data)
-            except OSError:
-                pass
+                if importlib.util.find_spec("pyttsx3") is not None:
+                    pyttsx3_mod = importlib.import_module("pyttsx3")
+                    tts_engine = pyttsx3_mod.init()
+                    tts_engine.save_to_file(spoken_response[:200], audio_path)
+                    tts_engine.runAndWait()
+                    saved_tts = True
+            except Exception:
+                saved_tts = False
+
+            if not saved_tts:
+                # Audible 440 Hz confirmation tone (0.1s chime) instead of flatline silence
+                try:
+                    sample_rate = 8000
+                    tone_freq = 440.0
+                    num_samples = int(sample_rate * 0.1)
+                    samples = [
+                        struct.pack("<h", int(10000 * math.sin(2 * math.pi * tone_freq * (i / sample_rate))))
+                        for i in range(num_samples)
+                    ]
+                    raw_data = b"".join(samples)
+                    data_size = len(raw_data)
+                    file_size = 36 + data_size
+                    with open(audio_path, "wb") as fp:
+                        fp.write(b"RIFF")
+                        fp.write(struct.pack("<I", file_size))
+                        fp.write(b"WAVEfmt ")
+                        fp.write(struct.pack("<I", 16))         # PCM chunk size
+                        fp.write(struct.pack("<H", 1))          # PCM format
+                        fp.write(struct.pack("<H", 1))          # 1 channel (mono)
+                        fp.write(struct.pack("<I", sample_rate))# 8000 Hz
+                        fp.write(struct.pack("<I", sample_rate * 2)) # byte rate
+                        fp.write(struct.pack("<H", 2))          # block align
+                        fp.write(struct.pack("<H", 16))         # 16-bit depth
+                        fp.write(b"data")
+                        fp.write(struct.pack("<I", data_size))
+                        fp.write(raw_data)
+                except OSError:
+                    pass
 
         elapsed = round(time.time() - start_t, 3)
 

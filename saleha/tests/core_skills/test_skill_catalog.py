@@ -458,6 +458,7 @@ class SkillExportTests(unittest.TestCase):
     def test_a_handler_skill_exports_skillspec_shape(self) -> None:
         import tempfile
         from pathlib import Path
+
         from saleha.core.skills import skill_export as exporter
 
         skill = self.catalog.get_skill("order-total-discount-tax-calculator")
@@ -479,6 +480,7 @@ class SkillExportTests(unittest.TestCase):
     def test_a_model_skill_exports_instructions_not_scripts(self) -> None:
         import tempfile
         from pathlib import Path
+
         from saleha.core.skills import skill_export as exporter
 
         skill = self.catalog.get_skill("react-component-scaffold")
@@ -496,6 +498,7 @@ class SkillExportTests(unittest.TestCase):
     def test_a_spec_violating_name_is_not_exported(self) -> None:
         import tempfile
         from pathlib import Path
+
         from saleha.core.skills import skill_export as exporter
 
         self.catalog.load_personas()
@@ -512,6 +515,7 @@ class SkillExportTests(unittest.TestCase):
     def test_an_empty_description_is_not_exported(self) -> None:
         import tempfile
         from pathlib import Path
+
         from saleha.core.skills import skill_export as exporter
 
         skill = _metadata("fine-name", ["x"])
@@ -530,6 +534,7 @@ class SkillExportTests(unittest.TestCase):
     def test_exported_handler_runs_standalone(self) -> None:
         """The scripts/ bundle is importable and answers without the catalog."""
         import json
+
         from saleha.core.skills.domains.business import order_total
 
         request = {"items": [{"quantity": 2, "unit_price": 10}], "tax_rate": 10}

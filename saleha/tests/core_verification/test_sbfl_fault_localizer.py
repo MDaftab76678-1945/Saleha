@@ -9,7 +9,6 @@ import pytest
 
 from saleha.core.verification.sbfl_fault_localizer import (
     SBFLFaultLocalizer,
-    SuspiciousStatement,
 )
 
 

@@ -31,13 +31,13 @@ def voice_cmd(prompt: Optional[str], audio: Optional[str], wake_word: str, simul
     """
     from saleha.core.voice.voice_assistant import VoiceAssistant
     if not prompt and (not audio) and (not simulate):
-        console.print('[bold red]❌ Error: Either prompt text, --audio, or --simulate must be provided.[/bold red]')
+        console.print('[bold red][FAIL] Error: Either prompt text, --audio, or --simulate must be provided.[/bold red]')
         sys.exit(2)
     va = VoiceAssistant(wake_word=wake_word)
     input_text = prompt or simulate or ''
     res = va.process_voice_prompt(input_text, audio_file=audio)
     if not res.success:
-        console.print(f'[bold red]❌ {res.response_text}[/bold red]')
+        console.print(f'[bold red][FAIL] {res.response_text}[/bold red]')
         sys.exit(1)
     console.print(f'[bold green]Response:[/bold green] {res.execution_result or res.response_text}')
 
@@ -58,14 +58,14 @@ def vision_cmd(spec, framework, name, image, output_file, as_json):
     if as_json:
         click.echo(json.dumps({'framework': res.framework, 'component_name': res.component_name, 'dependencies': res.dependencies, 'code': res.code, 'used_vision': res.used_vision, 'model_used': res.model_used, 'source': res.source_note}, ensure_ascii=True))
         return
-    source_label = f'[green]👁️ {res.source_note}[/]' if res.used_vision else f'[dim]{res.source_note}[/]'
-    console.print(Panel(f"[bold cyan]Framework:[/] {res.framework.upper()}\n[bold cyan]Component:[/] {res.component_name}\n[bold cyan]Dependencies:[/] {', '.join(res.dependencies)}\n[bold cyan]Source:[/] {source_label}", title='[bold green]🖼️ Saleha Vision UI Synthesizer[/]', border_style='green'))
+    source_label = f'[green] {res.source_note}[/]' if res.used_vision else f'[dim]{res.source_note}[/]'
+    console.print(Panel(f"[bold cyan]Framework:[/] {res.framework.upper()}\n[bold cyan]Component:[/] {res.component_name}\n[bold cyan]Dependencies:[/] {', '.join(res.dependencies)}\n[bold cyan]Source:[/] {source_label}", title='[bold green] Saleha Vision UI Synthesizer[/]', border_style='green'))
     syntax = Syntax(res.code, 'typescript' if framework == 'react' else 'dart' if framework == 'flutter' else 'html', theme='monokai', line_numbers=True)
     console.print(syntax)
     if output_file:
         with open(output_file, 'w', encoding='utf-8') as f:
             f.write(res.code)
-        console.print(f'\n[bold green]💾 Saved component to:[/] {output_file}')
+        console.print(f'\n[bold green] Saved component to:[/] {output_file}')
 
 @cli.command(name='voice-live')
 @click.option('--speak', is_flag=True, default=True, help='Enable audio speech response')
@@ -76,17 +76,17 @@ def voice_live_cmd(speak):
     Example: saleha voice-live
     """
     from saleha.core.voice.voice_live import voice_live_assistant
-    console.print('[bold green]🎙️ Saleha Voice-Live Terminal Assistant is listening...[/]')
+    console.print('[bold green] Saleha Voice-Live Terminal Assistant is listening...[/]')
     console.print("[dim]Type voice command or press Enter with speech. Type 'exit' to quit.[/]\n")
     try:
         while True:
-            prompt = click.prompt('🎤 Voice Command', default='')
+            prompt = click.prompt(' Voice Command', default='')
             if not prompt or prompt.strip().lower() in ('exit', 'quit'):
                 break
             turn = voice_live_assistant.process_turn(input_text=prompt, speak=speak)
-            console.print(f'[bold cyan]🤖 Action:[/] {turn.action_summary}')
+            console.print(f'[bold cyan] Action:[/] {turn.action_summary}')
             if turn.spoken_response != turn.action_summary:
-                console.print(f'[bold green]🗣️ Spoken:[/] {turn.spoken_response}')
+                console.print(f'[bold green] Spoken:[/] {turn.spoken_response}')
     except (KeyboardInterrupt, EOFError):
         pass
     console.print('\n[yellow]Voice assistant stopped.[/]')
@@ -108,10 +108,10 @@ def design_vision_cli_cmd(prompt_or_path: str) -> None:
     source = 'model' if spec.used_model else 'template fallback (model unavailable)'
     console.print(f'[bold green]Synthesized {spec.layout_type} in {spec.generation_time_ms}ms[/bold green] '
                   f'[dim]via {source}[/dim]')
-    console.print(f"  Components   : {', '.join(spec.components)}")
-    console.print(f"  Palette      : {', '.join(spec.color_palette[:4])}")
+    console.print(f" Components   : {', '.join(spec.components)}")
+    console.print(f" Palette      : {', '.join(spec.color_palette[:4])}")
     if spec.used_model:
-        console.print(f"  Model tokens : {spec.total_tokens_generated}\n")
+        console.print(f" Model tokens : {spec.total_tokens_generated}\n")
     else:
         console.print()
     console.print(Panel(spec.jsx_component, title='[bold cyan]React JSX[/]', border_style='cyan'))
@@ -157,9 +157,9 @@ def image_cmd(prompt: str, output: Optional[str], format: str, width: int, heigh
 
     console.print(f'\n[bold cyan]Saleha Image Generator[/] -- [yellow]"{res.prompt}"[/]\n')
     console.print(f'[bold green]Generated {res.format.upper()} image successfully[/bold green]')
-    console.print(f'  Output path  : {res.output_path}')
-    console.print(f'  Dimensions   : {res.width}x{res.height}')
-    console.print(f'  File size    : {res.bytes_written} bytes')
-    console.print(f'  Mode         : {res.generator_mode}')
-    console.print(f'  Seed         : 0x{res.seed:x}\n')
+    console.print(f' Output path  : {res.output_path}')
+    console.print(f' Dimensions   : {res.width}x{res.height}')
+    console.print(f' File size    : {res.bytes_written} bytes')
+    console.print(f' Mode         : {res.generator_mode}')
+    console.print(f' Seed         : 0x{res.seed:x}\n')
 

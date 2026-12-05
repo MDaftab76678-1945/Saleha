@@ -12,24 +12,26 @@ from __future__ import annotations
 import time
 from typing import Any, Dict, List, Optional
 
+from saleha.core.research.millennium_os.autonomous_prover import AutonomousConjectureProver
+from saleha.core.research.millennium_os.candidate_generator import CandidateHypothesisGenerator
+from saleha.core.research.millennium_os.cegis_engine import MillenniumCegisEngine
 from saleha.core.research.millennium_os.contracts import (
     EvidenceLevel,
     MillenniumDomain,
     ResearchCandidate,
     ResearchCycleResult,
 )
-from saleha.core.research.millennium_os.millennium_registry import MillenniumRegistry
-from saleha.core.research.millennium_os.engines.complexity_engine import ComplexityEngine
-from saleha.core.research.millennium_os.engines.poincare_engine import PoincareBenchmarkEngine
-from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
+from saleha.core.research.millennium_os.counterexample_hunter import (
+    CounterexampleHunter,
+)
 from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine
-from saleha.core.research.millennium_os.engines.hodge_engine import HodgeDiamond, HodgeEngine
+from saleha.core.research.millennium_os.engines.complexity_engine import ComplexityEngine
+from saleha.core.research.millennium_os.engines.hodge_engine import HodgeEngine
+from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
+from saleha.core.research.millennium_os.engines.poincare_engine import PoincareBenchmarkEngine
 from saleha.core.research.millennium_os.engines.yang_mills_engine import YangMillsEngine
-from saleha.core.research.millennium_os.candidate_generator import CandidateHypothesisGenerator
-from saleha.core.research.millennium_os.counterexample_hunter import CounterexampleHunter, HunterScanReport
+from saleha.core.research.millennium_os.millennium_registry import MillenniumRegistry
 from saleha.core.research.slh_lab.slh_explorer import SlhExplorer
-from saleha.core.research.millennium_os.cegis_engine import MillenniumCegisEngine
-from saleha.core.research.millennium_os.autonomous_prover import AutonomousConjectureProver
 
 
 class MillenniumResearchDirector:

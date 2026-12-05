@@ -1,6 +1,7 @@
 """Unit tests for Zero-Trust Governance Gateway, OBO token attenuation, and interrupts."""
 
 import pytest
+
 from saleha.core.security import (
     HumanApprovalRequiredError,
     RiskLevel,

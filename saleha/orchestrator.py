@@ -173,7 +173,7 @@ class SalehaOrchestrator:
                                            max_cost_usd=budget_usd)
         self.last_code: str = ""
         from saleha.core.enri.cognitive_dispatcher import ENRICognitiveDispatcher
-        self.enri_dispatcher = ENRICognitiveDispatcher()
+        self.enri_dispatcher = ENRICognitiveDispatcher(model_family=model)
         self.last_enri_dispatch: Optional[Any] = None
 
         # Digital DNA store. The genome is read at the start of every run and

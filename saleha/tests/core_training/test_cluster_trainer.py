@@ -79,8 +79,9 @@ class TestClusterTrainer(unittest.TestCase):
         self.assertEqual(manifest_data["config"]["num_gpus"], 4)
 
     def test_distributed_sft_argument_parsing(self) -> None:
-        from saleha.core.training.distributed_sft import parse_args
         import sys
+
+        from saleha.core.training.distributed_sft import parse_args
         old_argv = sys.argv
         try:
             sys.argv = [

@@ -21,9 +21,8 @@ import urllib.request
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List
 
-from saleha.core.skills.tool_calling import ToolDefinition, ToolParameter, ToolRegistry
-
 from saleha.core.platform.path_utils import get_saleha_home
+from saleha.core.skills.tool_calling import ToolDefinition, ToolParameter, ToolRegistry
 
 DEFAULT_PATH = str(get_saleha_home() / "custom_tools.json")
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,47}$")

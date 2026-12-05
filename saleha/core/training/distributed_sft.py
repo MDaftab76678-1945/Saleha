@@ -9,10 +9,9 @@ on verified long-CoT reasoning datasets with strict response-only loss masking.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 
 def parse_args() -> argparse.Namespace:
@@ -38,10 +37,11 @@ def main() -> int:
     # Lazy import heavy deep learning libraries
     try:
         import torch  # type: ignore
-        from datasets import load_dataset  # type: ignore
         from peft import LoraConfig, get_peft_model  # type: ignore
         from transformers import AutoModelForCausalLM, AutoTokenizer  # type: ignore
         from trl import SFTConfig, SFTTrainer  # type: ignore
+
+        from datasets import load_dataset  # type: ignore
     except ImportError as e:
         print(f"[ERROR] Required training dependencies missing: {e}", file=sys.stderr)
         print("Please run in an environment with torch, transformers, peft, trl, and datasets installed.", file=sys.stderr)

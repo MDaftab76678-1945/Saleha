@@ -14,35 +14,35 @@ class SwarmAsciiVisualizer:
     """ASCII Swarm DAG Visualizer."""
 
     ROLE_ICONS = {
-        "Architect": "🏛️",
-        "Designer": "🎨",
-        "WebDev": "🌐",
-        "DataEngineer": "🗄️",
-        "Coder": "💻",
-        "SecurityGuard": "🛡️",
-        "QALead": "🧪",
-        "Reviewer": "🔍",
-        "FinOpsOptimizer": "💰",
-        "DevOps": "🚀",
-        "SREIncident": "🚨",
-        "NewSkillCreator": "🧩",
+        "Architect": "",
+        "Designer": "",
+        "WebDev": "",
+        "DataEngineer": "",
+        "Coder": "",
+        "SecurityGuard": "[SEC]",
+        "QALead": "",
+        "Reviewer": "",
+        "FinOpsOptimizer": "",
+        "DevOps": "",
+        "SREIncident": "[ALERT]",
+        "NewSkillCreator": "",
     }
 
     def render_header(self, goal: str) -> None:
         print("\n" + "=" * 70)
-        print("  🐝 SALEHA AUTONOMOUS MULTI-AGENT SWARM ENGINE v2.6.0")
-        print(f"  🎯 Goal: {goal}")
+        print(" SALEHA AUTONOMOUS MULTI-AGENT SWARM ENGINE v2.6.0")
+        print(f" Goal: {goal}")
         print("=" * 70)
 
     def render_stage_update(self, stage: SwarmPipelineStage, current_idx: int, total_stages: int) -> None:
-        icon = self.ROLE_ICONS.get(stage.agent_role, "🤖")
-        status_badge = "✅ [SUCCESS]" if stage.status == "success" else "⏳ [RUNNING]"
+        icon = self.ROLE_ICONS.get(stage.agent_role, "")
+        status_badge = "[OK] [SUCCESS]" if stage.status == "success" else "⏳ [RUNNING]"
         progress_bar = f"[{current_idx}/{total_stages}]"
         
         print(f"\n  {progress_bar} {icon} Agent: \033[1;36m{stage.agent_role}Agent\033[0m")
-        print(f"     Status  : {status_badge}  ({stage.duration_ms}ms)")
+        print(f" Status  : {status_badge}  ({stage.duration_ms}ms)")
         if stage.output_summary:
-            print(f"     Output  : \033[0;32m{stage.output_summary}\033[0m")
+            print(f" Output  : \033[0;32m{stage.output_summary}\033[0m")
         
         if current_idx < total_stages:
             print("        │")
@@ -50,7 +50,7 @@ class SwarmAsciiVisualizer:
 
     def render_execution_summary(self, result: SwarmExecutionResult) -> None:
         print("\n" + "─" * 70)
-        print("  🎉 SWARM PIPELINE COMPLETED SUCCESSFULLY")
+        print(" SWARM PIPELINE COMPLETED SUCCESSFULLY")
         print("─" * 70)
         print(f"  • Execution ID      : \033[1;33m{result.execution_id}\033[0m")
         print(f"  • Architecture ADR  : \033[1;32m{result.adr_title}\033[0m")

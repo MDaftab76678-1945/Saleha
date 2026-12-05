@@ -15,6 +15,12 @@ from saleha.core.alignment.contrastive_rlcd import (
     RLCDGenerator,
     RLCDPair,
 )
+from saleha.core.alignment.grpo_reasoning_engine import (
+    GRPOConfig,
+    GRPOReasoningEngine,
+    ReasoningCandidate,
+    grpo_reasoning_engine,
+)
 from saleha.core.alignment.multi_file_prm import (
     MultiFilePRM,
     MultiFilePRMScore,
@@ -41,4 +47,8 @@ __all__ = [
     "DPOBatchExporter",
     "MultiFilePRM",
     "MultiFilePRMScore",
+    "GRPOConfig",
+    "GRPOReasoningEngine",
+    "ReasoningCandidate",
+    "grpo_reasoning_engine",
 ]

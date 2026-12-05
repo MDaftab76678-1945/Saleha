@@ -5,9 +5,9 @@ Verifies sub-millisecond AST synthesis, Z3 formal SMT guards, and slot assembly.
 
 import ast
 import unittest
+
 from saleha.core.verification.non_autoregressive_synthesizer import (
     NonAutoregressiveSynthesizer,
-    synthesizer,
 )
 
 

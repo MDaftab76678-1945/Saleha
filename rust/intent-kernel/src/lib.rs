@@ -12,6 +12,7 @@ pub mod negotiation;
 pub mod plan;
 pub mod proc_util;
 pub mod proof;
+pub mod repo_index;
 pub mod runtime;
 pub mod security;
 pub mod supabase;

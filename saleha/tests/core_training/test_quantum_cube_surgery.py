@@ -9,7 +9,6 @@ import unittest
 from saleha.core.training.quantum_cube_surgery import (
     apply_quantum_cube_surgery,
     factorize_into_3d_cube,
-    get_quantum_cube_classes,
 )
 
 

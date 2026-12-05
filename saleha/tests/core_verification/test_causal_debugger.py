@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import pytest
-
 from saleha.core.verification.causal_debugger import (
-    CausalDiagnosis,
     CausalInterventionalDebugger,
-    CounterfactualFlip,
 )
 
 
-def test_baseline_already_passing_returns_no_fault():
+def test_baseline_already_passing_returns_no_fault() -> None:
     debugger = CausalInterventionalDebugger()
     res = debugger.diagnose_expression_failure(
         boolean_expr="x + y == 10",
@@ -21,7 +17,7 @@ def test_baseline_already_passing_returns_no_fault():
     assert res.root_cause_variable == ""
 
 
-def test_causal_isolation_of_single_variable():
+def test_causal_isolation_of_single_variable() -> None:
     debugger = CausalInterventionalDebugger()
     # Expression: user is active and has positive credits
     # State: user is active (True), but credits is -1 (failing)
@@ -39,7 +35,7 @@ def test_causal_isolation_of_single_variable():
     assert any(f.variable_name == "credits" and f.intervened_value > 0 for f in res.counterfactual_flips)
 
 
-def test_causal_isolation_off_by_one_boundary():
+def test_causal_isolation_off_by_one_boundary() -> None:
     debugger = CausalInterventionalDebugger()
     # Function should check if index is valid for a list of 5 elements
     expr = "index < max_len"
@@ -56,7 +52,7 @@ def test_causal_isolation_off_by_one_boundary():
     assert len(res.counterfactual_flips) > 0
 
 
-def test_causal_diagnosis_on_function_parameters():
+def test_causal_diagnosis_on_function_parameters() -> None:
     debugger = CausalInterventionalDebugger()
 
     def calculate_discount(price: float, is_vip: bool) -> float:
@@ -74,3 +70,53 @@ def test_causal_diagnosis_on_function_parameters():
     assert res.is_causally_proven
     assert res.root_cause_variable == "is_vip"
     assert any(f.variable_name == "is_vip" and f.intervened_value is True for f in res.counterfactual_flips)
+
+
+def test_diagnose_operator_intervention_binop() -> None:
+    debugger = CausalInterventionalDebugger()
+    candidate = "def compute(a, b):\n    return a - b\n"
+    test_code = "assert compute(10, 4) == 14\nassert compute(5, 5) == 10\n"
+
+    res = debugger.diagnose_assertion_from_test(test_code, candidate)
+    assert res.is_causally_proven
+    assert "binary operator '-'" in res.root_cause_variable
+    assert res.causal_effect_score == 1.0
+    assert "Replace '-' with '+'" in res.suggested_patch_concept
+
+
+def test_diagnose_operator_intervention_cmpop() -> None:
+    debugger = CausalInterventionalDebugger()
+    candidate = "def is_eligible(age):\n    return age > 18\n"
+    test_code = "assert is_eligible(18) is True\nassert is_eligible(25) is True\n"
+
+    res = debugger.diagnose_assertion_from_test(test_code, candidate)
+    assert res.is_causally_proven
+    assert "comparison operator '>'" in res.root_cause_variable
+    assert res.causal_effect_score == 1.0
+    assert "Replace '>' with '>='" in res.suggested_patch_concept
+
+
+def test_diagnose_assertion_from_test_call() -> None:
+    debugger = CausalInterventionalDebugger()
+    candidate = "def check_bound(x, y):\n    if x > 100:\n        return False\n    return y > 0\n"
+    test_code = "x = 150\ny = 1\nassert check_bound(x, y) == True\n"
+
+    res = debugger.diagnose_assertion_from_test(test_code, candidate)
+    assert res.is_causally_proven
+    assert res.root_cause_variable in ("x", "comparison operator '>' at line 2")
+    assert res.causal_effect_score > 0.0
+
+
+def test_diagnose_from_test_output() -> None:
+    debugger = CausalInterventionalDebugger()
+    test_output = """
+    def test_sample():
+>       assert index < max_len
+E       where index = 5
+E       where max_len = 5
+"""
+    res = debugger.diagnose_from_test_output(test_output)
+    assert res is not None
+    assert res.is_causally_proven
+    assert res.root_cause_variable in ("index", "max_len")
+

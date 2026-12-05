@@ -1,7 +1,6 @@
 """Unit tests for Microsecond Wasm & WASI Component Sandbox Engine."""
 
 from saleha.core.sandbox import (
-    MicroExecutionReport,
     MicroSandboxConfig,
     WASICapability,
     WasmMicroSandbox,

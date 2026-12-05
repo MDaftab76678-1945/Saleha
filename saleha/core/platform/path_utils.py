@@ -7,10 +7,9 @@ silently and it broke test suites. safe_relpath() falls back to an
 absolute path in that case.
 """
 
+import os
 from pathlib import Path
 from typing import Optional
-import os
-
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 

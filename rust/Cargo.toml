@@ -8,6 +8,7 @@
 resolver = "2"
 members = [
     "intent-kernel",
+    "crates/aor-ck",
     "saleha-l1",
     "saleha-executor",
     "saleha-l1-core",

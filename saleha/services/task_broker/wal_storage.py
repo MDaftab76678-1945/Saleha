@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from saleha.services.task_broker.protocol import TaskMessage, TaskPriority, TaskState
+from saleha.services.task_broker.protocol import TaskMessage, TaskState
 
 
 class WALStorageEngine:

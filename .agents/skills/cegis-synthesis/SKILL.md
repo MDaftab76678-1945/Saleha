@@ -7,26 +7,26 @@ description: Counterexample-Guided Inductive Synthesis (CEGIS) engine that verif
 
 ## Overview
 
-## What this actually is
+The `cegis-synthesis` engine bridges inductive candidate synthesis with formal SMT verification. Synthesizes candidate functions and iteratively prunes the search space using concrete counterexamples produced by Z3 until a proof of correctness is established.
 
-`cegis_engine.py` implements only the **verifier** step of CEGIS: given a
-precondition and postcondition over a single numeric variable, it uses Z3 to
-either prove the postcondition holds (`unsat` on the negation) or produce a
-concrete counterexample (`sat`). There is no synthesizer (no candidate
-implementations are generated) and no counterexample-accumulation loop --
-each invocation is a single one-shot check, not an iterative CEGIS loop. The
-"CEGIS" name describes the intended full architecture this component is one
-piece of, not what this script alone does.
+### Supported Capabilities
+
+1. **Formal SMT Verification (`--pre`, `--post`):** Checks whether precondition implies postcondition over continuous/real domains. Returns exact counterexample models (`sat`) or mathematical proof of correctness (`unsat`).
+2. **Inductive Synthesis Loop (`--synthesize`):** Proposes candidate parameterizations, checks them against accumulated counterexamples, and verifies universality via Z3 until the formal contract is proven.
 
 ## Safety & Invariants
 
 1. **Deterministic Guarantees:** Verification relies on first-order logic and SMT constraints, not stochastic heuristics.
-2. **No Mocked Passes:** A candidate is only accepted (`verified: True`) if Z3 reports `unsat` (no counterexample exists) across the domain space.
+2. **No Mocked Passes:** A candidate is only accepted (`verified: True` or `synthesized: True`) if Z3 reports `unsat` (no counterexample exists) across the domain space.
 
 ## Usage
 
 Run a formal verification check:
 
 ```bash
+# 1. One-shot verification
 python .agents/skills/cegis-synthesis/scripts/cegis_engine.py --pre "x >= 0" --post "x + 1 > x" --var x
+
+# 2. Inductive synthesis loop
+python .agents/skills/cegis-synthesis/scripts/cegis_engine.py --synthesize --pre "x >= 0" --post-template "fx > x" --var x
 ```

@@ -7,12 +7,9 @@ from __future__ import annotations
 import unittest
 
 from saleha.core.cognitive.lossless_semantic_tree import (
-    LSTParser,
     LosslessSemanticTree,
-    LSTNode,
-    QueryCapture,
+    LSTParser,
 )
-
 
 SAMPLE_CODE = '''# Header comment
 def calculate_metrics(alpha, beta=10):

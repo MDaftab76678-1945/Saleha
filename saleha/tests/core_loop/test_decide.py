@@ -8,7 +8,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any, List
 
 from saleha.core import decide
 from saleha.tests.agents.test_agentic_loop import ScriptedAgent, _finish, _tool_call

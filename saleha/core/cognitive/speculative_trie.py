@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import ast
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 
 @dataclass
@@ -181,7 +181,6 @@ class ASTSpeculativeTrie:
 
         # Find the longest matching suffix in prefix that matches a trie path
         start_node: Optional[TrieNode] = None
-        matched_prefix = ""
 
         # Check candidate search tokens from longest to shortest
         tokens = re.findall(r"[a-zA-Z_][a-zA-Z0-9_]*|\S+", clean_prefix)
@@ -199,7 +198,6 @@ class ASTSpeculativeTrie:
             return []
 
         start_node = curr
-        matched_prefix = query
 
         # Collect candidate subtrees
         candidates: List[Tuple[str, int, str, str]] = []  # (suffix, freq, kind, origin)

@@ -10,10 +10,7 @@ Validates:
 
 from __future__ import annotations
 
-import tempfile
 from pathlib import Path
-
-import pytest
 
 from saleha.core.verification.blast_radius_guard import (
     BlastRadiusGuard,

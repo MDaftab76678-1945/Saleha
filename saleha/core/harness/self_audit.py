@@ -37,7 +37,6 @@ from __future__ import annotations
 import inspect
 import re
 import time
-import traceback
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -304,6 +303,7 @@ def _probe_verdict_not_run() -> Any:
 
 def _probe_sandbox() -> Any:
     import sys
+
     from saleha.core.sandbox.bounded_run import run_bounded
 
     try:

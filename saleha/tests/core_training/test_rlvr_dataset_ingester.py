@@ -14,11 +14,9 @@ from typing import Any, Dict, List
 from saleha.core.training.rlvr_dataset_ingester import (
     BilingualAnchorDatasetGenerator,
     RLVRDatasetIngester,
-    RLVRIngestionResult,
     RLVRSample,
     compile_golden_ratio_dataset,
 )
-
 
 
 class TestRLVRDatasetIngester(unittest.TestCase):

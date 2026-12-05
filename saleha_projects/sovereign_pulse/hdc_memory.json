@@ -1,0 +1,8 @@
+[
+  {
+    "id": 1,
+    "bug_signature": "sliding window z-score spike detector",
+    "fix_pattern": "from typing import *\nfrom collections import *\n\ndef detect_spikes(values: list[float], window: int = 5, z_thresh: float = 2.0) -> list[int]:\n    if window < 2:\n        raise ValueError(\"Window size must be at least 2.\")\n    \n    spikes = []\n    for i in range(window, len(values)):\n        mean = sum(values[i-window:i]) / window\n        std = (sum((x - mean) ** 2 for x in values[i-window:i]) / window) ** 0.5\n        if std > 0 and abs(values[i] - mean) / std >= z_thresh:\n            spikes.append(i)\n    \n    return spikes",
+    "file_context": ""
+  }
+]

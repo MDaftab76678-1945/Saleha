@@ -121,6 +121,23 @@ from saleha.core.cognitive.digital_twin_world_model import (
     DigitalTwinSimulationReport,
     DigitalTwinWorldModel,
 )
+from saleha.core.cognitive.omni_scale_asi_engine import (
+    AKOrNPhaseSynchronizer,
+    BedrockConfluenceVerifier,
+    Mamba3ComplexSSM,
+    OmniScaleASIEngine,
+    OmniScaleOutput,
+    PhaseBindingReport,
+    SSMTraceState,
+    TropicalSemiringRouter,
+)
+from saleha.core.cognitive.jarvis_perception import (
+    BeliefAnalysisReport,
+    JarvisPerceptionEngine,
+    JarvisPerceptionReport,
+    PhysicsSimulationReport,
+    StructuralAnalogyReport,
+)
 
 
 __all__ = [
@@ -157,4 +174,17 @@ __all__ = [
     "DigitalTwinWorldModel",
     "DigitalTwinSimulationReport",
     "CounterfactualTrajectory",
+    "OmniScaleASIEngine",
+    "Mamba3ComplexSSM",
+    "AKOrNPhaseSynchronizer",
+    "TropicalSemiringRouter",
+    "BedrockConfluenceVerifier",
+    "OmniScaleOutput",
+    "SSMTraceState",
+    "PhaseBindingReport",
+    "JarvisPerceptionEngine",
+    "JarvisPerceptionReport",
+    "PhysicsSimulationReport",
+    "BeliefAnalysisReport",
+    "StructuralAnalogyReport",
 ]

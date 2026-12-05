@@ -41,8 +41,10 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import psutil
 
+from saleha.core.platform.ollama_endpoint import ollama_base_url
+
 INSTALL_PROBE_TTL_SEC = 60.0
-_OLLAMA_TAGS_URL = os.getenv("SALEHA_OLLAMA_URL", "http://localhost:11434") + "/api/tags"
+_OLLAMA_TAGS_URL = ollama_base_url() + "/api/tags"
 _probe_cache_at: float = 0.0
 _probe_cache_models: Set[str] = set()
 
@@ -125,7 +127,8 @@ def get_installed_ollama_models(force_refresh: bool = False) -> Set[str]:
 
     models: Set[str] = set()
     try:
-        req = urllib.request.Request(_OLLAMA_TAGS_URL, method="GET")
+        tags_url = f"{ollama_base_url()}/api/tags"
+        req = urllib.request.Request(tags_url, method="GET")
         with urllib.request.urlopen(req, timeout=1.5) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         for entry in data.get("models", []):
@@ -330,6 +333,73 @@ class SmartRouter:
                 speed="slow",
                 best_for=["comprehensive", "massive", "full"]
             ),
+            # ---------- 2026 frontier local/cloud Ollama catalog ----------
+            "gemma4:31b-cloud": ModelProfile(
+                name="gemma4:31b-cloud",
+                size_gb=20.0,
+                speed="medium",
+                best_for=["reason", "architect", "design", "distributed", "multimodal", "complex"]
+            ),
+            "gemma4:12b": ModelProfile(
+                name="gemma4:12b",
+                size_gb=8.5,
+                speed="medium",
+                best_for=["code", "multimodal", "vision", "implement", "module", "analyze"]
+            ),
+            "gemma4:e4b": ModelProfile(
+                name="gemma4:e4b",
+                size_gb=6.6,  # measured via `ollama list` on this machine
+                speed="fast",
+                best_for=["quick", "chat", "script", "validate", "helper", "multimodal", "vision", "audio"]
+            ),
+            "phi4-mini": ModelProfile(
+                name="phi4-mini",
+                size_gb=2.5,  # measured via `ollama list` on this machine
+                speed="very_fast",
+                best_for=["math", "logic", "helper", "quick", "reasoning", "function"]
+            ),
+            "ministral-3:3b": ModelProfile(
+                name="ministral-3:3b",
+                size_gb=3.0,  # measured via `ollama list` on this machine
+                speed="fast",
+                best_for=["agent", "tool", "json", "vision", "function"]
+            ),
+            "qwen3-vl:4b": ModelProfile(
+                name="qwen3-vl:4b",
+                size_gb=3.3,  # measured via `ollama list` on this machine
+                speed="fast",
+                best_for=["vision", "image", "screenshot", "ui", "ocr", "multimodal"]
+            ),
+            "devstral-small-2": ModelProfile(
+                name="devstral-small-2",
+                size_gb=15.0,
+                speed="slow",
+                best_for=["agent", "tool", "multi-file", "swe", "refactor", "debug"]
+            ),
+            "qwen3-coder-next": ModelProfile(
+                name="qwen3-coder-next",
+                size_gb=16.0,
+                speed="medium",
+                best_for=["agent", "code", "refactor", "swe", "multi-file", "api"]
+            ),
+            "qwen3.5:27b": ModelProfile(
+                name="qwen3.5:27b",
+                size_gb=17.0,
+                speed="slow",
+                best_for=["reason", "architect", "design", "distributed", "comprehensive"]
+            ),
+            "deepseek-r1:14b": ModelProfile(
+                name="deepseek-r1:14b",
+                size_gb=9.0,
+                speed="medium",
+                best_for=["reason", "plan", "analyze", "algorithm", "debug"]
+            ),
+            "llama4:8b": ModelProfile(
+                name="llama4:8b",
+                size_gb=5.0,
+                speed="medium",
+                best_for=["agent", "tool", "implement", "system", "module"]
+            ),
         }
 
     def _filter_installed(self, candidates: List[str]) -> List[str]:
@@ -423,27 +493,27 @@ class SmartRouter:
         if thermal_state == "hot":
             # Hot: prefer smaller models; the machine is already loaded.
             if complexity >= 9.0:
-                return self._filter_installed(["qwen3-coder:30b", "deepseek-r1:8b", "deepseek-coder:6.7b"])
+                return self._filter_installed(["qwen3-coder:30b", "deepseek-r1:8b", "deepseek-coder:6.7b", "qwen3:8b", "qwen3.5:9b", "phi4-mini"])
             elif complexity >= 5.0:
-                return self._filter_installed(["deepseek-coder:6.7b", "qwen2.5-coder:7b", "qwen2.5-coder:3b"])
+                return self._filter_installed(["deepseek-coder:6.7b", "qwen2.5-coder:7b", "phi4-mini", "ministral-3:3b", "gemma4:e4b", "qwen2.5-coder:3b"])
             else:
                 return self._filter_installed(["qwen2.5-coder:3b"])
 
         elif thermal_state == "warm":
             if complexity >= 9.0:
-                return self._filter_installed(["qwen3-coder:30b", "deepseek-r1:8b", "qwen3.5:9b", "qwen3.5:4b"])
+                return self._filter_installed(["qwen3-coder:30b", "gemma4:31b-cloud", "deepseek-r1:14b", "deepseek-r1:8b", "qwen3.5:9b", "gemma4:e4b", "qwen3.5:4b", "phi4-mini"])
             elif complexity >= 5.0:
-                return self._filter_installed(["deepseek-coder:6.7b", "qwen2.5-coder:7b", "qwen3.5:4b", "qwen2.5-coder:3b"])
+                return self._filter_installed(["qwen3-coder-next", "gemma4:12b", "deepseek-coder:6.7b", "qwen2.5-coder:7b", "gemma4:e4b", "phi4-mini", "ministral-3:3b", "qwen3.5:4b", "qwen2.5-coder:3b"])
             else:
-                return self._filter_installed(["qwen2.5-coder:3b"])
+                return self._filter_installed(["qwen2.5-coder:3b", "phi4-mini", "ministral-3:3b", "gemma4:e4b"])
 
         else:
             if complexity >= 9.0:
-                return self._filter_installed(["qwen3-coder:30b", "deepseek-r1:8b", "qwen3.5:9b", "qwen3.5:4b", "deepseek-coder:6.7b"])
+                return self._filter_installed(["qwen3-coder:30b", "qwen3.5:27b", "gemma4:31b-cloud", "devstral-small-2", "deepseek-r1:14b", "deepseek-r1:8b", "qwen3.5:9b", "gemma4:e4b", "qwen3.5:4b", "phi4-mini", "deepseek-coder:6.7b"])
             elif complexity >= 5.0:
-                return self._filter_installed(["devstral:24b", "qwen3.5:4b", "deepseek-coder:6.7b", "qwen2.5-coder:7b", "qwen2.5-coder:3b"])
+                return self._filter_installed(["qwen3-coder-next", "devstral-small-2", "devstral:24b", "gemma4:12b", "llama4:8b", "qwen3.5:4b", "phi4-mini", "ministral-3:3b", "gemma4:e4b", "deepseek-coder:6.7b", "qwen2.5-coder:7b", "qwen2.5-coder:3b"])
             elif complexity >= 2.0:
-                return self._filter_installed(["qwen2.5-coder:3b", "qwen3.5:4b", "qwen3:4b"])
+                return self._filter_installed(["qwen2.5-coder:3b", "phi4-mini", "ministral-3:3b", "gemma4:e4b", "qwen3.5:4b", "qwen3:4b"])
             else:
                 return self._filter_installed(["qwen2.5-coder:3b"])
 
@@ -773,15 +843,22 @@ class SmartRouter:
 
     def get_failover_chain(self, task: str, max_cost_usd: float = 0.0) -> List[str]:
         """Synthesizes prioritized multi-tier failover chain from Local Ollama to Cloud APIs."""
-        primary = self.select_model(task)
         tier_info = self.classify_task_tier(task)
+        complexity = float(tier_info.get("estimated_complexity", 0.0))
+        primary = self.select_model(task, complexity_score=complexity)
         chain = [primary]
 
-        # Tier 1 fallback: secondary local model
-        if primary != "qwen2.5-coder:7b":
-            chain.append("qwen2.5-coder:7b")
-        elif "deepseek-r1:8b" not in chain:
-            chain.append("deepseek-r1:8b")
+        # Tier 1 fallback: secondary local model (installed-aware when probing)
+        secondary_candidates = self._filter_installed(
+            ["qwen2.5-coder:7b", "qwen3.5:9b", "gemma4:e4b", "phi4-mini", "ministral-3:3b", "qwen3:8b", "deepseek-r1:8b", "qwen2.5-coder:3b"]
+        )
+        for cand in secondary_candidates:
+            if cand != primary and cand not in chain:
+                chain.append(cand)
+                break
+
+        if os.environ.get("SALEHA_LOCAL_ONLY", "").strip() == "1":
+            return list(dict.fromkeys(chain))
 
         # Tier 2 fallback: High-speed low-cost Cloud API
         chain.append("deepseek/deepseek-chat")

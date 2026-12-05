@@ -2,7 +2,7 @@
 Saleha Live Terminal UI Dashboard (salehatop / saleha doom top).
 Real-time console dashboard rendering:
 1. System Hardware & RAM/VRAM bounds (2.2GB RAM / 600MB VRAM cap)
-2. 250 Saleha Agent Active Matrix Grid (Idle ●, Active ⚡, Delegated ✉)
+2. 250 Saleha Agent Active Matrix Grid (Idle ●, Active [FAST], Delegated )
 3. 10 Swarm Departments load breakdown (500 models distribution)
 4. Live Gamma Sandbox & Self-Healing Event Ticker
 """
@@ -45,13 +45,13 @@ class SalehaTopDashboard:
         self.tick = 0
         self.event_log: List[str] = [
             "[dim]System initialized: 250 Agents + 250 Shadow Models + 500 Swarm Experts ready.[/]",
-            "[green]✓ Gamma AST Sandbox active: Zero-Broken Code Guarantee enforced.[/]",
-            "[cyan]✓ Tri-Tier Memory mounted: Working, Episodic, and Semantic Graph online.[/]",
+            "[green][OK] Gamma AST Sandbox active: Zero-Broken Code Guarantee enforced.[/]",
+            "[cyan][OK] Tri-Tier Memory mounted: Working, Episodic, and Semantic Graph online.[/]",
         ]
 
     def generate_header(self) -> Panel:
         title = Text()
-        title.append("🚀 SALEHATOP: LIVE SWARM MONITOR & HARDWARE GAUGES ", style="bold green")
+        title.append(" SALEHATOP: LIVE SWARM MONITOR & HARDWARE GAUGES ", style="bold green")
         title.append(f"v{__version__} ", style="bold cyan")
         title.append(f"• {datetime.now().strftime('%H:%M:%S')} • ", style="dim")
         title.append("PID: salehad", style="bold yellow")
@@ -80,7 +80,7 @@ class SalehaTopDashboard:
         text.append(" Swarm Mode: ", style="bold white")
         text.append("SOVEREIGN BARE-METAL (0% Cloud / $0 Cost)", style="bold yellow")
 
-        return Panel(text, title="⚙️ Hardware Resource Bounds", border_style="green")
+        return Panel(text, title=" Hardware Resource Bounds", border_style="green")
 
     def generate_agents_grid(self) -> Panel:
         grid_text = Text()
@@ -88,26 +88,26 @@ class SalehaTopDashboard:
         for i in range(250):
             # Dynamic activity simulation based on tick
             if (i + self.tick) % 17 == 0:
-                grid_text.append("⚡", style="bold yellow")  # Active
+                grid_text.append("[FAST]", style="bold yellow")  # Active
             elif (i + self.tick) % 29 == 0:
-                grid_text.append("✉", style="bold cyan")    # Delegating
+                grid_text.append("", style="bold cyan")    # Delegating
             elif (i + self.tick) % 43 == 0:
-                grid_text.append("⚙", style="bold magenta") # Swarm Escalated
+                grid_text.append("", style="bold magenta") # Swarm Escalated
             else:
                 grid_text.append("●", style="dim green")    # Idle
             
             if (i + 1) % 50 == 0:
                 grid_text.append("\n")
 
-        legend = "\n[dim green]● Idle (218)[/]  [bold yellow]⚡ Active (16)[/]  [bold cyan]✉ Delegated (10)[/]  [bold magenta]⚙ Swarm Escalated (6)[/]"
+        legend = "\n[dim green]● Idle (218)[/] [bold yellow][FAST] Active (16)[/] [bold cyan] Delegated (10)[/] [bold magenta] Swarm Escalated (6)[/]"
         return Panel(
             grid_text + Text.from_markup(legend),
-            title="🤖 250 Saleha Agent Active Matrix",
+            title=" 250 Saleha Agent Active Matrix",
             border_style="yellow",
         )
 
     def generate_departments_table(self) -> Table:
-        table = Table(title="🏢 10 Swarm Departments (500 Models Pool)", border_style="magenta", expand=True)
+        table = Table(title=" 10 Swarm Departments (500 Models Pool)", border_style="magenta", expand=True)
         table.add_column("Department", style="bold white")
         table.add_column("Models", justify="center", style="cyan")
         table.add_column("Load Gauge", style="green")
@@ -147,18 +147,18 @@ class SalehaTopDashboard:
         else:
             if self.tick % 3 == 0:
                 events_pool = [
-                    "[green]✓ [10:04:12] Swarm DAG verified Task in 14.2 ms (0 CWEs)[/]",
-                    "[yellow]⚡ [10:04:15] CoderAgent synthesized clean AST patch[/]",
-                    "[cyan]✉ [10:04:18] ArchitectAgent generated Hexagonal Ports & Adapters ADR[/]",
-                    "[magenta]🔄 [10:04:21] FinOpsOptimizerAgent compressed context window by 42%[/]",
-                    "[bold green]✨ [10:04:24] QALeadAgent verified 100% pytest assertions[/]",
+                    "[green][OK] [10:04:12] Swarm DAG verified Task in 14.2 ms (0 CWEs)[/]",
+                    "[yellow][FAST] [10:04:15] CoderAgent synthesized clean AST patch[/]",
+                    "[cyan] [10:04:18] ArchitectAgent generated Hexagonal Ports & Adapters ADR[/]",
+                    "[magenta] [10:04:21] FinOpsOptimizerAgent compressed context window by 42%[/]",
+                    "[bold green] [10:04:24] QALeadAgent verified 100% pytest assertions[/]",
                 ]
                 self.event_log.append(random.choice(events_pool))
                 if len(self.event_log) > 6:
                     self.event_log.pop(0)
             log_text = Text.from_markup("\n".join(self.event_log))
 
-        return Panel(log_text, title="📡 Live Swarm EventBus Telemetry Stream", border_style="blue")
+        return Panel(log_text, title=" Live Swarm EventBus Telemetry Stream", border_style="blue")
 
     def make_layout(self) -> Layout:
         layout = Layout()

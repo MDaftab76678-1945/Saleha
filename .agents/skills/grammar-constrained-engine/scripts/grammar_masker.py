@@ -14,7 +14,7 @@ import io
 import json
 import sys
 import tokenize
-from typing import Dict, List, Any
+from typing import Any, Dict, List
 
 
 class GrammarStateMachine:

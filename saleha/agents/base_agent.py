@@ -125,7 +125,7 @@ class BaseAgent:
                                  window=getattr(self, "context_window", None))
             if budget.trimmed:
                 context_trimmed_chars = budget.trimmed_chars
-                print(f"  [{self.role}] Prompt exceeded the context budget; "
+                print(f" [{self.role}] Prompt exceeded the context budget; "
                       f"trimmed {budget.trimmed_chars} chars from the middle "
                       f"({budget.describe()}).")
                 full_prompt = fitted
@@ -218,7 +218,7 @@ class BaseAgent:
                                  window=getattr(self, "context_window", None))
             if budget.trimmed:
                 context_trimmed_chars = budget.trimmed_chars
-                print(f"  [{self.role}] Prompt exceeded the context budget; "
+                print(f" [{self.role}] Prompt exceeded the context budget; "
                       f"trimmed {budget.trimmed_chars} chars from the middle "
                       f"({budget.describe()}).")
                 full_prompt = fitted

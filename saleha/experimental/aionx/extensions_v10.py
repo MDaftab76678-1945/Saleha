@@ -335,7 +335,7 @@ def formal_verify_python(code:str) -> dict:
 
     # Check 3: Unreachable code after return
     for fn in functions:
-        for i, stmt in enumerate(fn.body[:-1]):
+        for _i, stmt in enumerate(fn.body[:-1]):
             if isinstance(stmt, ast.Return):
                 results["issues"].append(f"Unreachable code after return in '{fn.name}' (L{stmt.lineno})")
                 break

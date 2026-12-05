@@ -8,8 +8,6 @@ from pathlib import Path
 import pytest
 
 from saleha.core.platform.shadow_worktree import (
-    ShadowPromotionResult,
-    ShadowWorkspace,
     ShadowWorkspaceManager,
 )
 

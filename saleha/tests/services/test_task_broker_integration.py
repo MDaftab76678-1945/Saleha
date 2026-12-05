@@ -21,8 +21,8 @@ from saleha.services.task_broker import (
     TaskBrokerHTTPServer,
     TaskPriority,
     TaskState,
-    WALStorageEngine,
     TaskWorkerPool,
+    WALStorageEngine,
 )
 
 

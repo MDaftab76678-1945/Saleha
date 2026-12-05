@@ -9,7 +9,7 @@ and the Lefschetz (1,1) theorem on divisors for projective complex manifolds.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 
 @dataclass

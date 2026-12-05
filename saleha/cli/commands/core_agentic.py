@@ -38,9 +38,16 @@ from saleha.cli.commands import cli, console
 @click.option('--stream', is_flag=True, help='Stream coder tokens live in the terminal')
 @click.option('--json', 'as_json', is_flag=True, help='Print a machine-readable JSON response')
 @click.option('--native', is_flag=True, help='Execute goal through the native Rust Intent Kernel')
+@click.option('--octopus', is_flag=True, help='Enable 9-Brain Octopus GWT swarm consensus deliberation')
+@click.option('--multi-reality', is_flag=True, help='Verify solution across 4 axiomatic geometries')
+@click.option('--rtl', is_flag=True, help='Synthesize verified code into synthesizable Verilog-2001 RTL')
+@click.option('--ttc', is_flag=True, help='Enable Test-Time Compute (TTC) CF-Beam search with PRM guidance')
+@click.option('--full-consensus', is_flag=True, help='Require full 6/8 quorum across physical verifiers')
 def run(goal: Optional[str], model: str, profile: Optional[str], max_attempts: int,
         verbose: bool, execute: bool, commit: bool, context_dir: Optional[str],
-        tests: bool, resume: bool, stream: bool, as_json: bool, native: bool = False) -> None:
+        tests: bool, resume: bool, stream: bool, as_json: bool, native: bool = False,
+        octopus: bool = False, multi_reality: bool = False, rtl: bool = False,
+        ttc: bool = False, full_consensus: bool = False) -> None:
     """
     Full self-healing pipeline: Plan -> Code -> Test -> Fix -> Execute
     
@@ -65,7 +72,22 @@ def run(goal: Optional[str], model: str, profile: Optional[str], max_attempts: i
         from saleha.core import intent_kernel
         if not intent_kernel.is_available():
             raise click.ClickException(f"Native intent kernel binary not found. Build with: {intent_kernel.BUILD_HINT}")
-        console.print(f"[bold cyan]Dispatching to Rust Intent Kernel:[/] {goal}")
+        if context_dir:
+            from saleha.core.cognitive.cpg_context_slicer import cpg_context_slicer
+            from saleha.core.rag.repo_context_packer import RepoContextPacker
+            try:
+                packer = RepoContextPacker(root_dir=context_dir)
+                packed = packer.pack(goal)
+                if packed and len(packed.splitlines()) > 40:
+                    h_slice = cpg_context_slicer.slice_hierarchical(packed, max_tokens=2048)
+                    goal = f"{goal}\n\n{h_slice.render_prompt_context()}"
+                    console.print(
+                        f"[bold cyan]CPG AST Slicer:[/] Compressed repository context by "
+                        f"[bold green]{h_slice.compression_ratio}%[/bold green] ({h_slice.total_tokens_est} est tokens)"
+                    )
+            except Exception as slice_err:
+                console.print(f"[dim]Context slicing skipped (non-fatal): {slice_err}[/dim]")
+        console.print(f"[bold cyan]Dispatching to Rust Intent Kernel:[/] {goal[:120]}")
         res = intent_kernel.run_mission(goal)
         if res.get("returncode") == 0:
             console.print(Panel(str(res.get("stdout", "")), title="Native Kernel Mission Output", border_style="green"))
@@ -78,13 +100,27 @@ def run(goal: Optional[str], model: str, profile: Optional[str], max_attempts: i
     orchestrator = _cmds.SalehaOrchestrator(model=model, max_healing_attempts=max_attempts, profile=profile)
     if as_json:
         with contextlib.redirect_stdout(io.StringIO()):
-            result = orchestrator.execute_task(goal, profile=profile, auto_commit=commit, context_dir=context_dir, generate_tests=tests, resume_session=resume)
+            result = orchestrator.execute_task(
+                goal, profile=profile, auto_commit=commit, context_dir=context_dir,
+                generate_tests=tests, resume_session=resume,
+                use_octopus=octopus, use_multi_reality=multi_reality, synthesize_rtl=rtl,
+                use_ttc=ttc, full_consensus=full_consensus,
+            )
     else:
-        profile_info = f'\n[bold cyan]🎭 Profile:[/] {profile}' if profile else ''
-        context_info = f'\n[bold cyan]📦 Repo Context:[/] {context_dir}' if context_dir else ''
-        tests_info = '\n[bold cyan]🧪 Real Tests:[/] enabled' if tests else ''
+        profile_info = f'\n[bold cyan] Profile:[/] {profile}' if profile else ''
+        context_info = f'\n[bold cyan] Repo Context:[/] {context_dir}' if context_dir else ''
+        tests_info = '\n[bold cyan] Real Tests:[/] enabled' if tests else ''
         resume_info = '\n[bold cyan]⏯️ Mode:[/] RESUME last checkpoint' if resume else ''
-        console.print(Panel.fit(f"[bold cyan]🎯 Goal:[/] {goal or '(from checkpoint)'}\n[bold cyan]🤖 Model:[/] {model}{profile_info}{context_info}{tests_info}{resume_info}\n[bold cyan]🔄 Max Attempts:[/] {max_attempts}", title='[bold green]Saleha Orchestrator[/]', border_style='green'))
+        octopus_info = '\n[bold cyan] Octopus Mesh:[/] enabled' if octopus else ''
+        mr_info = '\n[bold cyan] Multi-Reality:[/] enabled' if multi_reality else ''
+        rtl_info = '\n[bold cyan][FAST] Silicon RTL:[/] enabled' if rtl else ''
+        console.print(Panel.fit(
+            f"[bold cyan] Goal:[/] {goal or '(from checkpoint)'}\n"
+            f"[bold cyan] Model:[/] {model}{profile_info}{context_info}{tests_info}{resume_info}{octopus_info}{mr_info}{rtl_info}\n"
+            f"[bold cyan] Max Attempts:[/] {max_attempts}",
+            title='[bold green]Saleha Orchestrator[/]',
+            border_style='green',
+        ))
         with Progress(SpinnerColumn(), TextColumn('[progress.description]{task.description}'), console=console, disable=stream) as progress:
             progress.add_task('[cyan]Processing...', total=None)
             _cb = None
@@ -92,53 +128,68 @@ def run(goal: Optional[str], model: str, profile: Optional[str], max_attempts: i
 
                 def _cb(token: str) -> None:
                     console.print(token, end='')
-            result = orchestrator.execute_task(goal, profile=profile, auto_commit=commit, context_dir=context_dir, generate_tests=tests, resume_session=resume, on_token=_cb)
+            result = orchestrator.execute_task(
+                goal, profile=profile, auto_commit=commit, context_dir=context_dir,
+                generate_tests=tests, resume_session=resume, on_token=_cb,
+                use_octopus=octopus, use_multi_reality=multi_reality, synthesize_rtl=rtl,
+                use_ttc=ttc, full_consensus=full_consensus,
+            )
             if stream:
                 console.print('\n[dim]── stream end ──[/]')
     if as_json:
         payload = {'success': result.success, 'final_code': result.final_code, 'attempts': result.attempts, 'profile_used': getattr(result, 'profile_used', ''), 'log': result.log,
                    'verified': getattr(result, 'verified', False),
-                   'unverified_reason': getattr(result, 'unverified_reason', '')}
+                   'unverified_reason': getattr(result, 'unverified_reason', ''),
+                   'genome_id': getattr(result, 'genome_id', ''),
+                   'dna_error': getattr(result, 'dna_error', '')}
         click.echo(json.dumps(payload, ensure_ascii=True))
         if not result.success:
             raise click.exceptions.Exit(1)
         return
     console.print()
+    _genome = getattr(result, 'genome_id', '')
+    if _genome:
+        console.print(f'[dim]identity: genome {_genome[:12]}[/]')
+    elif getattr(result, 'dna_error', ''):
+        console.print(f'[yellow]identity: not verified -- {result.dna_error}[/]')
     if result.success:
-        console.print(Panel(f'[bold green]✅ SUCCESS[/] in {result.attempts} attempt(s)', border_style='green'))
+        console.print(Panel(f'[bold green][OK] SUCCESS[/] in {result.attempts} attempt(s)', border_style='green'))
         # `verified` is a stronger claim than `success`: it means the code was
         # actually executed and ran clean. A caveat must be shown, not implied.
         _reason = getattr(result, 'unverified_reason', '')
         if _reason:
-            console.print(f'[yellow]⚠ {_reason}[/]')
-        console.print('\n[bold cyan]📝 Generated Code:[/]')
+            console.print(f'[yellow][WARN] {_reason}[/]')
+        console.print('\n[bold cyan] Generated Code:[/]')
         syntax = Syntax(result.final_code, 'python', theme='monokai', line_numbers=True)
         console.print(syntax)
+        if getattr(result, 'rtl_spec', None):
+            console.print('\n[bold green][FAST] Direct Silicon Verilog RTL Synthesized:[/]')
+            console.print(Syntax(result.rtl_spec.verilog_code, 'verilog', theme='monokai', line_numbers=True))
         if execute:
-            console.print('\n[bold yellow]🚀 Executing Code...[/]')
+            console.print('\n[bold yellow] Executing Code...[/]')
             executor = CodeExecutor()
             exec_result = executor.execute(result.final_code)
             if exec_result.success:
-                console.print(Panel('[bold green]✅ Execution Successful[/]', border_style='green'))
+                console.print(Panel('[bold green][OK] Execution Successful[/]', border_style='green'))
                 if exec_result.output:
-                    console.print('\n[bold cyan]📤 Output:[/]')
+                    console.print('\n[bold cyan] Output:[/]')
                     console.print(exec_result.output)
             else:
-                console.print(Panel('[bold red]❌ Execution Failed[/]', border_style='red'))
+                console.print(Panel('[bold red][FAIL] Execution Failed[/]', border_style='red'))
                 if exec_result.error:
                     console.print(f'\n[red]Error:[/] {exec_result.error}')
     else:
         # A goal too vague to act on is a question, not a failure. Rendering it
-        # as "❌ FAILED after 0 attempt(s)" hid the one thing the user could do
+        # as "[FAIL] FAILED after 0 attempt(s)" hid the one thing the user could do
         # about it -- the question itself only appeared under --verbose.
-        if '❓' in (result.log or ''):
-            ask = result.log[result.log.index('❓'):].strip()
+        if '' in (result.log or ''):
+            ask = result.log[result.log.index(''):].strip()
             console.print(Panel(ask, title='[bold yellow]Need one detail[/]',
                                 border_style='yellow'))
         else:
-            console.print(Panel(f'[bold red]❌ FAILED[/] after {result.attempts} attempt(s)', border_style='red'))
+            console.print(Panel(f'[bold red][FAIL] FAILED[/] after {result.attempts} attempt(s)', border_style='red'))
     if verbose:
-        console.print('\n[bold yellow]📜 Execution Log:[/]')
+        console.print('\n[bold yellow] Execution Log:[/]')
         console.print(result.log)
 
 @cli.command()
@@ -200,7 +251,7 @@ def agent(goal: str, root_dir: str, model: str, max_steps: int, write: bool,
     # that table, so only this panel was wrong.
     read_tools = 'list_dir, read_file, get_file_outline, find_symbols, search_repo, run_code'
     tool_line = read_tools + (', patch_file, write_file' if write else '')
-    console.print(Panel.fit(f"[bold cyan]🎯 Goal:[/] {goal}\n[bold cyan]📁 Root:[/] {os.path.abspath(root_dir)}\n[bold cyan]🔧 Tools:[/] {tool_line}\n[bold cyan]🔁 Max Steps:[/] {max_steps}\n[bold cyan]⏱ Timeout:[/] {timeout}s", title='[bold green]🤖 Saleha Autonomous Agent[/]', border_style='green'))
+    console.print(Panel.fit(f"[bold cyan] Goal:[/] {goal}\n[bold cyan] Root:[/] {os.path.abspath(root_dir)}\n[bold cyan] Tools:[/] {tool_line}\n[bold cyan] Max Steps:[/] {max_steps}\n[bold cyan]⏱ Timeout:[/] {timeout}s", title='[bold green] Saleha Autonomous Agent[/]', border_style='green'))
     # timeout_sec was never passed, so every run silently took AgentLoop's
     # 300s default however big --max-steps was. Measured: a qwen3:8b control
     # run against a real repo bug was killed at step 5 by that ceiling while
@@ -278,7 +329,7 @@ def plan(goal: str, model: str, as_json: bool) -> None:
         with contextlib.redirect_stdout(io.StringIO()):
             result = planner.create_plan(goal)
     else:
-        console.print(Panel.fit(f'[bold cyan]🎯 Goal:[/] {goal}', title='[bold green]Saleha Planner[/]', border_style='green'))
+        console.print(Panel.fit(f'[bold cyan] Goal:[/] {goal}', title='[bold green]Saleha Planner[/]', border_style='green'))
         with Progress(SpinnerColumn(), TextColumn('[progress.description]{task.description}'), console=console) as progress:
             progress.add_task('[cyan]Planning...', total=None)
             result = planner.create_plan(goal)
@@ -289,12 +340,12 @@ def plan(goal: str, model: str, as_json: bool) -> None:
         return
     console.print()
     if result.success:
-        console.print(Panel(f'[bold green]✅ Plan Generated[/] (Recommendation: {result.recommendation})', border_style='green'))
-        console.print('\n[bold cyan]📋 Plan Steps:[/]')
+        console.print(Panel(f'[bold green][OK] Plan Generated[/] (Recommendation: {result.recommendation})', border_style='green'))
+        console.print('\n[bold cyan] Plan Steps:[/]')
         for i, step in enumerate(result.steps, 1):
-            console.print(f'  [yellow]{i}.[/] {step}')
+            console.print(f' [yellow]{i}.[/] {step}')
     else:
-        console.print(Panel('[bold red]❌ Planning Failed[/]', border_style='red'))
+        console.print(Panel('[bold red][FAIL] Planning Failed[/]', border_style='red'))
         console.print(result.raw_response)
 
 @cli.command()
@@ -313,7 +364,7 @@ def code(task: str, model: str, as_json: bool, output: Optional[str]) -> None:
         with contextlib.redirect_stdout(io.StringIO()):
             result = coder.generate_code(task)
     else:
-        console.print(Panel.fit(f'[bold cyan]💻 Task:[/] {task}', title='[bold green]Saleha Coder[/]', border_style='green'))
+        console.print(Panel.fit(f'[bold cyan] Task:[/] {task}', title='[bold green]Saleha Coder[/]', border_style='green'))
         with Progress(SpinnerColumn(), TextColumn('[progress.description]{task.description}'), console=console) as progress:
             progress.add_task('[cyan]Generating code...', total=None)
             result = coder.generate_code(task)
@@ -334,8 +385,8 @@ def code(task: str, model: str, as_json: bool, output: Optional[str]) -> None:
         return
     console.print()
     if result.success:
-        console.print(Panel(f'[bold green]✅ Code Generated[/] in {result.attempts} attempt(s)', border_style='green'))
-        console.print('\n[bold cyan]📝 Code:[/]')
+        console.print(Panel(f'[bold green][OK] Code Generated[/] in {result.attempts} attempt(s)', border_style='green'))
+        console.print('\n[bold cyan] Code:[/]')
         syntax = Syntax(result.code, 'python', theme='monokai', line_numbers=True)
         console.print(syntax)
         if output:
@@ -343,11 +394,11 @@ def code(task: str, model: str, as_json: bool, output: Optional[str]) -> None:
             if validation.passed:
                 with open(output, 'w', encoding='utf-8') as f:
                     f.write(result.code + '\n')
-                console.print(f'\n[bold green]✅ Saved generated code to:[/] {output}')
+                console.print(f'\n[bold green][OK] Saved generated code to:[/] {output}')
             else:
-                console.print(Panel(f'[bold red]❌ Save cancelled[/] - generated code failed validation\n{validation.error_type}: {validation.error_message}', border_style='red'))
+                console.print(Panel(f'[bold red][FAIL] Save cancelled[/] - generated code failed validation\n{validation.error_type}: {validation.error_message}', border_style='red'))
     else:
-        console.print(Panel('[bold red]❌ Code Generation Failed[/]', border_style='red'))
+        console.print(Panel('[bold red][FAIL] Code Generation Failed[/]', border_style='red'))
         console.print(result.error)
 
 @cli.command()
@@ -385,7 +436,7 @@ def agents(as_json: bool) -> None:
     if as_json:
         click.echo(json.dumps({'profiles': [{'id': p.id, 'name': p.name, 'version': p.version, 'goals': p.goals, 'tools': p.allowed_tools, 'source_file': os.path.basename(p.source_file)} for p in loaded_profiles]}, ensure_ascii=False))
         return
-    table = Table(title='🎭 Loaded Agent Profiles', show_header=True, header_style='bold magenta')
+    table = Table(title=' Loaded Agent Profiles', show_header=True, header_style='bold magenta')
     table.add_column('ID', style='cyan')
     table.add_column('Role Name', style='green')
     table.add_column('Ver', justify='center', style='dim')
@@ -426,7 +477,7 @@ def edit(goal: str, root_dir: str, model: str, apply: bool, as_json: bool) -> No
     coder = _cmds.CoderAgent(model=model)
     editor = MultiFileEditor(coder_agent=coder, root_dir=root_dir)
     mode_label = '[bold red]APPLY[/]' if apply else '[bold yellow]DRY-RUN[/]'
-    console.print(Panel.fit(f'[bold cyan]🎯 Goal:[/] {goal}\n[bold cyan]📁 Root:[/] {os.path.abspath(root_dir)}\n[bold cyan]⚙️ Mode:[/] {mode_label}', title='[bold green]✏️ Saleha Multi-File Editor[/]', border_style='green'))
+    console.print(Panel.fit(f'[bold cyan] Goal:[/] {goal}\n[bold cyan] Root:[/] {os.path.abspath(root_dir)}\n[bold cyan] Mode:[/] {mode_label}', title='[bold green] Saleha Multi-File Editor[/]', border_style='green'))
     result = editor.edit(goal, apply=apply)
     if as_json:
         click.echo(json.dumps({'success': result.success, 'applied': result.applied, 'rolled_back': result.rolled_back, 'errors': result.errors, 'edits': [{'path': e.path, 'action': e.action, 'lines': e.lines_changed} for e in result.edits]}, ensure_ascii=True))
@@ -444,10 +495,10 @@ def edit(goal: str, root_dir: str, model: str, apply: bool, as_json: bool) -> No
         from rich.syntax import Syntax as _Syntax
         for e in result.edits:
             if e.diff:
-                console.print(f'\n[bold cyan]📄 Diff: {e.path}[/]')
+                console.print(f'\n[bold cyan] Diff: {e.path}[/]')
                 console.print(_Syntax(e.diff, 'diff', theme='monokai'))
     if result.success and result.applied:
-        console.print(f'[green]✅ {len(result.edits)} file(s) written atomically.[/]')
+        console.print(f'[green][OK] {len(result.edits)} file(s) written atomically.[/]')
     elif result.success:
         console.print('[yellow]Dry-run only. Re-run with [bold]--apply[/] to write changes.[/]')
     else:
@@ -472,13 +523,13 @@ def profile_cmd(code_snippet: str) -> None:
         exec(code_snippet, {})  # noqa: SEC002 -- saleha: allow-exec; profiling a user snippet IS this command's job
     _, m = performance_profiler.profile_callable(target_exec)
     if m.success:
-        console.print('\n[bold green]✅ Execution Profile Completed:[/]')
+        console.print('\n[bold green][OK] Execution Profile Completed:[/]')
         console.print(f'  • Duration: [cyan]{m.duration_ms} ms[/]')
         console.print(f'  • Peak Memory: [yellow]{m.peak_memory_mb} MB[/]')
         console.print(f'  • Current Memory: {m.current_memory_mb} MB')
         console.print(f'  • GC Collections: {m.gc_collections}\n')
     else:
-        console.print(f'[bold red]❌ Execution failed:[/] {m.error}\n')
+        console.print(f'[bold red][FAIL] Execution failed:[/] {m.error}\n')
 
 @cli.command()
 @click.option('--live', is_flag=True, help='Run auto-refreshing live dashboard')
@@ -507,8 +558,11 @@ def status() -> None:
     """
     console.print(Panel.fit('[bold green]Saleha System Status[/]', border_style='green'))
     import urllib.request
+
+    from saleha.core.platform.ollama_endpoint import ollama_base_url
+    base_url = ollama_base_url()
     try:
-        with urllib.request.urlopen('http://localhost:11434/api/version', timeout=2) as resp:
+        with urllib.request.urlopen(f'{base_url}/api/version', timeout=2) as resp:
             ollama_alive = resp.status == 200
     except OSError:
         ollama_alive = False
@@ -516,17 +570,17 @@ def status() -> None:
         from saleha.core.platform.smart_router import get_installed_ollama_models
         live_models = get_installed_ollama_models()
         if live_models:
-            console.print(f'[green]✅ Ollama:[/] Connected ({len(live_models)} model(s) installed)')
-            console.print(f"[green]   Models:[/] {', '.join(sorted(live_models)[:8])}")
+            console.print(f'[green][OK] Ollama:[/] Connected ({len(live_models)} model(s) installed)')
+            console.print(f"[green] Models:[/] {', '.join(sorted(live_models)[:8])}")
         else:
-            console.print('[green]✅ Ollama:[/] Connected (koi model installed nahi mila)')
+            console.print('[green][OK] Ollama:[/] Connected (koi model installed nahi mila)')
     else:
-        console.print('[red]❌ Ollama:[/] Not reachable at http://localhost:11434')
+        console.print(f'[red][FAIL] Ollama:[/] Not reachable at {base_url}')
     router = _cmds.SmartRouter()
     stats = router.get_all_stats()
     total_uses = sum((s['uses'] for s in stats.values()))
-    console.print(f'\n[cyan]📊 Total Tasks Processed:[/] {total_uses}')
-    console.print(f'[cyan]🧠 Models Available:[/] {len(router.models)}')
+    console.print(f'\n[cyan]Total Tasks Processed:[/] {total_uses}')
+    console.print(f'[cyan]Models Available:[/] {len(router.models)}')
 
 @cli.command()
 @click.option('--model', '-m', default='auto', help='Model to use')
@@ -548,22 +602,22 @@ def interactive(model: str) -> None:
                 break
             if user_input.lower() == 'help':
                 console.print('\n[bold]Commands:[/]')
-                console.print('  [cyan]code: <task>[/] - Coding task')
-                console.print('  [cyan]<question>[/] - Normal chat')
-                console.print('  [cyan]exit[/] - Exit shell')
-                console.print('  [cyan]help[/] - Show this help\n')
+                console.print(' [cyan]code: <task>[/] - Coding task')
+                console.print(' [cyan]<question>[/] - Normal chat')
+                console.print(' [cyan]exit[/] - Exit shell')
+                console.print(' [cyan]help[/] - Show this help\n')
                 continue
             is_coding = user_input.lower().startswith('code:')
             if is_coding:
                 task = user_input[5:].strip()
                 result = orchestrator.execute_task(task)
                 if result.success:
-                    console.print(f'\n[green]✅ Success![/] ({result.attempts} attempts)')
+                    console.print(f'\n[green][OK] Success![/] ({result.attempts} attempts)')
                     console.print('\n[bold]Code:[/]')
                     syntax = Syntax(result.final_code, 'python', theme='monokai', line_numbers=True)
                     console.print(syntax)
                 else:
-                    console.print(f'\n[red]❌ Failed![/] ({result.attempts} attempts)')
+                    console.print(f'\n[red][FAIL] Failed![/] ({result.attempts} attempts)')
             else:
                 agent = _cmds.BaseAgent(role='Assistant', model=model)
                 response = agent.think(user_input)
@@ -640,12 +694,12 @@ def watch_ai_cmd(directory: str) -> None:
     """
     from saleha.core.ui.realtime_watcher import RealtimeWatcher
     watcher = RealtimeWatcher(root_dir=directory)
-    console.print(f'[bold green]👀 Saleha Watch-AI is actively monitoring:[/] [cyan]{os.path.abspath(directory)}[/]')
+    console.print(f'[bold green] Saleha Watch-AI is actively monitoring:[/] [cyan]{os.path.abspath(directory)}[/]')
     console.print('[dim]Edit any .py/.js/.ts file to see real-time suggestions. Press Ctrl+C to stop.[/]')
 
     def on_event(ev: Any) -> None:
         if ev.suggestions:
-            console.print(f'\n[bold yellow]⚡ File changed:[/] {ev.path}')
+            console.print(f'\n[bold yellow][FAST] File changed:[/] {ev.path}')
             for s in ev.suggestions:
                 console.print(f'  {s.format()}')
     watcher.on_change(on_event)
@@ -674,12 +728,12 @@ def resume_cli_cmd(execution_id: str) -> None:
     """Resume an interrupted swarm execution from its last saved checkpoint."""
     from saleha.cli.swarm_visualizer import visualizer
     from saleha.core.swarm.swarm_pipeline_engine import swarm_engine
-    console.print(f'[bold cyan]🔄 Resuming Swarm Execution:[/] [yellow]{execution_id}[/]')
+    console.print(f'[bold cyan] Resuming Swarm Execution:[/] [yellow]{execution_id}[/]')
     try:
         res = swarm_engine.resume_swarm(execution_id)
         visualizer.render_execution_summary(res)
     except Exception as e:
-        console.print(f'[bold red]❌ Failed to resume checkpoint:[/] {e}')
+        console.print(f'[bold red][FAIL] Failed to resume checkpoint:[/] {e}')
 
 @cli.command('dev')
 @click.option('--all', 'all_apps', is_flag=True, default=False, help='Launch backend server and frontend apps simultaneously')
@@ -687,7 +741,7 @@ def resume_cli_cmd(execution_id: str) -> None:
 def dev_cli_cmd(all_apps: bool, port: int) -> None:
     """Start local development server and client applications."""
     if all_apps:
-        console.print('[bold cyan]🚀 Starting Saleha AI Multi-App Dev Ecosystem...[/bold cyan]')
+        console.print('[bold cyan] Starting Saleha AI Multi-App Dev Ecosystem...[/bold cyan]')
         console.print('  • Backend Web Studio : http://127.0.0.1:8000')
         console.print('  • Next.js App Studio : http://localhost:3000')
         console.print('  • Astro Landing Page : http://localhost:4321')
@@ -713,7 +767,7 @@ def play_cli_cmd() -> None:
 def run_container_cli_cmd(code_or_file: str, timeout: float) -> None:
     """Execute code inside isolated ephemeral Docker container with cgroup bounds."""
     from saleha.core.sandbox.ephemeral_container_runner import container_runner
-    console.print('\n[bold cyan]🐳 Ephemeral Container Sandbox — Launching Execution...[/bold cyan]\n')
+    console.print('\n[bold cyan] Ephemeral Container Sandbox — Launching Execution...[/bold cyan]\n')
     res = container_runner.run_code(code_or_file, timeout_sec=timeout)
     status_color = 'green' if res.success else 'red'
     console.print(f"[{status_color}]● Execution {('SUCCESS' if res.success else 'FAILED')} ({res.duration_ms}ms)[/{status_color}]")
@@ -756,11 +810,11 @@ def solve_cmd(goal_or_issue: str, root_dir: str, model: str, max_steps: int,
 
         if not as_json:
             console.print(Panel.fit(
-                f"[bold cyan]🎯 Task / Issue:[/] {goal_or_issue}\n"
-                f"[bold cyan]📁 Root:[/] {os.path.abspath(root_dir)}\n"
-                f"[bold cyan]🛡️ Mode:[/] [bold magenta]Verification-Driven Development (VDD)[/]\n"
-                f"[bold cyan]📄 Target File:[/] {target_file or '(auto-detect)'}\n"
-                f"[bold cyan]🧪 Test Command:[/] {test_command or '(synthesize reproducer)'}",
+                f"[bold cyan] Task / Issue:[/] {goal_or_issue}\n"
+                f"[bold cyan] Root:[/] {os.path.abspath(root_dir)}\n"
+                f"[bold cyan][SEC] Mode:[/] [bold magenta]Verification-Driven Development (VDD)[/]\n"
+                f"[bold cyan] Target File:[/] {target_file or '(auto-detect)'}\n"
+                f"[bold cyan] Test Command:[/] {test_command or '(synthesize reproducer)'}",
                 title="[bold green]Saleha VDD Autonomous Software Engineer[/]",
                 border_style="magenta",
             ))
@@ -816,7 +870,7 @@ def solve_cmd(goal_or_issue: str, root_dir: str, model: str, max_steps: int,
             f"  • Blast Radius: [{'green' if vdd_res.blast_radius_safe else 'red'}]{'SAFE (0 broken dependants)' if vdd_res.blast_radius_safe else 'VIOLATION DETECTED'}[/]\n"
             f"  • Audit Hash  : [dim]{vdd_res.audit_hash}[/]"
             + (f"\n  • Commit Hash : [cyan]{vdd_res.commit_hash}[/]" if vdd_res.commit_hash else ""),
-            title="[bold green]✅ VDD Resolution Verified[/]" if vdd_res.success else "[bold red]❌ VDD Verification Failed[/]",
+            title="[bold green][OK] VDD Resolution Verified[/]" if vdd_res.success else "[bold red][FAIL] VDD Verification Failed[/]",
             border_style=colour,
         ))
 
@@ -834,11 +888,11 @@ def solve_cmd(goal_or_issue: str, root_dir: str, model: str, max_steps: int,
 
     if not as_json:
         console.print(Panel.fit(
-            f"[bold cyan]🎯 Task / Issue:[/] {goal_or_issue}\n"
-            f"[bold cyan]📁 Root:[/] {os.path.abspath(root_dir)}\n"
-            f"[bold cyan]🤖 Model:[/] {model}\n"
-            f"[bold cyan]🔁 Max Steps:[/] {max_steps}\n"
-            f"[bold cyan]🧪 Test Command:[/] {test_command or '(none)'}",
+            f"[bold cyan] Task / Issue:[/] {goal_or_issue}\n"
+            f"[bold cyan] Root:[/] {os.path.abspath(root_dir)}\n"
+            f"[bold cyan] Model:[/] {model}\n"
+            f"[bold cyan] Max Steps:[/] {max_steps}\n"
+            f"[bold cyan] Test Command:[/] {test_command or '(none)'}",
             title="[bold green]Saleha Autonomous Software Engineer[/]",
             border_style="green",
         ))
@@ -894,16 +948,16 @@ def solve_cmd(goal_or_issue: str, root_dir: str, model: str, max_steps: int,
         f"  • Branch : [cyan]{res.branch_name}[/]\n"
         f"  • Tests  : [{'green' if res.tests_passed else ('red' if res.tests_passed is False else 'yellow')}]{'PASSED' if res.tests_passed else ('FAILED' if res.tests_passed is False else 'not run')}[/]"
         + (f"\n  • Changes: [yellow]{res.diff_result.change_summary}[/] (Risk: {res.diff_result.risk_score}/10)" if res.diff_result else "\n  • Changes: (none)"),
-        title="[bold green]✅ Issue Resolution Result[/]" if res.success else "[bold red]❌ Resolution Incomplete[/]",
+        title="[bold green][OK] Issue Resolution Result[/]" if res.success else "[bold red][FAIL] Resolution Incomplete[/]",
         border_style=colour,
     ))
 
     if res.diff_result and res.diff_result.unified_diff:
-        console.print("\n[bold cyan]📄 Applied Unified Diff:[/]")
+        console.print("\n[bold cyan] Applied Unified Diff:[/]")
         console.print(Syntax(res.diff_result.unified_diff, "diff", theme="monokai"))
 
     if res.pr_result and res.pr_result.pr_url:
-        console.print(f"\n[bold blue]🔗 Pull Request Opened:[/] {res.pr_result.pr_url}")
+        console.print(f"\n[bold blue] Pull Request Opened:[/] {res.pr_result.pr_url}")
 
     if res.caveats:
         console.print("\n[bold yellow]Not established by this run:[/]")
@@ -912,4 +966,39 @@ def solve_cmd(goal_or_issue: str, root_dir: str, model: str, max_steps: int,
 
     if not res.success:
         raise click.exceptions.Exit(1)
+
+
+@cli.command(name="live")
+@click.option(
+    "--workspace",
+    "-w",
+    default=".",
+    type=click.Path(exists=True, file_okay=False),
+    help="Workspace directory to inspect and work inside.",
+)
+@click.option("--model", "-m", default="qwen2.5-coder:3b", help="Local Ollama model.")
+@click.option("--once", default=None, help="Run one plain-language goal and exit.")
+@click.option("--json", "as_json", is_flag=True, help="Print JSON output (with --once).")
+def live_cmd(
+    workspace: str,
+    model: str,
+    once: Optional[str],
+    as_json: bool,
+) -> None:
+    """Launch unified interactive studio routing across all 194 Saleha engines."""
+    from dataclasses import asdict
+
+    from saleha.cli.unified_agent import SalehaUnifiedSession
+
+    session = SalehaUnifiedSession(workspace_root=workspace, model=model, console=console)
+    if once is not None:
+        turn = session.route_and_execute(once)
+        if as_json:
+            click.echo(json.dumps(asdict(turn), indent=2, default=str))
+        else:
+            session._print_result(turn)
+        if not turn.ok:
+            raise click.exceptions.Exit(1)
+        return
+    session.run_repl()
 

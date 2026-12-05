@@ -16,7 +16,7 @@ import ast
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import click
 from rich.panel import Panel
@@ -132,7 +132,7 @@ def smt_cmd(file_path: str, as_json: bool) -> None:
     if formal_contracts:
         for c in formal_contracts:
             console.print(f"[bold cyan]Function:[/] {c.function_name}")
-            console.print(f"  Certificate: [green]{c.mathematical_certificate}[/green]")
+            console.print(f" Certificate: [green]{c.mathematical_certificate}[/green]")
     else:
         console.print("[dim]No functions or division/index operations detected.[/dim]")
     console.print(f"\n[bold magenta]Differentiable Hinge Penalty:[/] {bounds_res.total_penalty:.4f} (Compliant: {bounds_res.is_compliant})")
@@ -2034,6 +2034,7 @@ def cegis_cmd(pre: str, post: Optional[str], synthesize: bool, template: str, va
 def research_cmd(topic: str, output: Optional[str], as_json: bool) -> None:
     """Execute autonomous frontier Deep Research investigation on a topic."""
     from dataclasses import asdict
+
     from saleha.core.research.deep_research_engine import deep_research_engine
 
     report = deep_research_engine.conduct_deep_research(topic)

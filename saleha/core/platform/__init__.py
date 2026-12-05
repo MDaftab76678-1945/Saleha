@@ -42,6 +42,13 @@ from saleha.core.platform.model_provider import (
     default_provider,
     model_provider,
 )
+from saleha.core.platform.free_tier import (
+    FreeTierRouter,
+    QuotaBlock,
+    QuotaLedger,
+    classify_failure,
+    free_router,
+)
 from saleha.core.platform.self_healer import (
     SelfHealer,
     SelfHealingEngine,
@@ -68,6 +75,12 @@ from saleha.core.platform.ide_environment import (
     IDEEnvironmentInspector,
     IDEEnvironmentReport,
     ide_inspector,
+)
+from saleha.core.platform.sovereign_executor import (
+    SovereignExecutionResult,
+    find_sovereign_executor,
+    is_sovereign_executor_available,
+    run_sovereign_executor,
 )
 
 __all__ = [
@@ -100,4 +113,8 @@ __all__ = [
     "ide_inspector",
     "IDEEnvironmentReport",
     "DockerEnvironmentInfo",
+    "SovereignExecutionResult",
+    "find_sovereign_executor",
+    "is_sovereign_executor_available",
+    "run_sovereign_executor",
 ]

@@ -781,7 +781,7 @@ def run_self_improvement_cycle(
         return run_ultra_code_optimization(target_module=target_module, max_repairs=max_repairs)
     if target_module:
         module = target_module if target_module.endswith(".py") else f"{target_module}.py"
-        if not os.path.exists(os.path.join(CORE_DIR, module)):
+        if not os.path.exists(os.path.join(CORE_DIR, *module.split("/"))):
             result = SelfImproveResult(
                 timestamp=time.strftime("%Y-%m-%d %H:%M:%S"),
                 module=module,
@@ -1033,8 +1033,8 @@ def run_self_improvement_cycle(
                 fix_pattern=test_source[:500],
                 file_context=module,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[self_improve] ultra verification step failed: {exc}", file=sys.stderr)
 
         # Hermes-style autonomous experiential skill distillation
         try:
@@ -1052,8 +1052,8 @@ def run_self_improvement_cycle(
             )
             distilled_skill = syn.distill(syn_traj, skill_name=f"test_{module_name}")
             syn.save_and_register(distilled_skill)
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[self_improve] skill distillation skipped: {exc}", file=sys.stderr)
 
     import shutil
 
@@ -1158,8 +1158,8 @@ def _log(result: SelfImproveResult) -> None:
         os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(json.dumps(asdict(result)) + "\n")
-    except (OSError, PermissionError):
-        pass
+    except (OSError, PermissionError) as exc:
+        print(f"[self_improve] failed to write log {LOG_PATH}: {exc}", file=sys.stderr)
 
 
 def read_log(limit: int = 20) -> list:

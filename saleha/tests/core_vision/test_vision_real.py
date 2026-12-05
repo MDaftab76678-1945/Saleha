@@ -51,6 +51,27 @@ class FindVisionModelTests(unittest.TestCase):
                    return_value={"qwen2.5-coder:7b", "llava:13b"}):
             self.assertEqual(find_vision_model(), "llava:13b")
 
+    def test_matches_unhyphenated_qwen25vl_tag(self) -> None:
+        with patch("saleha.core.platform.smart_router.get_installed_ollama_models",
+                   return_value={"qwen2.5-coder:3b", "qwen2.5vl:3b"}):
+            self.assertEqual(find_vision_model(), "qwen2.5vl:3b")
+
+    def test_matches_gemma4_multimodal_tag(self) -> None:
+        with patch("saleha.core.platform.smart_router.get_installed_ollama_models",
+                   return_value={"qwen2.5-coder:3b", "gemma4:12b"}):
+            self.assertEqual(find_vision_model(), "gemma4:12b")
+
+    def test_prefers_local_qwen3vl_over_cloud_gemma(self) -> None:
+        with patch("saleha.core.platform.smart_router.get_installed_ollama_models",
+                   return_value={"gemma4", "gemma4:31b-cloud", "qwen3-vl", "qwen3-vl:4b"}):
+            self.assertEqual(find_vision_model(), "qwen3-vl:4b")
+
+    def test_local_only_skips_cloud_vision_tag(self) -> None:
+        with patch.dict(os.environ, {"SALEHA_LOCAL_ONLY": "1"}), \
+             patch("saleha.core.platform.smart_router.get_installed_ollama_models",
+                   return_value={"gemma4:31b-cloud", "qwen2.5-coder:3b"}):
+            self.assertIsNone(find_vision_model())
+
     def test_none_when_only_text_models(self) -> None:
         with patch("saleha.core.platform.smart_router.get_installed_ollama_models",
                    return_value={"qwen2.5-coder:7b", "deepseek-r1:8b"}):

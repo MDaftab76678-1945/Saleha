@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from saleha.core.editing.diff_engine import DiffEngine, DiffResult
-from saleha.core.harness.code_executor import CodeExecutor, ExecutionResult
+from saleha.core.harness.code_executor import CodeExecutor
 from saleha.core.loop.mcts_search_engine import MCTSExecutionResult, MCTSSearchEngine
 from saleha.core.telemetry.audit_log import AuditLog
 from saleha.core.verification.blast_radius_guard import BlastRadiusGuard, BlastRadiusReport
@@ -192,7 +192,6 @@ class VDDOrchestrator:
         # -------------------------------------------------------------
         self._emit_event(on_event, "RED", "Executing RED verification (asserting defect exists)...")
         active_reproducer = (reproducer_code or "").strip()
-        red_passed = False
         red_exit = -1
         red_err = ""
 
@@ -213,7 +212,6 @@ class VDDOrchestrator:
                     error=msg,
                     summary="Rejected in RED phase: Test command already passes without fixes (vacuous).",
                 )
-            red_passed = True
             red_exit = cmd_exit
             red_err = cmd_out
             if not active_reproducer:
@@ -258,7 +256,6 @@ class VDDOrchestrator:
                     error=msg,
                     summary="Rejected in RED phase: Reproducer does not fail on unmodified code.",
                 )
-            red_passed = True
             red_exit = rep_res.pre_fix_exit_code
             red_err = rep_res.pre_fix_error
 
@@ -454,26 +451,39 @@ class VDDOrchestrator:
                 encoding="utf-8",
                 timeout=30,
             )
-            clean_title = re.sub(r"[^a-zA-Z0-9_\- ]+", "", goal).strip()[:50]
-            commit_msg = f"fix(vdd): {clean_title}\n\nVerified by Saleha VDD: RED exit {red_exit} -> GREEN exit {green_exit}\nAudit hash: {audit_digest}"
-            commit_proc = subprocess.run(
-                ["git", "commit", "-m", commit_msg],
-                cwd=str(self.root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                timeout=60,
-            )
-            if commit_proc.returncode == 0:
-                rev_proc = subprocess.run(
-                    ["git", "rev-parse", "--short", "HEAD"],
+            if add_proc.returncode != 0:
+                self._emit_event(
+                    on_event,
+                    "COMMIT_SKIPPED",
+                    f"git add failed (exit {add_proc.returncode}): {(add_proc.stderr or add_proc.stdout).strip()[:200]}",
+                )
+            else:
+                clean_title = re.sub(r"[^a-zA-Z0-9_\- ]+", "", goal).strip()[:50]
+                commit_msg = f"fix(vdd): {clean_title}\n\nVerified by Saleha VDD: RED exit {red_exit} -> GREEN exit {green_exit}\nAudit hash: {audit_digest}"
+                commit_proc = subprocess.run(
+                    ["git", "commit", "-m", commit_msg],
                     cwd=str(self.root),
                     capture_output=True,
                     text=True,
                     encoding="utf-8",
-                    timeout=15,
+                    timeout=60,
                 )
-                commit_hash = rev_proc.stdout.strip() if rev_proc.returncode == 0 else "committed"
+                if commit_proc.returncode == 0:
+                    rev_proc = subprocess.run(
+                        ["git", "rev-parse", "--short", "HEAD"],
+                        cwd=str(self.root),
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        timeout=15,
+                    )
+                    commit_hash = rev_proc.stdout.strip() if rev_proc.returncode == 0 else "committed"
+                else:
+                    self._emit_event(
+                        on_event,
+                        "COMMIT_SKIPPED",
+                        f"git commit failed (exit {commit_proc.returncode}): {(commit_proc.stderr or commit_proc.stdout).strip()[:200]}",
+                    )
 
         summary = (
             f"VDD resolution verified: Red (code {red_exit}) -> Green (code {green_exit}) -> "

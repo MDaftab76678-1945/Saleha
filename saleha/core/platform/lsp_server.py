@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import ast
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
-from saleha.core.graph.dependency_graph import dependency_graph
-from saleha.core.platform.lsp_navigation import LSPNavigationEngine, lsp_engine
+from saleha.core.platform.lsp_navigation import LSPNavigationEngine
 
 
 class SalehaLSPServer:

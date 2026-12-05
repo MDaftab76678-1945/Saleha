@@ -73,15 +73,18 @@ class StatsTracker:
             return {}
 
     def _save(self) -> None:
-        dir_name = os.path.dirname(self.path)
-        if dir_name:
-            os.makedirs(dir_name, exist_ok=True)
-        # Write to temp file then replace -- avoids a half-written file if
-        # the process dies mid-write.
-        tmp_path = f"{self.path}.tmp.{os.getpid()}"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(self._data, f, indent=2, ensure_ascii=False)
-        os.replace(tmp_path, self.path)
+        try:
+            dir_name = os.path.dirname(self.path)
+            if dir_name:
+                os.makedirs(dir_name, exist_ok=True)
+            # Write to temp file then replace -- avoids a half-written file if
+            # the process dies mid-write.
+            tmp_path = f"{self.path}.tmp.{os.getpid()}"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(self._data, f, indent=2, ensure_ascii=False)
+            os.replace(tmp_path, self.path)
+        except OSError:
+            pass  # Telemetry checkpoint failure should never crash the agent in restricted sandboxes
 
     def record(
         self,

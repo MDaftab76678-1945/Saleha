@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="256" viewBox="0 0 512 256">
+  <rect width="512" height="256" fill="#0b1020"/>
+  <circle cx="256" cy="128" r="36" fill="#055618">
+    <animate attributeName="r" values="24;54;24" dur="2.4s" repeatCount="indefinite"/>
+  </circle>
+  <rect x="236" y="108" width="40" height="40" fill="none" stroke="#0268c5" stroke-width="3">
+    <animateTransform attributeName="transform" type="rotate" from="0 256 128" to="360 256 128" dur="4s" repeatCount="indefinite"/>
+  </rect>
+</svg>

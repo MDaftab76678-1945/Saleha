@@ -8,7 +8,7 @@ import os
 import tempfile
 import unittest
 
-from saleha.core.loop.observation_folding import ObservationFolder, CulpritFrame, FoldedObservation
+from saleha.core.loop.observation_folding import ObservationFolder
 
 
 class TestObservationFolding(unittest.TestCase):

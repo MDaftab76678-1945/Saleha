@@ -4,14 +4,11 @@ Tests for Saleha Harness² Recursive Agent Self-Evolution Engine.
 
 from typing import Tuple
 
-import pytest
 from saleha.core.loop.harness_squared_engine import (
     EvolutionCycleResult,
     HarnessConfig,
-    HarnessMutation,
     HarnessSquaredEngine,
     InnerTaskOutcome,
-    harness_squared_engine,
 )
 
 

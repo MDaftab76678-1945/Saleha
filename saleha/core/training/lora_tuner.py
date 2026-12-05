@@ -70,7 +70,7 @@ def ensure_trl_dpo_importable() -> None:
         class FSDPModule:  # noqa: N801 -- matching torch's real (newer) class name
             """Placeholder only: real FSDP2 code never runs on this single-GPU setup."""
             pass
-        setattr(_fsdp_mod, "FSDPModule", FSDPModule)
+        _fsdp_mod.FSDPModule = FSDPModule
 
 def _find_llama_cpp_converter() -> Optional[str]:
     """
@@ -621,8 +621,10 @@ class LoRATuner:
         actually work."""
         try:
             import requests
+
+            from saleha.core.platform.ollama_endpoint import ollama_base_url
             resp = requests.post(
-                "http://localhost:11434/api/generate",
+                f"{ollama_base_url()}/api/generate",
                 json={"model": model_name,
                       "prompt": "Write a Python function that adds two numbers.",
                       "stream": False, "options": {"temperature": 0.0}},

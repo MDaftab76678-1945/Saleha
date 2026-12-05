@@ -6,10 +6,20 @@ from saleha.core.security.agent_gateway import (
     ScopedOBOToken,
     ZeroTrustGateway,
 )
+from saleha.core.security.sovereign_taint_engine import (
+    ExploitChain,
+    SovereignTaintEngine,
+    SovereignTaintReport,
+    TaintTraceStep,
+)
 
 __all__ = [
     "RiskLevel",
     "ScopedOBOToken",
     "HumanApprovalRequiredError",
     "ZeroTrustGateway",
+    "SovereignTaintEngine",
+    "SovereignTaintReport",
+    "ExploitChain",
+    "TaintTraceStep",
 ]

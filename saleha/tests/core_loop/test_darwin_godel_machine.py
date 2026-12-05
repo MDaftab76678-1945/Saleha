@@ -7,10 +7,10 @@ from __future__ import annotations
 import unittest
 
 from saleha.core.loop.darwin_godel_machine import (
-    DGMAgentNode,
-    DGMASTMutator,
     DarwinGodelMachine,
     DarwinSteppingStoneArchive,
+    DGMAgentNode,
+    DGMASTMutator,
     evolve_target_function,
 )
 

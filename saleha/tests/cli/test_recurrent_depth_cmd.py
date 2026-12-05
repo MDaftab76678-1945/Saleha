@@ -5,6 +5,7 @@ Unit tests for Saleha CLI recurrent depth & Looped Transformer commands.
 from __future__ import annotations
 
 import json
+
 from click.testing import CliRunner
 
 from saleha.cli.commands import cli

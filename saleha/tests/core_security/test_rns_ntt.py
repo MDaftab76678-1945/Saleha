@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 import unittest
 
-from saleha.core.security.rns_ntt import NTTPlan, Montgomery, _inverse_mod
+from saleha.core.security.rns_ntt import Montgomery, NTTPlan, _inverse_mod
 
 # q = 7681 is NTT-friendly: q - 1 = 7680 = 2^8 * 30, so 2N | (q - 1) holds
 # for every power-of-two N up to 256.

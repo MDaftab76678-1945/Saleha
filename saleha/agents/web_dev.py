@@ -83,8 +83,8 @@ def _template(goal: str, include_3d_canvas: bool) -> Tuple[str, str, str]:
            ".btn-primary { background: var(--primary); color: var(--bg); border: none; padding: 10px 20px; "
            "border-radius: 8px; cursor: pointer; }\n")
     js = ("document.addEventListener('DOMContentLoaded', () => {\n"
-          "  const btn = document.getElementById('action-btn');\n"
-          "  if (btn) btn.addEventListener('click', () => { btn.textContent = 'Done'; });\n});\n")
+          " const btn = document.getElementById('action-btn');\n"
+          " if (btn) btn.addEventListener('click', () => { btn.textContent = 'Done'; });\n});\n")
     return html, css, js
 
 

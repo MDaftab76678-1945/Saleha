@@ -32,8 +32,8 @@ def render_ascii_orbit(altitude_km: float = 400.0, body: str = "Earth", period_m
         f"   /     |     \\        Period: {period_min:.2f} min\n"
         f"  |   ( {body[:5].center(5)} ) |       Speed: {speed_km_s:.3f} km/s\n"
         f"   \\     |     /        Trajectory: Circular / Elliptic\n"
-        f"    '-.  v  .-'         Apoapsis: {altitude_km + 15:.1f} km\n"
-        f"       '---'            Periapsis: {max(0.0, altitude_km - 15):.1f} km"
+        f"    '-.  v  .-' Apoapsis: {altitude_km + 15:.1f} km\n"
+        f"       '---' Periapsis: {max(0.0, altitude_km - 15):.1f} km"
     )
 
 
@@ -43,9 +43,9 @@ def render_circuit_diagram(module_name: str, width: int = 32, circuit_class: str
         f"+----------------------------------------------------------------+\n"
         f"| Module: {module_name} ({width}-bit {circuit_class.upper()})\n"
         f"+----------------------------------------------------------------+\n"
-        f"  [clk]     -----> |-----------------------------| -----> [valid]\n"
-        f"  [rst_n]   -----> |      SYNCHRONOUS CORE       | -----> [ready]\n"
-        f"  [data_in] =====> |  {circuit_class.upper().center(25)}  | =====> [data_out]\n"
+        f" [clk]     -----> |-----------------------------| -----> [valid]\n"
+        f" [rst_n]   -----> |      SYNCHRONOUS CORE       | -----> [ready]\n"
+        f" [data_in] =====> |  {circuit_class.upper().center(25)}  | =====> [data_out]\n"
         f"                   |-----------------------------|\n"
         f"+----------------------------------------------------------------+"
     )

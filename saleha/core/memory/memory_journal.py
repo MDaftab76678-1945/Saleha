@@ -42,7 +42,10 @@ class MemoryJournal:
         self.project = project
         self.session_id = session_id or f"session_{int(time.time())}"
         self.journal_dir = journal_dir
-        os.makedirs(journal_dir, exist_ok=True)
+        try:
+            os.makedirs(journal_dir, exist_ok=True)
+        except OSError:
+            pass
         self._path = os.path.join(journal_dir, f"{project[:32]}.journal.jsonl")
         self._session_start = time.time()
 

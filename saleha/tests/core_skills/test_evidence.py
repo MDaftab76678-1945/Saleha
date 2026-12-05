@@ -17,7 +17,7 @@ that are not there, until nobody reads the gap list.
 from __future__ import annotations
 
 import unittest
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 from saleha.core.skills.evidence import (
     GAP_MODEL_UNVERIFIED,

@@ -11,6 +11,7 @@ import ctypes
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
@@ -142,7 +143,18 @@ class WindowsJobSandbox:
         cwd: Optional[str] = None,
         env: Optional[Dict[str, str]] = None,
     ) -> SandboxRunResult:
-        return self.run_isolated([sys.executable, "-c", code], timeout_sec=timeout_sec, cwd=cwd, env=env)
+        if cwd is None:
+            with tempfile.TemporaryDirectory(prefix="saleha_win_sandbox_", ignore_cleanup_errors=True) as temp_dir:
+                script_path = os.path.join(temp_dir, "isolated_snippet.py")
+                with open(script_path, "w", encoding="utf-8") as f:
+                    f.write(code)
+                return self.run_isolated(
+                    [sys.executable, "-I", "-B", script_path],
+                    timeout_sec=timeout_sec,
+                    cwd=temp_dir,
+                    env=env,
+                )
+        return self.run_isolated([sys.executable, "-I", "-B", "-c", code], timeout_sec=timeout_sec, cwd=cwd, env=env)
 
     def run_isolated(
         self,
@@ -156,10 +168,16 @@ class WindowsJobSandbox:
         from saleha.core.sandbox.environment_sanitizer import sanitize_environment
         child_env = sanitize_environment(base_env=env)
 
+        temp_dir_ctx = None
+        effective_cwd = cwd
+        if effective_cwd is None:
+            temp_dir_ctx = tempfile.TemporaryDirectory(prefix="saleha_win_sandbox_", ignore_cleanup_errors=True)
+            effective_cwd = temp_dir_ctx.name
+
         try:
             proc = subprocess.Popen(
                 cmd,
-                cwd=cwd,
+                cwd=effective_cwd,
                 env=child_env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -232,6 +250,9 @@ class WindowsJobSandbox:
                 execution_time_ms=elapsed_ms,
             )
         finally:
+            if temp_dir_ctx is not None:
+                with contextlib.suppress(Exception):
+                    temp_dir_ctx.cleanup()
             if IS_WINDOWS and job_handle:
                 with contextlib.suppress(Exception):
                     kernel32 = ctypes.windll.kernel32

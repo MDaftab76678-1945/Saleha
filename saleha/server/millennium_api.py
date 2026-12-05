@@ -16,19 +16,20 @@ import json
 import urllib.parse
 from typing import Any, Dict, List, Optional
 
+from saleha.core.research.millennium_os.candidate_generator import CandidateHypothesisGenerator
+from saleha.core.research.millennium_os.cegis_engine import MillenniumCegisEngine
 from saleha.core.research.millennium_os.contracts import (
     MillenniumDomain,
     ResearchCandidate,
 )
+from saleha.core.research.millennium_os.cross_domain_mapper import CrossDomainIsomorphismMapper
+from saleha.core.research.millennium_os.formal_exporter import FormalKernelExporter
+from saleha.core.research.millennium_os.hypothesis_evolution import HypothesisEvolutionEngine
 from saleha.core.research.millennium_os.millennium_registry import MillenniumRegistry
 from saleha.core.research.millennium_os.research_director import MillenniumResearchDirector
-from saleha.core.research.millennium_os.cross_domain_mapper import CrossDomainIsomorphismMapper
-from saleha.core.research.millennium_os.hypothesis_evolution import HypothesisEvolutionEngine
-from saleha.core.research.millennium_os.cegis_engine import MillenniumCegisEngine
-from saleha.core.research.millennium_os.formal_exporter import FormalKernelExporter
-from saleha.core.research.millennium_os.candidate_generator import CandidateHypothesisGenerator
 
 _director: Optional[MillenniumResearchDirector] = None
+_cached_evidence_graph_data: Optional[Dict[str, Any]] = None
 
 
 def get_director() -> MillenniumResearchDirector:
@@ -83,13 +84,20 @@ def handle_get(handler: Any, path: str, parsed: urllib.parse.ParseResult) -> boo
         return True
 
     if path == "/api/research/millennium/evidence-graph":
-        from saleha.core.research.millennium_os.autonomous_prover import AutonomousConjectureProver
-        prover = AutonomousConjectureProver()
-        rep = prover.run_conjecture_proving_campaign(target_domains=[MillenniumDomain.BIRCH_SWINNERTON_DYER], generations=1)
-        handler._send_json(200, {
-            "evidence_graph": rep.evidence_graph,
-            "semantic_bridge_receipts": rep.semantic_bridge_receipts,
-        })
+        global _cached_evidence_graph_data
+        query = urllib.parse.parse_qs(parsed.query)
+        force_refresh = query.get("refresh", ["0"])[0] in ("1", "true")
+        if _cached_evidence_graph_data is None or force_refresh:
+            from saleha.core.research.millennium_os.autonomous_prover import (
+                AutonomousConjectureProver,
+            )
+            prover = AutonomousConjectureProver()
+            rep = prover.run_conjecture_proving_campaign(target_domains=[MillenniumDomain.BIRCH_SWINNERTON_DYER], generations=1)
+            _cached_evidence_graph_data = {
+                "evidence_graph": rep.evidence_graph,
+                "semantic_bridge_receipts": rep.semantic_bridge_receipts,
+            }
+        handler._send_json(200, _cached_evidence_graph_data)
         return True
 
     if path == "/api/research/millennium/topology-plan":

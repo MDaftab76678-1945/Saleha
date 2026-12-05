@@ -2,12 +2,8 @@
 
 from __future__ import annotations
 
-import pytest
-
 from saleha.core.platform.bytecode_execution_engine import (
-    BytecodeAnalysisReport,
     BytecodeExecutionEngine,
-    BytecodeInstruction,
 )
 
 

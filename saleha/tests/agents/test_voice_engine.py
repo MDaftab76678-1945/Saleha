@@ -31,6 +31,18 @@ class VoiceEngineTests(unittest.TestCase):
         self.assertFalse(res.success)
         self.assertIn("did not hear", res.response_text)
 
+    def test_process_voice_command_failure_reports_false(self):
+        with patch.object(self.engine.agent, "think") as mock_think:
+            mock_think.return_value = AgentResponse(
+                success=False,
+                content="",
+                error_message="Ollama backend unreachable"
+            )
+            res = self.engine.process_voice_command("Deploy container", simulate_audio=True)
+            self.assertFalse(res.success)
+            self.assertEqual(res.action_taken, "failed")
+            self.assertIn("unreachable", res.response_text)
+
 
 if __name__ == "__main__":
     unittest.main()

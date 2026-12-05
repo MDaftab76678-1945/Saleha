@@ -144,7 +144,10 @@ class CounterexampleHunter:
     ) -> HunterScanReport:
         """Adversarially audits candidate energy histories for Navier-Stokes energy creation violations."""
         import time
-        from saleha.core.research.millennium_os.engines.navier_stokes_engine import NavierStokesEngine
+
+        from saleha.core.research.millennium_os.engines.navier_stokes_engine import (
+            NavierStokesEngine,
+        )
 
         start = time.perf_counter()
         engine = NavierStokesEngine(default_viscosity=viscosity)
@@ -185,6 +188,7 @@ class CounterexampleHunter:
     ) -> HunterScanReport:
         """Adversarially tests elliptic curves against Hasse's Theorem |a_p| <= 2 * sqrt(p)."""
         import time
+
         from saleha.core.research.millennium_os.engines.bsd_engine import BsdEngine
 
         if curves is None:
@@ -236,7 +240,11 @@ class CounterexampleHunter:
     def hunt_hodge_diamond_violations(cls) -> HunterScanReport:
         """Adversarially tests candidate Hodge diamonds against Hodge symmetry and Serre duality."""
         import time
-        from saleha.core.research.millennium_os.engines.hodge_engine import HodgeDiamond, HodgeEngine
+
+        from saleha.core.research.millennium_os.engines.hodge_engine import (
+            HodgeDiamond,
+            HodgeEngine,
+        )
 
         start = time.perf_counter()
         candidates: List[HodgeDiamond] = [
@@ -282,6 +290,7 @@ class CounterexampleHunter:
     ) -> HunterScanReport:
         """Adversarially audits candidate action states against the Bogomol'nyi (BPS) bound."""
         import time
+
         from saleha.core.research.millennium_os.engines.yang_mills_engine import YangMillsEngine
 
         if test_cases is None:

@@ -90,7 +90,7 @@ def create_stats_table() -> Table:
     if not bucket:
         table.add_row("No runs recorded yet", "-", "-", "-")
     else:
-        for model_name, data in sorted(bucket.items(), key=lambda item: -item[1].get("uses", 0))[:5]:
+        for model_name, _data in sorted(bucket.items(), key=lambda item: -item[1].get("uses", 0))[:5]:
             s = tracker.get_model_stats(model_name, "coding")
             table.add_row(model_name[:20], str(s.uses), f"{s.success_rate}%", str(s.avg_attempts))
     return table

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 @dataclass
@@ -138,7 +138,7 @@ class SCGParser:
             elif isinstance(ast_node, ast.arg):
                 text = ast_node.arg
             elif hasattr(ast_node, "name"):
-                text = str(getattr(ast_node, "name"))
+                text = str(ast_node.name)
 
             is_token = len(list(ast.iter_child_nodes(ast_node))) == 0
             scg_node = SCGNode(

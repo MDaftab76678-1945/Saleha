@@ -75,7 +75,7 @@ def doom_audit_cmd(path: str) -> None:
             console.print(f" • [bold yellow]{item['file']}[/]")
             for v in item['violations']:
                 console.print(f"    - [{v['rule']}] Line {v['line']}: {v['msg']}")
-                console.print(f"       [dim]Fix Hint: {v['hint']}[/]")
+                console.print(f" [dim]Fix Hint: {v['hint']}[/]")
     else:
         # The scan itself is real (audit_directory_incremental returns real
         # counts and diagnostics), so "no violations found" is true. "100%

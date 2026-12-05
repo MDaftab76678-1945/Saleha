@@ -1,8 +1,6 @@
 """Unit tests for Counterfactual Digital Twin World Model Simulation Engine."""
 
 from saleha.core.cognitive import (
-    CounterfactualTrajectory,
-    DigitalTwinSimulationReport,
     DigitalTwinWorldModel,
 )
 

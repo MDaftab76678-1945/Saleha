@@ -9,9 +9,8 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict
 
-from saleha.services.task_broker.protocol import TaskMessage
 from saleha.services.task_broker.wal_storage import WALStorageEngine
 
 logger = logging.getLogger("saleha.services.task_broker")

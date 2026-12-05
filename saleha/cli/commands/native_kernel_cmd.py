@@ -52,10 +52,30 @@ def status_cmd() -> None:
 @click.option("--dry-run", is_flag=True, help="Simulate intent plan compilation without executing side effects")
 @click.option("--proof", default=None, help="Custom proof ledger path")
 @click.option("--timeout", default=120.0, type=float, help="Timeout in seconds")
-def run_cmd(goal: str, dry_run: bool, proof: Optional[str], timeout: float) -> None:
+@click.option("--slice-file", "-s", default=None, type=click.Path(exists=True, dir_okay=False), help="Large source file to slice with CPG AST slicer before dispatch")
+@click.option("--target-symbol", default=None, help="Target function or class symbol to slice around")
+def run_cmd(
+    goal: str,
+    dry_run: bool,
+    proof: Optional[str],
+    timeout: float,
+    slice_file: Optional[str] = None,
+    target_symbol: Optional[str] = None,
+) -> None:
     """Run an autonomous goal through the native Rust plan compiler and executor."""
     _require_kernel()
-    console.print(f"[bold cyan]Dispatching to Rust Intent Kernel:[/bold cyan] {goal}")
+    if slice_file:
+        from saleha.core.cognitive.cpg_context_slicer import cpg_context_slicer
+        with open(slice_file, "r", encoding="utf-8", errors="replace") as f:
+            code = f.read()
+        hier_slice = cpg_context_slicer.slice_hierarchical(code, target_symbol=target_symbol)
+        console.print(
+            f"[bold cyan]CPG AST Slicer:[/] {slice_file} compressed by [bold green]{hier_slice.compression_ratio}%[/bold green] "
+            f"({hier_slice.total_tokens_est} est tokens)"
+        )
+        goal = f"{goal}\n\n{hier_slice.render_prompt_context()}"
+
+    console.print(f"[bold cyan]Dispatching to Rust Intent Kernel:[/bold cyan] {goal[:120]}")
     res = intent_kernel.run_mission(goal=goal, dry_run=dry_run, proof_path=proof, timeout=timeout)
     if res.get("returncode") == 0:
         console.print(Panel(res.get("stdout", ""), title="Kernel Mission Execution Result", border_style="green"))
@@ -71,10 +91,31 @@ def run_cmd(goal: str, dry_run: bool, proof: Optional[str], timeout: float) -> N
 @click.option("--max-attempts", default=5, type=int, help="Maximum reflexion attempts")
 @click.option("--timeout", default=900.0, type=float,
               help="Timeout in seconds; each attempt makes up to six local model calls")
-def solve_cmd(task: str, language: str, model: str, max_attempts: int, timeout: float) -> None:
+@click.option("--slice-file", "-s", default=None, type=click.Path(exists=True, dir_okay=False), help="Large source file to slice with CPG AST slicer before dispatch")
+@click.option("--target-symbol", default=None, help="Target function or class symbol to slice around")
+def solve_cmd(
+    task: str,
+    language: str,
+    model: str,
+    max_attempts: int,
+    timeout: float,
+    slice_file: Optional[str] = None,
+    target_symbol: Optional[str] = None,
+) -> None:
     """Reflexion self-healing problem solving via Rust native loop."""
     _require_kernel()
-    console.print(f"[bold cyan]Reflexion solve via Rust engine:[/bold cyan] {task} (model: {model})")
+    if slice_file:
+        from saleha.core.cognitive.cpg_context_slicer import cpg_context_slicer
+        with open(slice_file, "r", encoding="utf-8", errors="replace") as f:
+            code = f.read()
+        hier_slice = cpg_context_slicer.slice_hierarchical(code, target_symbol=target_symbol)
+        console.print(
+            f"[bold cyan]CPG AST Slicer:[/] {slice_file} compressed by [bold green]{hier_slice.compression_ratio}%[/bold green] "
+            f"({hier_slice.total_tokens_est} est tokens, sweet spot for {model})"
+        )
+        task = f"{task}\n\n{hier_slice.render_prompt_context()}"
+
+    console.print(f"[bold cyan]Reflexion solve via Rust engine:[/bold cyan] {task[:120]} (model: {model})")
     res = intent_kernel.solve_task(task=task, language=language, model=model,
                                    max_attempts=max_attempts, timeout=timeout)
     if res.get("returncode") == 0:

@@ -98,7 +98,7 @@ Rules:
 - Provide only code wrapped in ```{fence_lang} and ``` fences.
 - {lang_rules}
 """
-        print(f"  [Coder] Generating code... (Attempt {attempt}/{self.max_attempts}, lang={language})")
+        print(f" [Coder] Generating code... (Attempt {attempt}/{self.max_attempts}, lang={language})")
 
         if on_token is not None:
             response: AgentResponse = self.think_stream(prompt, on_token=on_token,
@@ -152,7 +152,7 @@ Rules:
 2. Provide only runnable test code inside ```{fence_lang} and ``` blocks.
 3. No unnecessary conversational text.
 """
-        print(f"  [Coder] Generating test suite... (lang={language})")
+        print(f" [Coder] Generating test suite... (lang={language})")
         response: AgentResponse = self.think(prompt, complexity_score=min(complexity_score, 5.0))
 
         if not response.success:
@@ -198,6 +198,6 @@ Rules:
 if __name__ == "__main__":
     # Demonstrates the attempts-tracking contract (attempts is real, not hardcoded):
     print("CoderAgent contract demo (attempts is now real, not hardcoded):")
-    print("  coder.generate_code(task, plan, attempt=1)  # first try")
-    print("  coder.generate_code(task, plan, attempt=2)  # retry after failure")
+    print(" coder.generate_code(task, plan, attempt=1)  # first try")
+    print(" coder.generate_code(task, plan, attempt=2)  # retry after failure")
     print("  -> result.attempts will correctly show 2, not always 1")

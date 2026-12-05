@@ -639,7 +639,7 @@ Loads contiguous 256-bit registers to calculate 8 scalar values in a single exec
     print(f"[*] Packaging workspace into '{zip_filename}'...")
     
     with zipfile.ZipFile(zip_filename, 'w', zipfile.ZIP_DEFLATED) as zipf:
-        for root, dirs, files in os.walk(base_dir):
+        for root, _dirs, files in os.walk(base_dir):
             for file in files:
                 file_path = os.path.join(root, file)
                 # Ensure correct relative path mappings inside ZIP

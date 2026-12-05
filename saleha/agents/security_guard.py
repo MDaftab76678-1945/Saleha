@@ -82,7 +82,7 @@ class SecurityGuardAgent(BaseAgent):
                   f"Total Vulnerabilities: {len(vulns)}\nCWEs: {', '.join(cwes) if cwes else 'None'}\n\nDetails:\n"
                   + ("\n".join(f"- {v}" for v in vulns) if vulns else "- Zero security vulnerabilities discovered.")
                   + ("" if is_secure else
-                     f"\n\nAfter the automatic patch (scanned again): "
+                     "\n\nAfter the automatic patch (scanned again): "
                      + ("clean, and it compiles." if verified else
                         f"{len(remaining)} finding(s) remain -- fix by hand:\n"
                         + "\n".join(f"- {r}" for r in remaining)

@@ -3,7 +3,7 @@ Saleha Core: Embedding Backends (Dense Semantic Vector Search)
 
 Provides dense and sparse vector embedding capabilities:
 1. `OllamaEmbedder`: Generates dense embeddings via local Ollama `/api/embed`
-   (default model: nomic-embed-text, override via SALEHA_EMBED_MODEL).
+   (default model: qwen3-embedding:0.6b, override via SALEHA_EMBED_MODEL).
 2. Sparse fallback: TF-IDF vector embedding when Ollama is unavailable.
 
 Embeddings are L2-normalized, allowing cosine similarity to be computed
@@ -27,7 +27,7 @@ def _normalize_ollama_url(raw_url: str) -> str:
     return normalize_ollama_url(raw_url)
 
 
-DEFAULT_EMBED_MODEL = os.getenv("SALEHA_EMBED_MODEL", "nomic-embed-text")
+DEFAULT_EMBED_MODEL = os.getenv("SALEHA_EMBED_MODEL", "qwen3-embedding:0.6b")
 DEFAULT_OLLAMA_BASE = ollama_base_url()
 _EMBED_BATCH_SIZE = 32
 

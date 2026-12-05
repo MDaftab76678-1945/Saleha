@@ -272,7 +272,9 @@ def shutil_which_check():
 def _check_ollama():
     try:
         import requests
-        resp = requests.get("http://localhost:11434/api/tags", timeout=3)
+
+        from saleha.core.platform.ollama_endpoint import ollama_base_url
+        resp = requests.get(f"{ollama_base_url()}/api/tags", timeout=3)
         if resp.status_code == 200:
             models = [m["name"] for m in resp.json().get("models", [])]
             return True, f"{len(models)} model(s) available"

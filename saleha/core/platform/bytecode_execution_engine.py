@@ -9,9 +9,8 @@ and verifies machine-level instruction integrity without unsafe dynamic evaluati
 from __future__ import annotations
 
 import dis
-import opcode
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional
 
 
 @dataclass

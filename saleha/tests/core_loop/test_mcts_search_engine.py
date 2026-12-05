@@ -103,3 +103,56 @@ def solve(input_data: Any) -> Dict[str, Any]:
         )
         assert res.passed_branches_count == 0
         assert res.verified_clean is False
+
+    def test_mcts_causal_operator_refinement_fixes_code(self) -> None:
+        broken_seed = """def solve(x, y):
+    return x - y
+"""
+        test_suite = "assert solve(10, 5) == 15\nassert solve(20, 20) == 40\n"
+        engine = MCTSSearchEngine(max_branches=2, max_depth=2, iterations=2)
+        res = engine.search(
+            task_prompt="Sum two numbers",
+            test_suite=test_suite,
+            num_branches=2,
+            seed_code=broken_seed,
+        )
+        assert res.passed_branches_count >= 1
+        assert res.verified_clean is True
+        assert "x + y" in res.winner_code
+
+    def test_prm_step_evaluation_and_scores_tracked(self) -> None:
+        seed = '''def solve(x: int) -> int:
+    """Computes square."""
+    return x * x
+'''
+        test_suite = "assert solve(4) == 16\n"
+        res = self.engine.search(
+            task_prompt="Square an integer",
+            test_suite=test_suite,
+            num_branches=2,
+            seed_code=seed,
+        )
+        assert res.passed_branches_count >= 1
+        assert res.best_prm_score >= 0.50
+        assert res.winner_code == seed
+
+    def test_prm_early_pruning_on_syntax_errors(self) -> None:
+        broken_node = MCTSNode(
+            node_id="broken_syntax",
+            code_candidate="def solve(x:\n    return x +",
+            depth=1,
+        )
+        reward = self.engine._evaluate_node(broken_node)
+        assert reward == 0.0
+        assert broken_node.is_pruned is True
+        assert broken_node.passed_tests is False
+        assert "SyntaxError" in broken_node.test_error
+
+    def test_select_prioritizes_unpruned_branches(self) -> None:
+        root = MCTSNode(node_id="root", code_candidate="", depth=0, visits=2, is_expanded=True)
+        pruned_child = MCTSNode(node_id="pruned", code_candidate="", depth=1, is_pruned=True, visits=1, total_reward=0.1)
+        valid_child = MCTSNode(node_id="valid", code_candidate="", depth=1, is_pruned=False, visits=1, total_reward=0.8)
+        root.children.extend([pruned_child, valid_child])
+
+        selected = self.engine._select(root)
+        assert selected.node_id == "valid"

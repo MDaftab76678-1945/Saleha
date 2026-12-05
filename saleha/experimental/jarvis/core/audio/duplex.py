@@ -4,6 +4,7 @@ J.A.R.V.I.S. Full-Duplex Audio Engine
 Sub-15ms SLA | Barge-In Support | AEC Integrated
 """
 
+import contextlib
 import queue
 import threading
 import time
@@ -11,11 +12,14 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Callable, Optional
 
+# pyrefly: ignore[missing-import]
 import numpy as np
 
+sd: Any = None
 try:
-    import sounddevice as sd  # type: ignore[import-not-found]
-except ImportError:  # optional: pip install sounddevice; start() and playback say so
+    import sounddevice as _sd  # type: ignore # pyrefly: ignore[missing-import]
+    sd = _sd
+except ImportError:
     sd = None
 
 
@@ -135,6 +139,7 @@ class SileroVADDetector:
     def initialize(self) -> None:
         """Load Silero-VAD ONNX model."""
         try:
+            # pyrefly: ignore[missing-import]
             import torch
             self.model, self.utils = torch.hub.load(
                 repo_or_dir='snakers4/silero-vad',
@@ -143,9 +148,9 @@ class SileroVADDetector:
                 onnx=True
             )
             self._initialized = True
-            print("✅ [Silero-VAD] Model loaded successfully")
+            print("[Silero-VAD] Model loaded successfully")
         except Exception as e:
-            print(f"⚠️ [Silero-VAD] Failed to load: {e}")
+            print(f"[WARNING] [Silero-VAD] Failed to load: {e}")
             self._initialized = False
     
     def detect(self, audio_chunk: np.ndarray) -> dict:
@@ -162,6 +167,7 @@ class SileroVADDetector:
                 'triggered': energy > AUDIO.VAD_THRESHOLD * 0.1
             }
         
+        # pyrefly: ignore[missing-import]
         import torch
         
         # Convert to float32 tensor
@@ -242,19 +248,20 @@ class BargeInController:
             return False
         
         with self._state_lock:
-            if self.is_speaking.is_set() and not self.interrupted.is_set():
-                if audio_energy > AUDIO.BARGE_IN_ENERGY_THRESHOLD:
-                    self.interrupted.set()
-                    self.is_speaking.clear()
-                    
-                    # Notify all callbacks
-                    for callback in self._callbacks:
-                        try:
-                            callback()
-                        except Exception:
-                            pass
-                    
-                    return True
+            if (
+                self.is_speaking.is_set()
+                and not self.interrupted.is_set()
+                and audio_energy > AUDIO.BARGE_IN_ENERGY_THRESHOLD
+            ):
+                self.interrupted.set()
+                self.is_speaking.clear()
+                
+                # Notify all callbacks
+                for callback in self._callbacks:
+                    with contextlib.suppress(Exception):
+                        callback()
+                
+                return True
         
         return False
     
@@ -355,7 +362,7 @@ class FullDuplexAudioEngine:
     
     def initialize(self) -> None:
         """Initialize audio engine and all sub-components."""
-        print("🎙️ [Audio Engine] Initializing Full-Duplex Audio Engine...")
+        print("[Audio Engine] Initializing Full-Duplex Audio Engine...")
         
         # Initialize VAD
         self.vad.initialize()
@@ -363,7 +370,7 @@ class FullDuplexAudioEngine:
         # Register barge-in callback
         self.barge_in.register_callback(self._handle_barge_in)
         
-        print("✅ [Audio Engine] Initialization complete")
+        print("[Audio Engine] Initialization complete")
     
     def start(self) -> None:
         """Start audio capture and processing."""
@@ -386,7 +393,7 @@ class FullDuplexAudioEngine:
         )
         self.input_stream.start()
         
-        print("🎙️ [Audio Engine] Listening...")
+        print("[Audio Engine] Listening...")
     
     def stop(self) -> None:
         """Stop audio engine."""
@@ -403,7 +410,7 @@ class FullDuplexAudioEngine:
             self.output_stream = None
         
         self.state = AudioState.IDLE
-        print("🎙️ [Audio Engine] Stopped")
+        print("[Audio Engine] Stopped")
     
     def _audio_callback(self, indata: Any, frames: Any, time_info: Any, status: Any) -> None:
         """
@@ -414,7 +421,7 @@ class FullDuplexAudioEngine:
             return
         
         if status:
-            print(f"⚠️ [Audio] Status: {status}")
+            print(f"[WARNING] [Audio] Status: {status}")
         
         # Get audio data
         audio_data = indata[:, 0].copy() if self.config.CHANNELS == 1 else indata.copy()
@@ -456,7 +463,7 @@ class FullDuplexAudioEngine:
         full_speech = np.concatenate(self.speech_buffer)
         duration_ms = len(full_speech) / self.config.SAMPLE_RATE * 1000
         
-        print(f"🎙️ [Audio] Speech captured: {duration_ms:.0f}ms")
+        print(f"[Audio] Speech captured: {duration_ms:.0f}ms")
         
         # Store in ring buffer
         self.ring_buffer.push(full_speech, time.time())
@@ -472,7 +479,7 @@ class FullDuplexAudioEngine:
     
     def _handle_barge_in(self) -> None:
         """Handle barge-in interruption."""
-        print("⚡ [Barge-In] User interrupted J.A.R.V.I.S.!")
+        print("[Barge-In] User interrupted J.A.R.V.I.S.!")
         
         # Clear speech buffer
         self.speech_buffer = []
@@ -509,7 +516,7 @@ class FullDuplexAudioEngine:
             sd.play(audio_data, self.config.SAMPLE_RATE)
             sd.wait()
         except Exception as e:
-            print(f"⚠️ [Audio] Playback error: {e}")
+            print(f"[WARNING] [Audio] Playback error: {e}")
         finally:
             self.barge_in.stop_speaking()
             self.state = AudioState.LISTENING
@@ -537,10 +544,10 @@ if __name__ == "__main__":
     engine = create_audio_engine()
     
     def on_speech(audio: Any) -> None:
-        print(f"✅ Speech received: {len(audio)} samples")
+        print(f"[OK] Speech received: {len(audio)} samples")
     
     def on_interrupt() -> None:
-        print("🛑 Interruption handled")
+        print("[INTERRUPT] Interruption handled")
     
     engine.on_speech_end = on_speech
     engine.on_barge_in = on_interrupt
@@ -552,4 +559,4 @@ if __name__ == "__main__":
             time.sleep(1)
     except KeyboardInterrupt:
         engine.stop()
-        print("\n✅ Audio engine test complete")
+        print("\n[OK] Audio engine test complete")

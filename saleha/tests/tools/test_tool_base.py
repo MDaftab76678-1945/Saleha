@@ -1,5 +1,6 @@
 """Unit tests for saleha.tools.base, ToolRegistry, and ASTInspectorTool."""
 
+
 from saleha.tools.ast_inspector import ASTInspectorTool
 from saleha.tools.base import ToolRegistry, ToolResult
 
@@ -174,3 +175,98 @@ def run_payload(cmd: str) -> None:
     assert "SEC-002" in rule_ids  # subprocess shell=True
     assert "maintainability_index" in res.data
     assert res.data["maintainability_grade"] in ("A", "B", "C")
+
+
+def test_tool_safe_execute_and_exception_containment() -> None:
+    from saleha.tools.base import BaseTool
+
+    class CrashingTool(BaseTool):
+        name = "crashing_tool"
+        parameters = {"type": "object", "properties": {"val": {"type": "integer"}}, "required": ["val"]}
+
+        def execute(self, **kwargs):
+            val = kwargs["val"]
+            if val == 0:
+                raise ZeroDivisionError("division by zero simulated")
+            return ToolResult(success=True, data=100 / val)
+
+    tool = CrashingTool()
+
+    # Normal success
+    res_ok = tool.safe_execute(val=10)
+    assert res_ok.success is True
+    assert res_ok.data == 10.0
+    assert "latency_ms" in res_ok.metadata
+
+    # Input validation failure (missing required val)
+    res_missing = tool.safe_execute()
+    assert res_missing.success is False
+    assert "Missing required parameter 'val'" in res_missing.error
+
+    # Safe exception trapping without crashing
+    res_crash = tool.safe_execute(val=0)
+    assert res_crash.success is False
+    assert "ZeroDivisionError" in res_crash.error
+    assert res_crash.metadata["exception_type"] == "ZeroDivisionError"
+
+
+def test_tool_circuit_breaker() -> None:
+    from saleha.tools.base import BaseTool
+
+    class FlakyTool(BaseTool):
+        name = "flaky_tool"
+        def execute(self, **kwargs):
+            return ToolResult(success=False, error="Simulated intermittent failure")
+
+    tool = FlakyTool()
+    tool._circuit_breaker.failure_threshold = 3
+
+    for _ in range(3):
+        tool.safe_execute()
+
+    # Breaker must now be tripped to OPEN
+    assert tool._circuit_breaker.is_open is True
+    res_blocked = tool.safe_execute()
+    assert res_blocked.success is False
+    assert "circuit breaker is OPEN" in res_blocked.error
+
+
+def test_tool_registry_advanced_capabilities() -> None:
+    from saleha.tools.base import BaseTool, ToolRegistry
+
+    class TaggedTool(BaseTool):
+        name = "tagged_tool"
+        tags = ["math", "kernel"]
+        def execute(self, **kwargs):
+            return ToolResult(success=True, data=42)
+
+    reg = ToolRegistry()
+    tool = TaggedTool()
+    reg.register(tool)
+
+    assert len(reg.list_tools(tag="math")) == 1
+    assert len(reg.list_tools(tag="vision")) == 0
+    assert reg.unregister("tagged_tool") is True
+    assert reg.get("tagged_tool") is None
+
+
+def test_tool_async_execute() -> None:
+    import inspect
+
+    from saleha.tools.base import BaseTool
+
+    class AsyncCapableTool(BaseTool):
+        name = "async_tool"
+        def execute(self, **kwargs):
+            return ToolResult(success=True, data="async_completed")
+
+    tool = AsyncCapableTool()
+    coro = tool.async_execute()
+    assert inspect.iscoroutine(coro)
+    try:
+        coro.send(None)
+    except StopIteration as exc:
+        res = exc.value
+        assert res.success is True
+        assert res.data == "async_completed"
+

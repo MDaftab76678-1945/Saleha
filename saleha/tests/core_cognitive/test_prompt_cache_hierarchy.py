@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from saleha.core.cognitive.prompt_cache_hierarchy import (
     PromptCacheHierarchy,
-    PromptCacheTier,
 )
 
 

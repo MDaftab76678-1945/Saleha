@@ -124,8 +124,9 @@ def frontier_standards_audit() -> List[Dict[str, str]]:
 
     # 2. Claude Code Flat Master Loop & Complexity Isolation
     try:
-        from saleha.agents.planner import PlannerAgent
         import inspect
+
+        from saleha.agents.planner import PlannerAgent
         sig = inspect.signature(PlannerAgent.create_plan)
         if "extra_context" in sig.parameters:
             findings.append({
@@ -227,8 +228,8 @@ def health_check() -> Dict[str, Any]:
 def _sast_quick() -> Dict[str, str]:
     """Security counts from the real AST scanner, no LLM team involved."""
     try:
-        from saleha.core.verification.security_scanner import ASTSecurityScanner
         import saleha as _saleha_pkg
+        from saleha.core.verification.security_scanner import ASTSecurityScanner
         root = os.path.dirname(os.path.dirname(os.path.abspath(_saleha_pkg.__file__)))
         core = os.path.join(root, "saleha", "core")
         report = ASTSecurityScanner().scan_directory(core)

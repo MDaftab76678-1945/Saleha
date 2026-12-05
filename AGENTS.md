@@ -1,45 +1,24 @@
-# AGENTS.md -- the one shared contract for every agent in this repo
+# AGENTS.md -- Sovereign Specification & Contract for Saleha
 
-Claude Code, Gemini / Antigravity, Cursor and Saleha's own agents all follow
-this file. `.agents/rules/` points at it. A shared rule lives **only here** --
-if another file disagrees, this file wins and the other file is the bug.
+Saleha is an independent, sovereign, local-first multi-agent AI coding and software engineering operating system. It does not depend on or subordinate itself to any third-party agent framework (Claude Code, Gemini, Cursor). All autonomous loops, orchestrators, and internal agents follow this contract. `.agents/rules/` points here. A shared rule lives **only here** -- if another file disagrees, this file wins.
 
-**Saleha**: local-first multi-agent AI coding assistant in Python. Local models via Ollama
-by default. Cloud only when a command asks for it: Claude through the Claude Code CLI on the
-user's own subscription (model names `claude-code:<model>`, no API key). `SALEHA_LOCAL_ONLY=1`
-must make every cloud call refuse, never fall back silently. Ships a CLI, a TUI, and a REST/SSE server.
+**Architecture: Quad-Language Sovereign Core**
+- **Python**: High-level reasoning, multi-agent orchestration (`saleha/orchestrator.py`), MCTS search, AST verification, and local Ollama model loops.
+- **Rust**: Native execution kernel (`rust/intent-kernel/`, `rust/saleha-executor/`), bounded sandbox isolation, memory CRDT, and cryptographic proof logging.
+- **C++**: Ultra-low-latency compute, lock-free IPC ring buffers (`rust/cpp-native/`), native tensor operations, and streaming audio DSP.
+- **TypeScript**: Full-stack developer surface, cross-platform Tauri desktop application (`apps/desktop/`), and reactive UI monorepo (`packages/`).
 
-## The one thing to understand
+Local-first by design via Ollama models (`qwen2.5-coder:3b`, `qwen3.5:4b`). No mandatory cloud subscriptions or external agent dependencies. `SALEHA_LOCAL_ONLY=1` strictly enforces offline execution across every subsystem.
 
-**This project's history is a history of components that claimed work they had
-not done** -- fabricated test counts, hardcoded "PASSED", orchestrators reporting
-confident results without ever calling a model. The ongoing work is finding and
-fixing those, one at a time.
+## Core Verification & Non-Fabrication Invariants
 
-**A fabricated pass is worse than a wrong answer.** A wrong answer gets caught by
-the next person to look. A fake green is designed not to be. When a step cannot
-run, it must say so -- never return a reassuring default.
+A fabricated pass is worse than a wrong answer. A fake green is designed not to be caught. When a step cannot run, it must say so -- never return a reassuring default.
 
-- **Old tests assert the fabricated behaviour** and pass forever while the
-  feature is broken. When fixing a fabrication, check whether the existing test
-  is pinning the bug in place, and replace it.
-- **The giveaway is self-verification**: a component that generates the thing it
-  then checks itself against cannot fail. When anything reports a measurement,
-  ask first where the ground truth came from.
-
-### Shapes that have shipped here before -- never repeat them
-
-| Shape | Seen in | What it looked like |
-| --- | --- | --- |
-| Success without execution | `saleha/orchestrator.py` | `success=True` without running the code |
-| Hardcoded verdicts | `/autopr`, `saleha/core/research/omni_arena_engine.py`, `saleha/core/swarm/agent_council.py` | "5/5 PASSED", fixed 97% / 93.3 scores |
-| Rubber-stamp checks | `saleha/core/security/constitutional_guard.py`, `saleha/core/security/threat_modeler.py` | COMPLIANT for a disk wipe; threats on an empty dir |
-| Vacuous metrics | static tools | 100% for an empty set instead of 0 / "empty" |
-| Self-graded pass | `saleha/core/alignment/verifiable_rewards.py` | candidate `sys.exit(0)` skipped its tests and scored as passed |
-| Suppress-and-call-it-repaired | `saleha/core/loop/self_correction.py`, `saleha/core/workflow/self_healing_node.py` | crash wrapped in `except: return None`, or a missing key filled with `None`, reported as HEALED |
-| Consensus theater | `saleha/core/swarm/octopus_swarm_expansion.py` | a "BFT vote" on a hardcoded snippet |
-| Success without the side effect | `saleha/core/platform/lora_adapter_hot_swapper.py`, `saleha/core/db/migration_safety_verifier.py` | "switched" after only writing a Modelfile; "reversible" because `down()` ran |
-| Test pinning | many | tests asserting the fake value (`assert score == 93.3`) |
+1. **Execution Reality**: Never report `success=True`, `PASSED`, or a completion verdict without physical subprocess execution and exit code 0.
+2. **Ground-Truth Testing**: Every assertion must test physical ground truth, never self-generated or circular stubs. Tests must fail when code is mutated.
+3. **No Suppress-and-Heal**: Never wrap unexpected crashes in empty try/except or fill missing values with `None` and report it as "healed". If an operation fails, log the genuine exception.
+4. **No Synthetic Consensus**: Multi-agent quorum or BFT votes must evaluate physical AST blast-radius and test outputs, never hardcoded agreements.
+5. **Side-Effect Verification**: Never claim a state mutation (e.g. database migration, model switch) occurred unless the physical side-effect was confirmed.
 
 ## Commands
 
@@ -100,10 +79,9 @@ Never quote a pass/fail count from memory or from a doc. Run the suite.
 - `saleha-asi:latest` does not exist. It scored 0/5 and was deleted
   (commit `a464b68`). Do not assume it is there.
 
-## Working alongside other agents
+## Multi-Agent Workspace Coordination
 
-- Claude and Gemini work in the same main worktree. **Unexpected edits in the
-  working tree are often the other agent's** -- check `git status` and
+- Autonomous development agents share the main worktree. Check `git status` and
   `COORDINATION.md` (gitignored) before claiming or reverting anything.
 - Do not edit a file another agent is mid-way through. Record results and
   measured numbers in `COORDINATION.md` when you finish.
@@ -113,10 +91,13 @@ Never quote a pass/fail count from memory or from a doc. Run the suite.
 
 | Path | What |
 | --- | --- |
-| `saleha/core/` | Engines: category subpackages (see `saleha/STRUCTURE.md`) |
+| `saleha/core/` | Python cognitive engines & category subpackages |
+| `rust/` | Rust performance kernel (`intent-kernel`, `saleha-executor`) |
+| `rust/cpp-native/` | C++ native compute & lock-free IPC ring buffer |
+| `apps/desktop/` & `packages/` | TypeScript / Tauri cross-platform studio & UI monorepo |
 | `saleha/cli/commands/` | CLI command implementations |
 | `saleha/agents/` | Agent personas |
-| `saleha/tests/` | The suite |
+| `saleha/tests/` | The test suite |
 | `.agents/scripts/preflight_lint.py` | The commit gate |
 | `NOTEBOOK_IMPORT.md` | Audit ledger -- one section per pass, with evidence |
 | `EVALS.md` | Measured model benchmark scores, each with its reproduce command |
@@ -151,9 +132,8 @@ improve itself, because it cannot tell what actually worked.
 
 ## Keeping these files honest
 
-Every session loads this file in full, so its length is a cost paid on every
-task. `CLAUDE.md` was 2761 lines once, its own rules got ignored, and nine of
-its claims went stale.
+Every session loads this contract in full, so its length is a cost paid on every
+task. Keep rules lean, authoritative, and strictly focused on sovereign execution invariants.
 
 - **Target: under 200 lines.**
 - **No counts** -- module totals, test totals, command totals, pass numbers.

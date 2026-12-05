@@ -14,8 +14,8 @@ import unittest
 
 from saleha.core.research.doom_vault import doom_vault_engine
 from saleha.core.research.iot_domotics import iot_domotics_engine
-from saleha.core.research.saleha_economy import saleha_economy_engine
 from saleha.core.research.nexus_mobile_bridge import nexus_mobile_bridge
+from saleha.core.research.saleha_economy import saleha_economy_engine
 from saleha.core.research.unimax_bridge import unimax_bridge_engine
 from saleha.core.security.sentinel_rs import sentinel_rs_engine
 from saleha.core.vision.vision_liveness import EyeLandmarks, vision_liveness_engine
@@ -52,11 +52,17 @@ class GrandSingularityTests(unittest.TestCase):
     def test_full_duplex_voice_semaphore_and_bargein(self) -> None:
         full_duplex_voice.start_speaking("Hello Commander")
         self.assertTrue(full_duplex_voice.is_speaking)
+        state = full_duplex_voice.get_state()
+        self.assertEqual(state.active_utterance, "Hello Commander")
 
         # User interrupts while AI is speaking
         interrupted = full_duplex_voice.handle_user_barge_in(user_audio_energy=0.85)
         self.assertTrue(interrupted)
         self.assertFalse(full_duplex_voice.is_speaking)
+        self.assertIsNone(full_duplex_voice.get_state().active_utterance)
+
+        # Honest offline transcript returns empty rather than hardcoded phrase
+        self.assertEqual(full_duplex_voice.process_offline_transcript(b""), "")
 
     # 3. Sentinel-RS Bare-Metal Scanner
     def test_sentinel_rs_port_scanning(self) -> None:

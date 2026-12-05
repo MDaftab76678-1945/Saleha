@@ -12,15 +12,16 @@ Executes Monte Carlo Tree Search over candidate code reasoning branches:
 
 from __future__ import annotations
 
-import ast
 import math
 import re
 import time
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+from saleha.core.alignment.prm_mcts_engine import ProcessRewardModel
 from saleha.core.cognitive.neuro_symbolic_engine import neuro_symbolic_engine
 from saleha.core.harness.real_task_bench import extract_code, generate, run_in_subprocess
+from saleha.core.polyglot.polyglot_ast_engine import polyglot_ast_engine
 from saleha.core.sandbox.ephemeral_container_runner import (
     ContainerExecutionResult,
     container_runner,
@@ -37,6 +38,8 @@ class MCTSNode:
     total_reward: float = 0.0
     passed_tests: bool = False
     invariant_score: float = 0.0
+    prm_score: float = 0.0
+    is_pruned: bool = False
     test_error: str = ""
     causal_hint: str = ""
     children: List[MCTSNode] = field(default_factory=list)
@@ -67,6 +70,8 @@ class MCTSExecutionResult:
     search_duration_ms: float
     tree_depth: int
     verified_clean: bool
+    best_prm_score: float = 0.0
+    pruned_branches_count: int = 0
 
 
 class MCTSSearchEngine:
@@ -79,6 +84,7 @@ class MCTSSearchEngine:
         max_depth: int = 1,
         iterations: int = 0,
         model: Optional[str] = None,
+        prm_prune_threshold: float = 0.30,
     ) -> None:
         self.exploration_constant = exploration_constant
         self.max_branches = max(2, max_branches)
@@ -86,6 +92,7 @@ class MCTSSearchEngine:
         self.iterations = iterations
         self.model = model
         self.causal_debugger = CausalInterventionalDebugger()
+        self.prm = ProcessRewardModel(prune_threshold=prm_prune_threshold)
 
     def _generate_candidate_variations(
         self,
@@ -204,25 +211,38 @@ def solve(input_data: Any) -> Dict[str, Any]:
         return candidates[:num_branches]
 
     def _evaluate_node(self, node: MCTSNode, test_suite: Optional[str] = None) -> float:
-        """Evaluates node via AST parsing, sandbox execution, and RLIF invariant scoring."""
-        # 1. AST Validation
-        try:
-            ast.parse(node.code_candidate)
-            ast_valid = True
-        except SyntaxError as e:
-            ast_valid = False
-            node.test_error = f"SyntaxError: {e}"
-
-        if not ast_valid:
+        """Evaluates node via polyglot syntax verification, PRM step scoring, sandbox execution, and RLIF invariant scoring."""
+        # 1. Native Polyglot AST/CST Syntax Verification (<1ms)
+        if polyglot_ast_engine.has_syntax_errors("candidate.py", node.code_candidate):
             node.passed_tests = False
             node.invariant_score = 0.0
+            node.prm_score = 0.0
+            node.is_pruned = True
+            node.test_error = "SyntaxError: Code candidate contains invalid syntax"
             return 0.0
 
-        # 2. RLIF Invariant Scoring
+        # 2. Step-Level Process Reward Model (PRM) Evaluation & Early Pruning
+        step_res = self.prm.evaluate_step(
+            step_index=node.depth,
+            step_type="core_logic",
+            code_fragment=node.code_candidate,
+            cumulative_code=node.code_candidate,
+        )
+        node.prm_score = step_res.prm_score
+
+        if not step_res.is_valid or node.prm_score < self.prm.prune_threshold:
+            node.is_pruned = True
+            node.passed_tests = False
+            diag_msg = ", ".join(step_res.diagnostics) if step_res.diagnostics else "Step quality below pruning threshold"
+            node.test_error = f"PRM Pruned: {diag_msg}"
+            # Subtree early-pruned: return minimal heuristic reward without wasting test execution compute
+            return max(0.0, node.prm_score * 0.15)
+
+        # 3. RLIF Invariant Scoring
         inv_score = neuro_symbolic_engine.score_code(node.code_candidate)
         node.invariant_score = inv_score.composite_score
 
-        # 3. Ground-Truth Test Sandbox Run
+        # 4. Ground-Truth Test Sandbox Run
         if test_suite:
             # Clean local imports and auto-invoke defined test_ functions
             executable_test = test_suite
@@ -244,44 +264,47 @@ def solve(input_data: Any) -> Dict[str, Any]:
             node.passed_tests = ok
             if ok:
                 node.test_error = ""
-                reward = min(1.0, node.invariant_score + 0.3)
+                reward = min(1.0, 0.4 * node.invariant_score + 0.3 * node.prm_score + 0.3)
             else:
                 node.test_error = err
-                reward = max(0.0, node.invariant_score * 0.4)
+                reward = max(0.0, 0.5 * node.invariant_score * 0.4 + 0.5 * node.prm_score * 0.4)
                 if "AssertionError" in err or "assert " in err:
                     try:
-                        diag = self.causal_debugger.diagnose_expression_failure(
-                            boolean_expr="test_assertion",
-                            failing_state={"error_snippet": err[:120]},
+                        diag = self.causal_debugger.diagnose_assertion_from_test(
+                            test_code=executable_test,
+                            candidate_code=node.code_candidate,
+                            error_message=err,
                         )
-                        if diag.suggested_patch_concept:
+                        if diag.is_causally_proven and diag.suggested_patch_concept:
                             node.causal_hint = diag.suggested_patch_concept
                     except Exception:
                         pass
             return reward
 
-        # 4. Fallback execution for solve(input_data) template
+        # 5. Fallback execution for solve(input_data) template
         if "def solve(" in node.code_candidate:
             test_script = f"""{node.code_candidate}
 assert solve('test_payload')['status'] in ('SUCCESS', 'RECOVERED')
 """
             exec_res: ContainerExecutionResult = container_runner.run_code(test_script, timeout_sec=2.0)
             node.passed_tests = exec_res.success
-            reward = node.invariant_score
+            reward = 0.5 * node.invariant_score + 0.3 * node.prm_score
             if node.passed_tests:
                 reward += 0.2
             return min(1.0, reward)
 
         # Standalone code without test suite
-        node.passed_tests = node.invariant_score >= 0.80
-        return min(1.0, node.invariant_score)
+        node.passed_tests = node.invariant_score >= 0.80 and node.prm_score >= 0.50
+        return min(1.0, 0.6 * node.invariant_score + 0.4 * node.prm_score)
 
     def _select(self, node: MCTSNode) -> MCTSNode:
-        """Selects the best unexpanded or leaf child node using UCB1 policy."""
+        """Selects the best unexpanded or leaf child node using UCB1 policy, prioritizing unpruned branches."""
         current = node
         while current.children and current.is_expanded:
+            valid_children = [c for c in current.children if not c.is_pruned]
+            candidates = valid_children if valid_children else current.children
             best_child = max(
-                current.children,
+                candidates,
                 key=lambda c: c.ucb1(current.visits, self.exploration_constant),
             )
             current = best_child
@@ -326,6 +349,22 @@ assert solve('test_payload')['status'] in ('SUCCESS', 'RECOVERED')
             except Exception:
                 pass
 
+        # Direct causal intervention refinement if proven by do-calculus
+        if node.causal_hint and "Replace '" in node.causal_hint:
+            m = re.search(r"Replace\s+'([^']+)'\s+with\s+'([^']+)'", node.causal_hint)
+            if m:
+                old_tok, new_tok = m.group(1), m.group(2)
+                if old_tok in base_code:
+                    causal_mutated = base_code.replace(old_tok, new_tok, 1)
+                    if causal_mutated != base_code:
+                        n_causal = MCTSNode(
+                            node_id=f"{node.node_id}_causal_fix",
+                            code_candidate=causal_mutated,
+                            depth=depth,
+                            parent=node,
+                        )
+                        refinements.append(n_causal)
+
         # Refinement 1: Guarded check
         r1_code = base_code.replace(
             "def solve(input_data: Any) -> Dict[str, Any]:",
@@ -354,7 +393,6 @@ assert solve('test_payload')['status'] in ('SUCCESS', 'RECOVERED')
 
         # Refinement 3: Boolean type-normalization refinement for identity assertions
         if test_suite and ("is False" in test_suite or "is True" in test_suite):
-            import re
             bool_code = re.sub(r"(\s+return\s+)([^;\n]+)", r"\1bool(\2)", base_code)
             if bool_code != base_code:
                 n3 = MCTSNode(
@@ -366,23 +404,24 @@ assert solve('test_payload')['status'] in ('SUCCESS', 'RECOVERED')
                 refinements.append(n3)
 
         # Refinement 4: String whitespace stripping refinement for expression parsing
-        if "eval_expr" in base_code or "expression" in prompt.lower() or "arithmetic" in prompt.lower():
-            import re
-            if "replace(' ', '')" not in base_code:
-                space_stripped = re.sub(
-                    r"(def\s+\w+\s*\([^)]*\):)",
-                    r"\1\n    if 's' in locals() and isinstance(s, str):\n        s = s.replace(' ', '')",
-                    base_code,
-                    count=1,
+        if (
+            ("eval_expr" in base_code or "expression" in prompt.lower() or "arithmetic" in prompt.lower())
+            and "replace(' ', '')" not in base_code
+        ):
+            space_stripped = re.sub(
+                r"(def\s+\w+\s*\([^)]*\):)",
+                r"\1\n    if 's' in locals() and isinstance(s, str):\n        s = s.replace(' ', '')",
+                base_code,
+                count=1,
+            )
+            if space_stripped != base_code:
+                n4 = MCTSNode(
+                    node_id=f"{node.node_id}_strip_spaces",
+                    code_candidate=space_stripped,
+                    depth=depth,
+                    parent=node,
                 )
-                if space_stripped != base_code:
-                    n4 = MCTSNode(
-                        node_id=f"{node.node_id}_strip_spaces",
-                        code_candidate=space_stripped,
-                        depth=depth,
-                        parent=node,
-                    )
-                    refinements.append(n4)
+                refinements.append(n4)
 
         node.children.extend(refinements)
         node.is_expanded = True
@@ -470,13 +509,14 @@ assert solve('test_payload')['status'] in ('SUCCESS', 'RECOVERED')
                         max_observed_depth = f_ref.depth
 
         # Select Best Performing Winner Node
-        # Priority: passed_tests == True -> highest invariant_score -> highest value
+        # Priority: passed_tests == True -> not is_pruned -> highest invariant_score -> highest prm_score -> highest value
         all_nodes.sort(
-            key=lambda n: (1 if n.passed_tests else 0, n.invariant_score, n.value),
+            key=lambda n: (1 if n.passed_tests else 0, 0 if n.is_pruned else 1, n.invariant_score, n.prm_score, n.value),
             reverse=True,
         )
         winner = all_nodes[0]
         passed_count = sum(1 for n in all_nodes if n.passed_tests)
+        pruned_count = sum(1 for n in all_nodes if n.is_pruned)
         duration = (time.perf_counter() - start_time) * 1000.0
 
         return MCTSExecutionResult(
@@ -488,6 +528,8 @@ assert solve('test_payload')['status'] in ('SUCCESS', 'RECOVERED')
             search_duration_ms=round(duration, 2),
             tree_depth=max_observed_depth,
             verified_clean=winner.passed_tests and winner.invariant_score >= 0.70,
+            best_prm_score=round(winner.prm_score, 4),
+            pruned_branches_count=pruned_count,
         )
 
 

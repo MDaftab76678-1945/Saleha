@@ -13,10 +13,9 @@ import ast
 import cmath
 import hashlib
 import math
-import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, cast
+from typing import Any, Dict, List, Optional, Sequence, Tuple, cast
 
 
 @dataclass
@@ -209,7 +208,7 @@ class SuperposedASTManifold:
 
     def _initialize_baseline_loci(self) -> None:
         """Parses top-level statements into initial unitary eigenstates."""
-        for idx, node in enumerate(self.tree.body):
+        for _idx, node in enumerate(self.tree.body):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 locus_id = f"fn_{node.name}"
                 src = ast.unparse(node)
@@ -366,7 +365,7 @@ class HolographicSuperpositionSynthesizer:
         """
         candidates: List[str] = [target_fn_code]
         try:
-            tree = ast.parse(target_fn_code)
+            ast.parse(target_fn_code)
         except Exception:
             return candidates
 

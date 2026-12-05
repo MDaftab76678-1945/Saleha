@@ -15,7 +15,7 @@ class TraceLocalizerTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = self._tmp.name
         for rel in ("src/math.js", "src/math.test.js", "src/util.ts", "pkg/calc.go", "pkg/calc_test.go",
-                    "src/lib.rs", "shop/pricing.py", "tests/test_pricing.py"):
+                    "src/lib.rs", "shop/pricing.py", "tests/test_pricing.py", "src/calc.cs"):
             p = Path(self.root, rel)
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("".join(f"line {i}\n" for i in range(1, 40)), encoding="utf-8")
@@ -53,6 +53,42 @@ class TraceLocalizerTests(unittest.TestCase):
 
     def test_paths_outside_the_repo_are_ignored(self) -> None:
         self.assertEqual(self.where("    at f (/elsewhere/math.js:3:1)\n"), [])
+
+    def test_go_failure_that_names_only_the_test_file_still_finds_the_code(self) -> None:
+        """go test prints `add_test.go:7` and no source frame at all.
+
+        Measured on a real one-line Go bug: `saleha fix --no-model` reported
+        "no suspect lines to search" because every frame it saw was a test
+        file. The declarations the test names are the honest link.
+        """
+        Path(self.root, "pkg/calc.go").write_text(
+            "package pkg\n\nfunc Add(a, b int) int {\n\treturn a - b\n}\n\n"
+            "func Unused() int {\n\treturn 0\n}\n", encoding="utf-8")
+        Path(self.root, "pkg/calc_test.go").write_text(
+            "package pkg\n\nimport \"testing\"\n\nfunc TestAdd(t *testing.T) {\n"
+            "\tif Add(2, 3) != 5 {\n\t\tt.Fatalf(\"Add(2, 3) = %d, want 5\", Add(2, 3))\n\t}\n}\n",
+            encoding="utf-8")
+        out = ("--- FAIL: TestAdd (0.00s)\n"
+               "    calc_test.go:7: Add(2, 3) = -1, want 5\n"
+               "FAIL\n"
+               "FAIL\texample.com/goprobe/pkg\t1.162s\n")
+        found = suspects_from_output(self.root, out)
+        self.assertEqual([(s.file, s.line) for s in found], [("pkg/calc.go", 3)])
+        self.assertEqual(found[0].function, "Add")
+        self.assertEqual(found[0].span, (3, 5))
+
+    def test_a_go_test_that_names_nothing_in_the_package_still_returns_no_suspect(self) -> None:
+        Path(self.root, "pkg/calc.go").write_text("package pkg\n\nfunc Other() {}\n", encoding="utf-8")
+        Path(self.root, "pkg/calc_test.go").write_text(
+            "package pkg\n\nimport \"testing\"\n\nfunc TestNothing(t *testing.T) {\n\t_ = t\n}\n",
+            encoding="utf-8")
+        out = "--- FAIL: TestNothing (0.00s)\n    calc_test.go:5: boom\n"
+        self.assertEqual(suspects_from_output(self.root, out), [])
+
+    def test_a_csharp_stack_frame_points_at_the_named_file(self) -> None:
+        out = ("X.CalcTests\n   at X.Calc.Add(Calc.cs:5)\n"
+               "   at X.CalcTests.Adds(CalcTests.cs:9)\n")
+        self.assertEqual(self.where(out), [("src/calc.cs", 5)])
 
     def test_a_windows_drive_letter_stays_part_of_go_and_rust_frames(self) -> None:
         """Without it a Go frame read as \\w\\pkg\\calc.go, which Python 3.12 on Windows

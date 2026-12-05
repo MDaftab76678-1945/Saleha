@@ -24,7 +24,7 @@ which is correct behaviour. So:
 from __future__ import annotations
 
 import unittest
-from typing import Any, Dict
+from typing import Any
 
 from saleha.core.harness.self_audit import (
     FAILED,

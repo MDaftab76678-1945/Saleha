@@ -17,6 +17,12 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from saleha.core.graph.multilang_indexer import find_definitions as _find_foreign_defs
 from saleha.core.platform.path_utils import safe_relpath
+from saleha.core.polyglot.polyglot_ast_engine import polyglot_ast_engine
+
+INDEXED_EXTENSIONS: Tuple[str, ...] = (
+    ".py", ".rs", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx",
+    ".sol", ".ts", ".tsx", ".js", ".jsx", ".go", ".java",
+)
 
 
 @dataclass
@@ -112,31 +118,22 @@ class CodebaseIndexer:
             dirs[:] = [d for d in dirs if d not in self.ignored_dirs
                        and not d.startswith((".venv", "venv"))]
             for f in filenames:
-                if not f.endswith((".py", ".rs", ".cpp", ".cc", ".cxx",
-                                   ".hpp", ".hh", ".hxx", ".sol")):
+                if not f.endswith(INDEXED_EXTENSIONS):
                     continue
                 full_path = os.path.join(root, f)
                 rel_path = safe_relpath(full_path, self.root_dir)
-                if f.endswith(".py"):
-                    file_index = self._parse_cached(full_path, rel_path)
-                else:
-                    # No ast equivalent for C++, Rust or Solidity, and
-                    # tree-sitter is not a dependency. Regexes locate top-level
-                    # definitions, which is what find_symbol needs; args,
-                    # callees and docstrings stay empty rather than guessed.
-                    file_index = self._parse_foreign(full_path, rel_path)
+                file_index = self._parse_cached(full_path, rel_path)
                 self.files[rel_path] = file_index
                 self._register_symbols(rel_path, file_index)
 
         return self.files
 
     def _parse_foreign(self, full_path: str, rel_path: str) -> FileIndex:
-        """Index a C++, Rust or Solidity file by regex.
+        """Index a polyglot file (Rust, Go, TS/JS, Java, C++, Solidity) via Tree-Sitter or regex.
 
-        Only definition names are recovered. args, callees, imports and
-        docstrings stay empty rather than being guessed: a wrong callee sends
-        the agent to the wrong file, which is the failure that made the scout
-        answer from CPython's stdlib instead of the repository.
+        Tree-Sitter extracts exact symbols, multi-line spans, and signatures
+        for Rust, Go, TypeScript, JavaScript, and Java. For languages without
+        native AST parsers (C++, Solidity), regex definitions are extracted.
         """
         try:
             with open(full_path, "r", encoding="utf-8", errors="replace") as f:
@@ -148,13 +145,44 @@ class CodebaseIndexer:
             )
 
         lines_of_code = len(content.splitlines())
-        defs = _find_foreign_defs(content, rel_path)
-
-        # A definition that starts with an upper-case name is a type; the rest
-        # are functions. The split is a heuristic, and it only affects which
-        # bucket a name lands in, never whether it is found.
         classes: Dict[str, ClassSymbol] = {}
         functions: Dict[str, FunctionSymbol] = {}
+
+        # 1. Native Polyglot AST/CST Extraction via Tree-Sitter (Rust, Go, TS, JS, Java)
+        if polyglot_ast_engine.detect_language(full_path) is not None:
+            symbols = polyglot_ast_engine.extract_symbols(full_path, content)
+            for sym in symbols:
+                if sym.kind in ("class", "struct", "interface", "enum"):
+                    classes[sym.name] = ClassSymbol(
+                        name=sym.name,
+                        docstring=sym.docstring or None,
+                        bases=[],
+                        methods={},
+                        start_line=sym.start_line,
+                        end_line=sym.end_line,
+                    )
+                else:
+                    functions[sym.name] = FunctionSymbol(
+                        name=sym.name,
+                        args=[],
+                        returns=None,
+                        docstring=sym.docstring or None,
+                        is_async="async" in sym.signature,
+                        start_line=sym.start_line,
+                        end_line=sym.end_line,
+                        calls=[],
+                    )
+
+            return FileIndex(
+                file_path=full_path,
+                relative_path=rel_path,
+                lines_of_code=lines_of_code,
+                classes=classes,
+                functions=functions,
+            )
+
+        # 2. Heuristic Regex Fallback for C++, Solidity
+        defs = _find_foreign_defs(content, rel_path)
         all_lines = sorted({ln for group in defs.values() for ln in group})
         for name, name_lines in defs.items():
             start = name_lines[0]
@@ -181,16 +209,16 @@ class CodebaseIndexer:
         )
 
     def _parse_cached(self, full_path: str, rel_path: str) -> FileIndex:
-        """_parse_file, skipped when the file is unchanged since its last parse."""
+        """Parses file or retrieves cached FileIndex if mtime and size are unchanged."""
         try:
             st = os.stat(full_path)
         except OSError:
-            return self._parse_file(full_path, rel_path)
+            return self._parse_file(full_path, rel_path) if full_path.endswith(".py") else self._parse_foreign(full_path, rel_path)
         key = (self.root_dir, full_path)
         hit = _PARSE_CACHE.get(key)
         if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
             return hit[2]
-        parsed = self._parse_file(full_path, rel_path)
+        parsed = self._parse_file(full_path, rel_path) if full_path.endswith(".py") else self._parse_foreign(full_path, rel_path)
         _PARSE_CACHE[key] = (st.st_mtime_ns, st.st_size, parsed)
         return parsed
 
@@ -486,17 +514,31 @@ class SmartPatcher:
             if matched_indent != search_indent:
                 # The match only succeeded via mode 3's strip()-based
                 # comparison, meaning indentation genuinely differs between
-                # search and source. Re-apply the source's real indentation
-                # to each replacement line instead of the caller's literal
-                # leading whitespace -- found by direct probe: without this,
-                # a tab-indented source patched with a 4-space search block
-                # came back with the tab replaced by 4 literal spaces,
-                # silently reformatting a line the caller never asked to
-                # reformat.
-                replace_lines = [
-                    (matched_indent + line.lstrip(" \t")) if line.strip() else line
-                    for line in replace_lines
-                ]
+                # search and source. Shift every replacement line by the same
+                # delta -- strip the search's own leading indent and put the
+                # source line's indent in its place -- instead of flattening
+                # them all to one indent. Found by direct probe: a two-line
+                # replacement (`\tif n:` / `\t\treturn []`) against a 4-space
+                # source came back as `    if n:` / `    return []`, an
+                # IndentationError, so a correct multi-line edit was thrown
+                # away as invalid Python.
+                def _reindent(line: str) -> str:
+                    if not line.strip():
+                        return line
+                    body = (line[len(search_indent):]
+                            if search_indent and line.startswith(search_indent)
+                            else line.lstrip(" \t"))
+                    rest = body[:len(body) - len(body.lstrip(" \t"))]
+                    # A tab left in the residual indent would mix tab stops
+                    # with the source's spaces; widen it instead.
+                    rest = rest.expandtabs(4)
+                    # The opposite direction: a one-level (4-space) step in a
+                    # tab-indented source is one tab, not four spaces.
+                    if "\t" in matched_indent and "    " in rest:
+                        rest = rest.replace("    ", "\t")
+                    return matched_indent + rest + body.lstrip(" \t")
+
+                replace_lines = [_reindent(line) for line in replace_lines]
             new_lines = orig_lines[:idx] + replace_lines + orig_lines[idx + consumed:]
             return True, "".join(new_lines), None
 
@@ -541,6 +583,12 @@ class SmartPatcher:
                     "error": f"Refactored code has syntax error: {e.msg} (line {e.lineno})",
                     "diff": ""
                 }
+        elif polyglot_ast_engine.has_syntax_errors(file_path, modified_code):
+            return {
+                "success": False,
+                "error": f"Refactored code has syntax error in {os.path.basename(file_path)}",
+                "diff": ""
+            }
 
         original_code = ""
         if os.path.isfile(file_path):

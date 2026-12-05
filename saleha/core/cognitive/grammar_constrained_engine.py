@@ -10,11 +10,8 @@ and provides deterministic syntax boundary completion before sandbox execution.
 from __future__ import annotations
 
 import ast
-import io
-import token
-import tokenize
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import List, Optional, Tuple
 
 
 @dataclass
@@ -278,7 +275,7 @@ class ASTGrammarStateMachine:
             return code, violations, repairs
 
         repaired_lines: List[str] = []
-        for line_idx, line in enumerate(lines, 1):
+        for _line_idx, line in enumerate(lines, 1):
             # Replace tab indentation with 4 spaces for strict deterministic consistency
             if "\t" in line:
                 expanded = line.expandtabs(4)

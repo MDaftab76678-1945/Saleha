@@ -183,8 +183,12 @@ class _StdioConnection:
         if self.proc.poll() is None:
             if sys.platform == "win32":
                 # npx and friends start a tree; take the whole tree down.
-                subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.proc.pid)], capture_output=True,
-                               creationflags=0x08000000)
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(self.proc.pid)],
+                    capture_output=True,
+                    creationflags=0x08000000,
+                    timeout=15,
+                )
             else:
                 self.proc.kill()
 
@@ -415,8 +419,8 @@ class MCPManager:
 
     def mount_omni_tools(self) -> None:
         """Mount omni-domain tools into the global tool registry under first-class definitions."""
-        from saleha.core.skills.tool_calling import global_tool_registry
         from saleha.core.skills.omni_tools import register_omni_tools
+        from saleha.core.skills.tool_calling import global_tool_registry
         register_omni_tools(global_tool_registry)
 
     def _save(self, servers: Dict[str, ServerConfig]) -> None:

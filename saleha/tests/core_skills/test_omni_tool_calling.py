@@ -4,8 +4,7 @@ Tests for Saleha Omni-Domain Tool Calling Integration in ToolRegistry.
 
 from typing import Any, Dict
 
-import pytest
-from saleha.core.skills.omni_tools import OMNI_TOOLS, register_omni_tools
+from saleha.core.skills.omni_tools import OMNI_TOOLS
 from saleha.core.skills.tool_calling import ToolRegistry, ToolResult
 
 

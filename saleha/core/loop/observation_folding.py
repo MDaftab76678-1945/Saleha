@@ -22,7 +22,7 @@ import hashlib
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional
 
 from saleha.core.platform.path_utils import get_saleha_home
 
@@ -212,7 +212,7 @@ class ObservationFolder:
 
         if "Traceback (most recent call last):" in text:
             last_file, last_line = None, None
-            for idx, line in enumerate(lines):
+            for _idx, line in enumerate(lines):
                 m_frame = tb_frame_re.search(line)
                 if m_frame:
                     last_file = m_frame.group("path")

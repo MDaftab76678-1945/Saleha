@@ -251,6 +251,7 @@ def align_rlvr_ingest_cmd(limit: int, offset: int, output: str, dataset: str) ->
 def align_balance_dataset_cmd(reasoning: str, output: str, target_samples: int) -> None:
     """Compiles a 70/30 balanced dataset with MinHash LSH deduplication and AST script hygiene."""
     import json
+
     from saleha.core.training.golden_ratio_mixer import (
         BilingualHygieneAuditor,
         CuratedSFTExample,

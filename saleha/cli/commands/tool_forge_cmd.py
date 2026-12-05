@@ -42,9 +42,9 @@ def _execute_forge(name: str, description: str, params: Tuple[str, ...], domain:
 
     if result.status == "created":
         console.print(f"[bold green]Forged tool '{name}'[/bold green] -> {result.tool_path}")
-        console.print(f"  test: {result.test_path}")
+        console.print(f" test: {result.test_path}")
         if result.commit_sha:
-            console.print(f"  committed: {result.commit_sha[:10]}")
+            console.print(f" committed: {result.commit_sha[:10]}")
         console.print(f"  {result.detail}")
     elif result.status == "already_exists":
         console.print(f"[yellow]{result.detail}[/yellow]")

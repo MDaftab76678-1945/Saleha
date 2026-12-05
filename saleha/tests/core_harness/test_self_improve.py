@@ -274,3 +274,34 @@ def test_get_self_improvement_status_structure(sandbox_repo: Path) -> None:
     assert "test_coverage_pct" in status
     assert status["total_core_modules"] >= 1
 
+
+def test_ultra_self_improvement_with_bft_and_rsi(
+    sandbox_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A real non-constant test so Sovereign RSI Kernel accepts it
+    real_test = (
+        "import pytest\n"
+        "from saleha.core.widget import add\n\n"
+        "def test_widget_add() -> None:\n"
+        "    assert add(2, 3) == 5\n"
+    )
+    monkeypatch.setattr(
+        self_improve, "_generate_test_source",
+        lambda module_filename, public_symbols=None: (real_test, "fake-model"),
+    )
+    res = self_improve.run_self_improvement_cycle(ultra=True)
+    assert res.status == "committed"
+    assert res.bft_weight is not None
+    assert res.bft_weight >= 0.67
+    assert res.utility_score is not None
+    assert res.octopus_consensus == "UNIFIED_CONSENSUS_REACHED"
+    assert res.free_energy is not None
+    assert res.pikb_experiment_id is not None
+
+
+def test_ultra_code_optimization_requires_existing_test(sandbox_repo: Path) -> None:
+    # widget.py exists but test_widget.py does not yet exist locally in sandbox_repo
+    res = self_improve.run_self_improvement_cycle(target_module="widget.py", mode="optimize")
+    assert res.status == "no_candidate"
+    assert "Generate tests first" in res.detail
+

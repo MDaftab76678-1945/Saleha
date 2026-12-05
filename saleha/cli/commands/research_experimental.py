@@ -8,6 +8,7 @@ for tests that patch those names, and preserves the PEP 562 lazy-loading
 behavior for whatever this file's commands use.
 """
 import os
+from typing import Optional
 
 import click
 from rich.panel import Panel
@@ -37,13 +38,13 @@ def cognitive_cmd(path: str) -> None:
     """
     from saleha.core.cognitive.cognitive_engine import CognitiveEngine
     if not os.path.exists(path):
-        console.print(f"[bold red]❌ Error: Path '{path}' not found.[/bold red]")
+        console.print(f"[bold red][FAIL] Error: Path '{path}' not found.[/bold red]")
         return
     with open(path, 'r', encoding='utf-8', errors='ignore') as f:
         code = f.read()
     engine = CognitiveEngine()
     rep = engine.evaluate_code(code, filename=os.path.basename(path))
-    console.print(Panel(f'[bold magenta]🧭 4D Cognitive State Report: {path}[/bold magenta]\n[bold green]{rep.summary}[/bold green]', border_style='magenta'))
+    console.print(Panel(f'[bold magenta] 4D Cognitive State Report: {path}[/bold magenta]\n[bold green]{rep.summary}[/bold green]', border_style='magenta'))
     table = Table(title='Cognitive Dimensions Breakdown', border_style='magenta')
     table.add_column('Dimension', style='bold')
     table.add_column('Score', style='cyan')
@@ -63,7 +64,7 @@ def ledger_cmd() -> None:
     """
     from saleha.core.telemetry.token_ledger import token_ledger
     summary = token_ledger.get_summary()
-    console.print(Panel('[bold green]💰 Saleha Double-Entry Token & Compute ROI Ledger[/bold green]', border_style='green'))
+    console.print(Panel('[bold green] Saleha Double-Entry Token & Compute ROI Ledger[/bold green]', border_style='green'))
     table = Table(border_style='green')
     table.add_column('Metric', style='bold white')
     table.add_column('Value', style='bold cyan')
@@ -84,7 +85,7 @@ def optimize_prompts_cmd(role: str) -> None:
     Example: saleha optimize-prompts --role CoderAgent
     """
     from saleha.core.training.prompt_optimizer import prompt_optimizer, recent_real_errors
-    console.print(Panel(f'[bold magenta]🧬 Saleha Auto-Curriculum Prompt Optimizer: {role}[/bold magenta]', border_style='magenta'))
+    console.print(Panel(f'[bold magenta] Saleha Auto-Curriculum Prompt Optimizer: {role}[/bold magenta]', border_style='magenta'))
     # This used to pass a hardcoded failure list -- literally
     # ['IndexError in test suite'] -- so it "self-optimized" against an error
     # that had never happened, while real failures sat unused in TaskHistory.
@@ -101,7 +102,7 @@ def optimize_prompts_cmd(role: str) -> None:
         console.print(f'[yellow]{len(rec.unmatched_errors)} failure(s) had no matching rule '
                       f'and were NOT learned from:[/]')
         for err in rec.unmatched_errors[:5]:
-            console.print(f'  [dim]- {err[:100]}[/dim]')
+            console.print(f' [dim]- {err[:100]}[/dim]')
 
 @cli.command(name='design-model')
 @click.argument('name', default='SalehaTransformer')
@@ -167,7 +168,7 @@ def generate_app_cmd(name: str, desc: str, out: str) -> None:
     from saleha.core.project.htmx_generator import htmx_generator
     pkg = htmx_generator.generate_app(app_name=name, description=desc)
     htmx_generator.write_to_disk(out, pkg)
-    console.print(f"[bold green]✅ HTMX App '{name}' generated in '{out}'![/bold green]")
+    console.print(f"[bold green][OK] HTMX App '{name}' generated in '{out}'![/bold green]")
 
 @cli.command(name='quantum-sim')
 @click.option('--gates', default='H,X,H', help='Comma-separated quantum gates (e.g. H,X,H)')
@@ -188,7 +189,7 @@ def quantum_sim_cmd(gates: str) -> None:
     console.print(Panel(f'[bold {colour}]Single-qubit circuit simulation[/bold {colour}]\n{res.summary}',
                         border_style=colour))
     for r in res.rejected_gates:
-        console.print(f'  [yellow]not applied:[/] {r}')
+        console.print(f' [yellow]not applied:[/] {r}')
 
 @cli.command(name='search-code')
 @click.argument('query', required=True)
@@ -202,7 +203,7 @@ def search_code_cmd(query: str, path: str) -> None:
     from saleha.core.rag.fast_search import fast_search_engine
     fast_search_engine.index_directory(path)
     matches = fast_search_engine.search(query, limit=10)
-    console.print(Panel(f"[bold cyan]🔍 Fast Code Search for '{query}' ({len(matches)} matches)[/bold cyan]", border_style='cyan'))
+    console.print(Panel(f"[bold cyan] Fast Code Search for '{query}' ({len(matches)} matches)[/bold cyan]", border_style='cyan'))
     for m in matches:
         console.print(f'- [bold white]{m.file_path}:{m.line_number}[/bold white] ([italic yellow]{m.symbol_type}[/italic yellow]): `{m.snippet}`')
 
@@ -221,9 +222,9 @@ def causal_eval_cmd(target: str) -> None:
     rep = causal_world_model.simulate_l2_intervention({'use_async_io': True, 'has_memory_cache': True}, target)
     console.print(Panel(f'[bold cyan]Causal model ({rep.inquiry_level})[/bold cyan]\n{rep.reasoning}',
                         border_style='cyan'))
-    console.print(f'  [dim]association-only answer: {rep.association_outcome} | '
+    console.print(f' [dim]association-only answer: {rep.association_outcome} | '
                   f'differs after graph surgery: {rep.differs_from_association}[/]')
-    console.print('  [dim]- The graph is hand-written, not learned from this '
+    console.print(' [dim]- The graph is hand-written, not learned from this '
                   'codebase; edge weights are judgement calls.[/]')
 
 @cli.command(name='explain-code')
@@ -240,7 +241,7 @@ def explain_code_cmd(path: str) -> None:
     """
     from saleha.core.research.mech_interp import code_structure_engine
     if not os.path.exists(path):
-        console.print(f"[bold red]❌ Error: Path '{path}' not found.[/bold red]")
+        console.print(f"[bold red][FAIL] Error: Path '{path}' not found.[/bold red]")
         return
     with open(path, 'r', encoding='utf-8', errors='ignore') as f:
         code = f.read()
@@ -248,11 +249,11 @@ def explain_code_cmd(path: str) -> None:
 
     if not rep.parsed:
         console.print(Panel(
-            f'[bold yellow]⚠ Could not parse {path}[/bold yellow]\n{rep.summary}',
+            f'[bold yellow][WARN] Could not parse {path}[/bold yellow]\n{rep.summary}',
             border_style='yellow'))
         return
 
-    console.print(Panel(f'[bold cyan]🔬 Code structure: {path}[/bold cyan]\n{rep.summary}',
+    console.print(Panel(f'[bold cyan] Code structure: {path}[/bold cyan]\n{rep.summary}',
                         border_style='cyan'))
 
     if rep.functions:
@@ -269,14 +270,14 @@ def explain_code_cmd(path: str) -> None:
             table.add_row(
                 f'{"async " if fn.is_async else ""}{fn.qualname}',
                 str(fn.line_number), str(fn.complexity), str(fn.arg_count),
-                '✓' if fn.has_docstring else '·',
-                '✓' if fn.is_annotated else '·',
+                '[OK]' if fn.has_docstring else '·',
+                '[OK]' if fn.is_annotated else '·',
                 style=style)
         console.print(table)
 
     bare = [a for a in rep.attributions if 'Bare `except:`' in a.rationale]
     if bare:
-        console.print(f'[yellow]⚠ {len(bare)} bare except clause(s): '
+        console.print(f'[yellow][WARN] {len(bare)} bare except clause(s): '
                       f'lines {", ".join(str(a.line_number) for a in bare[:10])}[/]')
 
 
@@ -394,4 +395,67 @@ def planetary_body_cmd(name: str) -> None:
         table.add_row("Standard Gravitational Parameter", f"{b.mu_m3_s2:.4e} m^3/s^2")
         table.add_row("Sidereal Rotation Period", f"{b.sidereal_rotation_hours:,.2f} hours")
         console.print(table)
+
+
+@cli.command(name='deep-research')
+@click.argument('topic')
+@click.option('--external/--no-external', default=True, help='Include external NotebookLM and web research')
+@click.option('--output', '-o', help='Optional path to save Markdown dossier')
+def deep_research_cmd(topic: str, external: bool, output: Optional[str]) -> None:
+    """
+    Autonomous Deep Research & Scientific Grounding Dossier.
+
+    Example: saleha deep-research "State space models and active inference"
+    """
+    from saleha.core.research.deep_research_engine import deep_research_engine
+
+    console.print(Panel(f"[bold cyan]Saleha Autonomous Deep Research: {topic}[/bold cyan]", border_style="cyan"))
+    report = deep_research_engine.conduct_deep_research(topic, include_external=external)
+    table = Table(title="Deep Research Summary", border_style="cyan")
+    table.add_column("Metric", style="bold")
+    table.add_column("Value", style="cyan")
+    table.add_row("Duration", f"{report.duration_seconds}s")
+    table.add_row("Hypotheses Decomposed", str(len(report.hypotheses)))
+    table.add_row("Grounded AST Definitions", str(report.verified_claim_count))
+    table.add_row("External Grounded Sources", str(len(report.external_evidence)))
+    table.add_row("Ungrounded Claims", str(report.ungrounded_evidence_count))
+    console.print(table)
+    if output:
+        with open(output, "w", encoding="utf-8") as f:
+            f.write(report.synthesis_markdown)
+        console.print(f"[bold green]Report saved to: {output}[/bold green]")
+    else:
+        preview = report.synthesis_markdown[:1200] + ("\n..." if len(report.synthesis_markdown) > 1200 else "")
+        console.print(Panel(preview, title="Synthesis Dossier Preview", border_style="cyan"))
+
+
+@cli.command(name='active-infer')
+@click.argument('file_path')
+@click.option('--test-cmd', help='Optional test command to evaluate physical execution')
+def active_infer_cmd(file_path: str, test_cmd: Optional[str]) -> None:
+    """
+    Karl Friston's Active Inference Free Energy Minimization Loop.
+
+    Example: saleha active-infer path/to/module.py --test-cmd "pytest tests/"
+    """
+    from pathlib import Path
+
+    from saleha.core.cognitive.active_inference_controller import ActiveInferenceController
+
+    p = Path(file_path)
+    if not p.exists():
+        console.print(f"[bold red]File not found: {file_path}[/bold red]")
+        return
+    controller = ActiveInferenceController()
+    console.print(Panel(f"[bold magenta]Active Inference Controller: {file_path}[/bold magenta]", border_style="magenta"))
+    res = controller.run_cycle(p, test_command=test_cmd)
+    table = Table(title="Active Inference Cycle Result", border_style="magenta")
+    table.add_column("Property", style="bold")
+    table.add_column("Value", style="cyan")
+    table.add_row("Status", str(res.get("status")))
+    table.add_row("Converged", str(res.get("converged")))
+    table.add_row("Iterations", str(res.get("iterations", len(res.get("history", [])))))
+    table.add_row("Initial Free Energy", f"{res.get('initial_free_energy', 0.0):.2f}")
+    table.add_row("Final Free Energy", f"{res.get('final_free_energy', 0.0):.2f}")
+    console.print(table)
 

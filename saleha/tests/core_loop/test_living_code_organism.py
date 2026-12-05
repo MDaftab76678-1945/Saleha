@@ -10,7 +10,6 @@ from saleha.core.loop.living_code_organism import (
     ASTChromosome,
     FreeEnergyMetabolicLoop,
     LivingCodeOrganism,
-    SMTImmuneDefense,
 )
 
 

@@ -223,7 +223,7 @@ class AgentCouncil:
         proposals: List[CouncilProposal] = []
         # strict: a short results list would silently drop personas, and the
         # council would report a full-strength vote it never held.
-        for (name, perspective, focus), res in zip(self.PERSONAS, results, strict=True):
+        for (name, perspective, _focus), res in zip(self.PERSONAS, results, strict=True):
             data = self._parse_json(res.content) if res.success else {}
             code = self._strip_code_fence(str(data.get("code") or ""))
             if not code:

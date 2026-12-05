@@ -21,9 +21,8 @@ from __future__ import annotations
 
 import math
 import uuid
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple
-
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence
 
 # ============================================================================
 # Linear Algebra Utilities
@@ -128,7 +127,6 @@ class LiveMicroLoRAEngine:
             raise ValueError(f"Target and current dimension mismatch: {len(y_target)} vs {len(y_current)}")
 
         d_in = len(x_fail)
-        d_out = len(y_target)
         norm_sq = sum(x * x for x in x_fail)
 
         if norm_sq < 1e-12:

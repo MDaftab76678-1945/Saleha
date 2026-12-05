@@ -3,6 +3,7 @@ Unit & Integration Tests for Autonomous Issue & PR Resolver Bot & Live Wiring
 """
 
 import unittest
+from unittest.mock import MagicMock, patch
 
 from saleha.agents.issue_resolver import (
     AutonomousIssueResolver,
@@ -14,6 +15,58 @@ from saleha.agents.issue_resolver import (
 class AutonomousIssueResolverTests(unittest.TestCase):
     def setUp(self):
         self.resolver = AutonomousIssueResolver()
+
+        # Never run the live swarm here. It reaches the model provider, and
+        # with Ollama down the cloud fallback can wait out a multi-minute
+        # network timeout inside a unit test -- this file once hung the whole
+        # suite that way. The contract under test is markdown rendering from a
+        # SwarmExecutionResult, so supply one.
+        self.engine = MagicMock()
+        self.engine.execute_swarm.return_value = self._make_swarm_result()
+        engine_patcher = patch.object(self.resolver, "engine", self.engine)
+        engine_patcher.start()
+        self.addCleanup(engine_patcher.stop)
+
+    def _make_swarm_result(
+        self,
+        tests_passed: bool = True,
+        security_clean: bool = True,
+        token_savings_pct: float = 0.0,
+    ):
+        from saleha.core.swarm.swarm_pipeline_engine import (
+            SwarmExecutionResult,
+            SwarmPipelineStage,
+        )
+
+        return SwarmExecutionResult(
+            execution_id="test-execution",
+            goal="Fix issue",
+            success=True,
+            stages=[
+                SwarmPipelineStage("1", "Architect", "success", 1.0, "Plan created"),
+                SwarmPipelineStage("2", "Coder", "success", 2.0, "Patch synthesized"),
+                SwarmPipelineStage("3", "SecurityGuard", "success", 1.0, "Static audit complete"),
+                SwarmPipelineStage(
+                    "4",
+                    "QALead",
+                    "success",
+                    1.0,
+                    "Generated test executed",
+                    {"test_code": "assert fixed(1) == 2\n"},
+                ),
+                SwarmPipelineStage("5", "FinOpsOptimizer", "success", 1.0, "Token measured"),
+            ],
+            final_code="def fixed(value):\n    return value + 1\n",
+            adr_title="ADR-001",
+            security_clean=security_clean,
+            tests_passed=tests_passed,
+            token_savings_pct=token_savings_pct,
+            total_duration_ms=6.0,
+            memory_recalled_count=0,
+            code_generated=True,
+            tests_ran=True,
+            security_checked=True,
+        )
 
     def test_sanitize_branch_name(self):
         branch = self.resolver._sanitize_branch_name("ISSUE-101", "Fix Memory Leak in Sandbox Runner!")
@@ -81,6 +134,33 @@ class AutonomousIssueResolverTests(unittest.TestCase):
             self.assertIn("token reduction", body)
         else:
             self.assertIn("no reduction", body)
+
+    def test_context_optimization_box_ticks_with_measured_reduction(self) -> None:
+        """The tick is allowed only when a measured reduction is reported."""
+        self.engine.execute_swarm.return_value = self._make_swarm_result(
+            token_savings_pct=4.17
+        )
+        plan = self.resolver.resolve_issue("TypeError in parser")
+
+        body = plan.pr_body_markdown
+        self.assertIn("[x] **Context Optimization**", body)
+        self.assertIn("token reduction", body)
+
+    def test_failed_checks_render_unchecked_with_a_reason(self) -> None:
+        """A failing security audit or generated-test run must not read as a tick."""
+        self.engine.execute_swarm.return_value = self._make_swarm_result(
+            tests_passed=False,
+            security_clean=False,
+        )
+        plan = self.resolver.resolve_issue("TypeError in parser")
+
+        body = plan.pr_body_markdown
+        self.assertFalse(plan.tests_passed)
+        self.assertFalse(plan.security_clean)
+        self.assertIn("[ ] **Generated-Test Execution (sandbox)**", body)
+        self.assertIn("did not pass", body)
+        self.assertIn("[ ] **OWASP & SAST Security Audit**", body)
+        self.assertIn("vulnerabilities found and patched", body)
 
     def test_pr_body_makes_no_zero_token_waste_claim(self) -> None:
         """'($0 Token Waste)' was printed unconditionally with no computation

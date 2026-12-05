@@ -372,3 +372,34 @@ def test_hdc_memory_associative_recall() -> None:
     finally:
         tmp_path.unlink(missing_ok=True)
 
+
+def test_categorical_lens_composition_verification() -> None:
+    """Ensures Categorical Lens validates well-typed pipelines and rejects domain/codomain mismatches."""
+    import importlib.util
+
+    script_path = Path(
+        ".agents/skills/categorical-composition/scripts/categorical_lens.py"
+    ).resolve()
+    spec = importlib.util.spec_from_file_location("cat_lens", str(script_path))
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # Valid composition: Code -> AST -> Certificate -> Verdict
+    valid_spec = "Parser(Code -> AST) >> SMT(AST -> Certificate) >> Guard(Certificate -> Verdict)"
+    lenses = mod.parse_pipeline(valid_spec)
+    res_valid = mod.verify_categorical_properties(lenses)
+    assert res_valid["valid_category"] is True
+    assert res_valid["associativity_proven"] is True
+    assert len(res_valid["broken_transitions"]) == 0
+
+    # Invalid composition: AST does not compose with Certificate
+    invalid_spec = "Parser(Code -> AST) >> Guard(Certificate -> Verdict)"
+    lenses_bad = mod.parse_pipeline(invalid_spec)
+    res_bad = mod.verify_categorical_properties(lenses_bad)
+    assert res_bad["valid_category"] is False
+    assert res_bad["associativity_proven"] is False
+    assert len(res_bad["broken_transitions"]) == 1
+    assert "mismatch" in res_bad["broken_transitions"][0].lower()
+
+

@@ -11,10 +11,9 @@ from __future__ import annotations
 import argparse
 import ast
 import json
-import os
 import sys
 from pathlib import Path
-from typing import Dict, List, Set, Any
+from typing import Any, Dict, Set
 
 
 class DependencyScanner(ast.NodeVisitor):
@@ -109,9 +108,7 @@ def compute_blast_radius(target_file: str, repo_root: Path) -> Dict[str, Any]:
 
         # Direct import match
         is_dependent = False
-        if target_mod and any(target_mod in imp for imp in data["imports"]):
-            is_dependent = True
-        elif target_stem in data["imports"] or any(target_stem in imp for imp in data["imports"]):
+        if target_mod and any(target_mod in imp for imp in data["imports"]) or target_stem in data["imports"] or any(target_stem in imp for imp in data["imports"]):
             is_dependent = True
 
         # Functional call intersection
@@ -175,7 +172,7 @@ def main() -> int:
     else:
         lines = [
             "===========================================================",
-            f"  SALEHA HYPERGRAPH BLAST-RADIUS AUDIT REPORT",
+            "  SALEHA HYPERGRAPH BLAST-RADIUS AUDIT REPORT",
             "===========================================================",
             f" Target File       : {result['target_file']}",
             f" Module            : {result['target_module']}",

@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 
-from saleha.core.git.shadow_workspace import GitShadowWorkspace, ShadowCheckpoint, RollbackResult
+from saleha.core.git.shadow_workspace import GitShadowWorkspace
 
 
 class TestGitShadowWorkspace(unittest.TestCase):
@@ -127,8 +127,8 @@ class TestGitShadowWorkspace(unittest.TestCase):
         self.assertEqual(ws.list_checkpoints()[-1]["label"], "cp_4")
 
     def test_agent_loop_rollback_tool_execution(self) -> None:
-        from saleha.core.loop.agentic_loop import AgentLoop
         from saleha.agents.base_agent import AgentResponse
+        from saleha.core.loop.agentic_loop import AgentLoop
 
         class DummyAgent:
             def __init__(self, replies):
@@ -153,8 +153,8 @@ class TestGitShadowWorkspace(unittest.TestCase):
             self.assertNotIn("999.0", f.read())
 
     def test_agent_loop_auto_rollback_on_rejection(self) -> None:
-        from saleha.core.loop.agentic_loop import AgentLoop
         from saleha.agents.base_agent import AgentResponse
+        from saleha.core.loop.agentic_loop import AgentLoop
 
         # Add pytest file
         with open(os.path.join(self.tmp, "pyproject.toml"), "w") as f:

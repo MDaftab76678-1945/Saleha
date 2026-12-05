@@ -108,7 +108,7 @@ def main():
 
     def tokenize_fn(examples):
         input_ids_batch, labels_batch, attn_batch = [], [], []
-        for prompt_text, full_text in zip(examples["prompt"], examples["full"]):
+        for prompt_text, full_text in zip(examples["prompt"], examples["full"], strict=True):
             full_ids = tokenizer(full_text, add_special_tokens=False)["input_ids"]
             prompt_ids = tokenizer(prompt_text, add_special_tokens=False)["input_ids"]
             if len(full_ids) > MAX_LEN:

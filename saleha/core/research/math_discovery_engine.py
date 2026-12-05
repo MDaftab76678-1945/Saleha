@@ -18,10 +18,10 @@ Implements frontier mathematical self-evolution from COSMIC-REA X:
 
 from __future__ import annotations
 
-import math
+import ast
 import time
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, cast
 
@@ -121,6 +121,86 @@ class ConjectureSynthesizer:
         raise ValueError(f"Unknown conjecture domain: {domain}")
 
 
+def _node_to_z3(node: ast.AST, vars_map: Dict[str, Any]) -> Any:
+    if isinstance(node, ast.Constant):
+        return z3.RealVal(node.value)
+    elif isinstance(node, ast.Name):
+        if node.id not in vars_map:
+            vars_map[node.id] = z3.Real(node.id)
+        return vars_map[node.id]
+    elif isinstance(node, ast.BinOp):
+        left = _node_to_z3(node.left, vars_map)
+        right = _node_to_z3(node.right, vars_map)
+        if isinstance(node.op, ast.Add):
+            return left + right
+        elif isinstance(node.op, ast.Sub):
+            return left - right
+        elif isinstance(node.op, ast.Mult):
+            return left * right
+        elif isinstance(node.op, ast.Div):
+            return left / right
+        elif isinstance(node.op, ast.Pow):
+            if isinstance(node.right, ast.Constant) and node.right.value == 2:
+                return left * left
+            return left ** right
+    elif isinstance(node, ast.UnaryOp):
+        operand = _node_to_z3(node.operand, vars_map)
+        if isinstance(node.op, ast.USub):
+            return -operand
+    elif isinstance(node, ast.Call):
+        if isinstance(node.func, ast.Name) and node.func.id == "max":
+            args = [_node_to_z3(a, vars_map) for a in node.args]
+            return z3.If(args[0] >= args[1], args[0], args[1])
+        elif isinstance(node.func, ast.Name) and node.func.id == "min":
+            args = [_node_to_z3(a, vars_map) for a in node.args]
+            return z3.If(args[0] <= args[1], args[0], args[1])
+        elif isinstance(node.func, ast.Name) and node.func.id == "abs":
+            arg = _node_to_z3(node.args[0], vars_map)
+            return z3.If(arg >= 0, arg, -arg)
+    raise ValueError(f"Unsupported AST node for Z3 translation: {ast.dump(node)}")
+
+
+def _parse_dynamic_equation(conjecture: FormalConjecture, solver: Any) -> bool:
+    clean = conjecture.formal_equation.replace("^", "**")
+    if ":" in clean and "forall" in clean:
+        clean = clean.split(":", 1)[1].strip()
+    try:
+        tree = ast.parse(clean, mode="eval").body
+    except Exception:
+        return False
+
+    if not isinstance(tree, ast.Compare) or len(tree.ops) != 1:
+        return False
+
+    vars_map: Dict[str, Any] = {}
+    try:
+        lhs = _node_to_z3(tree.left, vars_map)
+        rhs = _node_to_z3(tree.comparators[0], vars_map)
+    except Exception:
+        return False
+
+    # Apply parameter bounds
+    for name, (low, high) in conjecture.parameters_bounded.items():
+        if name in vars_map:
+            solver.add(vars_map[name] >= low, vars_map[name] <= high)
+
+    # Trigonometric identity invariant
+    if "cos" in vars_map and "sin" in vars_map:
+        solver.add(vars_map["cos"] * vars_map["cos"] + vars_map["sin"] * vars_map["sin"] == 1)
+
+    op = tree.ops[0]
+    if isinstance(op, ast.Eq):
+        solver.add(lhs != rhs)
+        return True
+    elif isinstance(op, ast.LtE):
+        solver.add(lhs > rhs)
+        return True
+    elif isinstance(op, ast.GtE):
+        solver.add(lhs < rhs)
+        return True
+    return False
+
+
 # ============================================================================
 # 2. Formal Z3 SMT Prover Engine
 # ============================================================================
@@ -149,49 +229,53 @@ class FormalSMTTheoremProver:
         solver = z3.Solver()
         solver.set("timeout", timeout_ms)
 
-        # Build negation of conjecture to search for counterexample (refutation proof)
-        if conjecture.domain == ConjectureDomain.ALGEBRAIC_COMMUTATIVITY:
-            x: Any = cast(Any, z3.Real("x"))
-            y: Any = cast(Any, z3.Real("y"))
-            # Tropical max(x, y): if x >= y then x else y
-            max_xy = z3.If(x >= y, x, y)
-            max_yx = z3.If(y >= x, y, x)
-            # Search for violation: max(x, y) != max(y, x)
-            solver.add(max_xy != max_yx)
+        # 1. Try dynamic equation parsing first with parameter bounds
+        parsed_dynamically = _parse_dynamic_equation(conjecture, solver)
 
-        elif conjecture.domain == ConjectureDomain.LYAPUNOV_STABILITY:
-            h: Any = cast(Any, z3.Real("h"))
-            alpha: Any = cast(Any, z3.Real("alpha"))
-            solver.add(alpha > 0, alpha < 1)
-            # Energy: E(h) = 0.5 * h^2. Decay: h_next = alpha * h
-            e_curr: Any = 0.5 * h * h
-            e_next: Any = 0.5 * (alpha * h) * (alpha * h)
-            # Search for energy increase: e_next > e_curr
-            solver.add(e_next > e_curr)
+        # 2. Fall back to domain canonical encoding if dynamic parser not applicable
+        if not parsed_dynamically:
+            if conjecture.domain == ConjectureDomain.ALGEBRAIC_COMMUTATIVITY:
+                x: Any = cast(Any, z3.Real("x"))
+                y: Any = cast(Any, z3.Real("y"))
+                # Tropical max(x, y): if x >= y then x else y
+                max_xy = z3.If(x >= y, x, y)
+                max_yx = z3.If(y >= x, y, x)
+                # Search for violation: max(x, y) != max(y, x)
+                solver.add(max_xy != max_yx)
 
-        elif conjecture.domain == ConjectureDomain.BIJECTIVE_REVERSIBILITY:
-            x: Any = cast(Any, z3.Real("x"))
-            y: Any = cast(Any, z3.Real("y"))
-            # Angle 45 deg: cos = sin = 1/sqrt(2) approx 7071/10000
-            # Symplectic norm preservation: (x*c - y*s)^2 + (x*s + y*c)^2 == (c^2 + s^2)(x^2 + y^2)
-            c: Any = cast(Any, z3.RealVal(3)) / 5  # Rational Pythagorean triple cos=3/5, sin=4/5 => c^2+s^2 = 1
-            s: Any = cast(Any, z3.RealVal(4)) / 5
-            x_rot: Any = c * x - s * y
-            y_rot: Any = s * x + c * y
-            norm_before: Any = x * x + y * y
-            norm_after: Any = x_rot * x_rot + y_rot * y_rot
-            # Search for norm divergence
-            solver.add(norm_before != norm_after)
+            elif conjecture.domain == ConjectureDomain.LYAPUNOV_STABILITY:
+                h: Any = cast(Any, z3.Real("h"))
+                alpha: Any = cast(Any, z3.Real("alpha"))
+                solver.add(alpha > 0, alpha < 1)
+                # Energy: E(h) = 0.5 * h^2. Decay: h_next = alpha * h
+                e_curr: Any = 0.5 * h * h
+                e_next: Any = 0.5 * (alpha * h) * (alpha * h)
+                # Search for energy increase: e_next > e_curr
+                solver.add(e_next > e_curr)
 
-        elif conjecture.domain == ConjectureDomain.BANACH_CONTRACTION:
-            x: Any = cast(Any, z3.Real("x"))
-            y: Any = cast(Any, z3.Real("y"))
-            lam: Any = cast(Any, z3.Real("lam"))
-            solver.add(lam > 0, lam <= cast(Any, z3.RealVal(9)) / 10)
-            diff: Any = z3.If(x >= y, x - y, y - x)
-            f_diff: Any = z3.If(lam * x >= lam * y, lam * x - lam * y, lam * y - lam * x)
-            # Search for violation of Lipschitz condition: f_diff > lam * diff
-            solver.add(f_diff > lam * diff)
+            elif conjecture.domain == ConjectureDomain.BIJECTIVE_REVERSIBILITY:
+                x: Any = cast(Any, z3.Real("x"))
+                y: Any = cast(Any, z3.Real("y"))
+                # Angle 45 deg: cos = sin = 1/sqrt(2) approx 7071/10000
+                # Symplectic norm preservation: (x*c - y*s)^2 + (x*s + y*c)^2 == (c^2 + s^2)(x^2 + y^2)
+                c: Any = cast(Any, z3.RealVal(3)) / 5  # Rational Pythagorean triple cos=3/5, sin=4/5 => c^2+s^2 = 1
+                s: Any = cast(Any, z3.RealVal(4)) / 5
+                x_rot: Any = c * x - s * y
+                y_rot: Any = s * x + c * y
+                norm_before: Any = x * x + y * y
+                norm_after: Any = x_rot * x_rot + y_rot * y_rot
+                # Search for norm divergence
+                solver.add(norm_before != norm_after)
+
+            elif conjecture.domain == ConjectureDomain.BANACH_CONTRACTION:
+                x: Any = cast(Any, z3.Real("x"))
+                y: Any = cast(Any, z3.Real("y"))
+                lam: Any = cast(Any, z3.Real("lam"))
+                solver.add(lam > 0, lam <= cast(Any, z3.RealVal(9)) / 10)
+                diff: Any = z3.If(x >= y, x - y, y - x)
+                f_diff: Any = z3.If(lam * x >= lam * y, lam * x - lam * y, lam * y - lam * x)
+                # Search for violation of Lipschitz condition: f_diff > lam * diff
+                solver.add(f_diff > lam * diff)
 
         # Check satisfiability of the negation
         check_res = solver.check()

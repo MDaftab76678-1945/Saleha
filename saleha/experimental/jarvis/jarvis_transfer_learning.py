@@ -60,7 +60,7 @@ class StructureMappingEngine:
                        relations: List[Tuple[str, str, str]]) -> DomainSchema:
         """Extract abstract relational skeleton from a domain."""
         entities = set()
-        for s, r, o in relations:
+        for s, _r, o in relations:
             entities.add(s)
             entities.add(o)
         schema = DomainSchema(domain_name, list(entities), relations)

@@ -19,7 +19,6 @@ Verifies:
 
 from __future__ import annotations
 
-import math
 import pytest
 
 from saleha.core.cognitive.recurrent_depth_engine import (
@@ -33,9 +32,7 @@ from saleha.core.cognitive.recurrent_depth_engine import (
     _mat_mul,
     _mat_vec_mul,
     _softmax,
-    _vec_add,
     _vec_norm,
-    _vec_scale,
 )
 
 

@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
-from pathlib import Path
 import threading
-from typing import List, Optional, Sequence, Union
+from pathlib import Path
+from typing import List, Optional, Sequence
 
 # Native C++23 SIMD SNN DLL dynamic loader
 _SNN_DLL: Optional[ctypes.CDLL] = None

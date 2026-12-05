@@ -1,6 +1,7 @@
 """Unit tests for CapabilityBundle primitives and EpisodicSkillSynthesizer reflection."""
 
 import pytest
+
 from saleha.core.skills import (
     CapabilityBundle,
     EpisodicSkillSynthesizer,

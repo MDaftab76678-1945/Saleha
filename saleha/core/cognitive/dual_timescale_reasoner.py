@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional
 
 
 def is_torch_available() -> bool:
@@ -71,7 +71,7 @@ class PurePythonDualTimescaleSimulator:
         segments = 0
         converged = False
 
-        for seg in range(self.config.max_h_segments):
+        for _seg in range(self.config.max_h_segments):
             segments += 1
             # Inner loop: Fast worker deductions
             for _ in range(self.config.l_steps_per_h):
@@ -161,7 +161,7 @@ def build_pytorch_dual_timescale_core():
             segments_run = 0
             converged = False
 
-            for seg in range(self.max_h_segments):
+            for _seg in range(self.max_h_segments):
                 segments_run += 1
                 for k in range(self.l_steps):
                     if k < self.l_steps - 1 and self.training:

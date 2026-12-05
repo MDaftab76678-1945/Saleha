@@ -1,0 +1,19 @@
+{
+  "capability": "architecture_design",
+  "research_claims": 0,
+  "self_heal_solved": true,
+  "self_heal_attempts": 1,
+  "alphaevolve_winner": "baseline",
+  "alphaevolve_speedup": 1.0,
+  "rtl_compliant": true,
+  "rtl_sva_count": 28,
+  "z3_theorems_proved": 4,
+  "png_bytes": 22110,
+  "wav_bytes": 33116,
+  "svg_exists": true,
+  "vision_ok": true,
+  "vision_desc": "The telemetry crest is a circular symbol with a green center and a pink outer ring, often used in aviation to indicate altitude or speed.",
+  "rust_ik_valid": true,
+  "rust_ik_events": 3,
+  "rust_exec_ok": true
+}

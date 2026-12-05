@@ -13,12 +13,11 @@ from __future__ import annotations
 
 import ast
 import hashlib
-import json
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Tuple
 
 from saleha.core.platform.path_utils import get_saleha_home
 from saleha.core.skills.skill_base import Skill, SkillResult
@@ -174,3 +173,81 @@ class ExperientialSkillSynthesizer:
 
         registry.register(_LiveExperientialSkill(skill))
         return target_path
+
+
+# Words too generic to match a skill on their own. A goal like "fix the
+# failing tests in this module" must not recall every skill whose body
+# happens to contain the word "tests".
+_RECALL_STOPWORDS = frozenset({
+    "that", "this", "with", "from", "into", "have", "been", "were", "your",
+    "will", "would", "should", "must", "then", "than", "when", "where",
+    "which", "there", "them", "they", "what", "make", "made", "does", "done",
+    "need", "want", "also", "some", "only", "very", "just", "like", "over",
+})
+
+
+def _skill_frontmatter(text: str) -> str:
+    """Returns the YAML frontmatter block of a skill file, or '' if absent."""
+    if not text.startswith("---"):
+        return ""
+    end = text.find("\n---", 3)
+    if end == -1:
+        return ""
+    return text[3:end]
+
+
+def _recall_words(text: str) -> set:
+    """Lowercase words long enough to be meaningful, stopwords removed."""
+    return {
+        word for word in re.findall(r"[a-z0-9_]+", text.lower())
+        if len(word) >= 4 and word not in _RECALL_STOPWORDS
+    }
+
+
+def recall_skills(goal: str, skills_dir: Optional[Path] = None, limit: int = 2) -> str:
+    """Recall saved experiential skills relevant to a goal, as a prompt section.
+
+    Matching is deterministic keyword overlap between the goal and each
+    skill's frontmatter (name, description, triggers) -- no model call, so
+    recall is free and reproducible. Returns "" when nothing matches, when
+    the skills directory is missing or empty, or when the goal has no
+    matchable words, which keeps the prompt byte-identical for the common
+    case. Returns at most `limit` skills, each capped at 1500 characters so
+    a large skill file cannot eat the prompt budget.
+    """
+    if not goal or not goal.strip() or limit <= 0:
+        return ""
+    if skills_dir is None:
+        skills_dir = get_saleha_home() / "skills"
+    try:
+        entries = sorted(skills_dir.glob("*.md"))
+    except OSError:
+        return ""
+    if not entries:
+        return ""
+    goal_words = _recall_words(goal)
+    if not goal_words:
+        return ""
+    scored: List[Tuple[int, str, str]] = []
+    for path in entries:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        skill_words = _recall_words(_skill_frontmatter(text))
+        score = len(goal_words & skill_words)
+        if score > 0:
+            scored.append((-score, path.stem, text))
+    if not scored:
+        return ""
+    scored.sort()
+    rendered = "\n\n".join(
+        f"### Skill: {name}\n{text.strip()[:1500]}"
+        for _neg_score, name, text in scored[:limit]
+    )
+    return (
+        "## Learned skills (distilled from earlier verified runs)\n"
+        "The steps below were distilled from earlier tasks that ended in a "
+        "verified pass. Apply the ones that fit this goal; ignore the rest.\n\n"
+        f"{rendered}\n\n"
+    )

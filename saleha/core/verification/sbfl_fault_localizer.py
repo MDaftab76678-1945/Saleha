@@ -14,9 +14,9 @@ import ast
 import math
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 
 @dataclass
@@ -162,9 +162,7 @@ class SBFLFaultLocalizer:
 
             if hasattr(node, "lineno") and node.lineno == line_num:
                 # Prioritize statement-level nodes (ast.stmt) over child tokens/expressions
-                if isinstance(node, ast.stmt):
-                    node_type = type(node).__name__
-                elif node_type == "Statement":
+                if isinstance(node, ast.stmt) or node_type == "Statement":
                     node_type = type(node).__name__
 
                 # RGFL Semantic Risk Weighting based on empirical APR fault distributions
@@ -219,7 +217,6 @@ class SBFLFaultLocalizer:
                 continue  # Statements never executed by a failing test have 0 Ochiai score
 
             nf = total_failed - ef
-            np = total_passed - ep
 
             # 1. Ochiai Formula
             denom_ochiai = math.sqrt((ef + nf) * (ef + ep))
