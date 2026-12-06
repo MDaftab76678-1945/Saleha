@@ -111,6 +111,24 @@ def discover_local_runtimes(timeout: float = 2.0) -> Dict[str, Any]:
     }
 
 
+def plan_ssd_streaming(
+    gguf_path: str,
+    cpu_only: bool = False,
+    vram_free_mb: Optional[int] = None,
+    ram_budget_mb: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Compute a Saleha SSD-mmap + CPU/VRAM offload plan for any GGUF file."""
+    from saleha.core.platform.ssd_stream import plan_streaming_execution
+
+    plan = plan_streaming_execution(
+        gguf_path=gguf_path,
+        cpu_only=cpu_only,
+        vram_free_mb=vram_free_mb,
+        ram_budget_mb=ram_budget_mb,
+    )
+    return plan.to_dict()
+
+
 def generate_via_local_backend(
     backend: str,
     model: str,
@@ -118,16 +136,29 @@ def generate_via_local_backend(
     max_tokens: int = 256,
     temperature: float = 0.0,
     timeout: float = 30.0,
+    cpu_only: bool = False,
+    use_mmap: bool = True,
+    num_gpu: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Generate completion via local `ollama`, `llama_cpp`, or `vllm` endpoint."""
     chosen = (backend or "").strip().lower()
     if chosen == "ollama":
         from saleha.core.platform.model_provider import OllamaProvider
 
+        opts: Dict[str, Any] = {
+            "temperature": temperature,
+            "num_predict": max_tokens,
+            "use_mmap": use_mmap,
+        }
+        if cpu_only:
+            opts["num_gpu"] = 0
+        elif num_gpu is not None:
+            opts["num_gpu"] = int(num_gpu)
+
         resp = OllamaProvider(timeout=int(timeout)).generate(
             model=model,
             prompt=prompt,
-            options={"temperature": temperature, "num_predict": max_tokens},
+            options=opts,
             disable_reasoning=True,
         )
         return {
