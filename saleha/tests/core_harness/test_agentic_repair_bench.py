@@ -62,6 +62,28 @@ def min_meeting_rooms(intervals):
             self.assertTrue(report.outcomes[0].passed)
             self.assertEqual(mock_gen.call_count, 2)
 
+    def test_round_two_uses_phase_reset_temp_and_prior_errors(self) -> None:
+        dummy_task = Task(
+            task_id="test_phase_reset",
+            prompt="Write a function add_two(x) that returns x + 2",
+            test="assert add_two(3) == 5\n",
+            wrong_impl="def add_two(x): return x + 1\n",
+        )
+        with mock.patch("saleha.core.harness.real_task_bench.generate") as mock_gen:
+            mock_gen.side_effect = [
+                "def add_two(x): return x + 10\n",
+                "def add_two(x): return x + 20\n",
+                "def add_two(x): return x + 2\n",
+            ]
+            report = run_benchmark(tasks=[dummy_task], max_repairs=2)
+            self.assertEqual(report.passed, 1)
+            self.assertEqual(mock_gen.call_count, 3)
+            round2_kwargs = mock_gen.call_args_list[2].kwargs
+            round2_prompt = mock_gen.call_args_list[2].args[0]
+            self.assertGreater(round2_kwargs["temperature"], 0.25)
+            self.assertIn("Prior failed attempts:", round2_prompt)
+            self.assertIn("Diagnosis hints:", round2_prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

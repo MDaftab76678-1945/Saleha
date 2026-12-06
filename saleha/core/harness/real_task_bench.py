@@ -441,6 +441,23 @@ def verify_tests_can_fail(tasks: Optional[List[Task]] = None,
     return broken
 
 
+def _diagnosis_hint(err: str) -> str:
+    """Derive a concise root-cause checklist from a subprocess failure message."""
+    low = (err or "").lower()
+    hints: List[str] = []
+    if "unboundlocalerror" in low:
+        hints.append("Initialize variables before branches and avoid shadowing outer-scope locals inside helpers (use nonlocal or explicit state).")
+    if "keyerror" in low or "indexerror" in low or "typeerror" in low:
+        hints.append("Verify container types (dict vs list) and bounds before indexing; handle missing keys/indices explicitly.")
+    if "valueerror" in low:
+        hints.append("Check parsing/tokenization, operator precedence, empty inputs, and return shapes before unpacking or casting.")
+    if "assertionerror" in low:
+        hints.append("Re-check boundary conditions, deterministic tie-breaking/ordering, and exact return values against the specification.")
+    if "timed out" in low:
+        hints.append("Replace exponential/redundant loops with iterative O(n) or DP passes.")
+    return " ".join(hints)
+
+
 def run_benchmark(model: str = DEFAULT_MODEL,
                   tasks: Optional[List[Task]] = None,
                   limit: Optional[int] = None,
@@ -500,31 +517,39 @@ def run_benchmark(model: str = DEFAULT_MODEL,
         ok, err = run_in_subprocess(code, task.test, use_docker=use_docker)
 
         repair_count = 0
+        prior_errors: List[str] = []
         while not ok and repair_count < max_repairs:
             repair_count += 1
+            err_tail = "\n".join((err or "").splitlines()[-6:]).strip()
+            if err_tail:
+                prior_errors.append(f"Attempt {repair_count - 1}: {err_tail}")
+            diag = _diagnosis_hint(err)
+            diag_block = f"\nDiagnosis hints: {diag}\n" if diag else "\n"
             if repair_count == 1:
                 # Round 1: Targeted traceback repair
                 repair_prompt = (
                     f"Task: {task.prompt}\n\n"
                     f"Failing code:\n```python\n{code}\n```\n\n"
-                    f"Test execution error:\n{err}\n\n"
+                    f"Test execution error:\n{err_tail or err}\n"
+                    f"{diag_block}"
                     f"Instructions:\n"
-                    f"1. Explain in 1-2 sentences why this error occurred.\n"
+                    f"1. Identify why this failure happened in 1-2 sentences.\n"
                     f"2. Write the complete corrected Python implementation inside a ```python ``` block."
                 )
             else:
-                # Round 2+: Attractor-Free Phase Reset (Lyapunov limit-cycle escape)
-                err_line = err.splitlines()[-1] if err else ""
+                # Round 2+: Phase reset with full prior failure log and diverse sampling
+                history_block = "\n".join(prior_errors[-3:])
                 repair_prompt = (
-                    f"{task.prompt}\n\n"
-                    f"Note: An earlier attempt failed the test suite with this error:\n"
-                    f"{err_line}\n\n"
-                    f"Write a fresh, clean, and completely correct Python implementation from scratch avoiding this defect. "
-                    f"Return the implementation inside a ```python ``` block."
+                    f"Task: {task.prompt}\n\n"
+                    f"Prior failed attempts:\n{history_block}\n"
+                    f"{diag_block}"
+                    f"Previous failing code:\n```python\n{code}\n```\n\n"
+                    f"Write a fresh, clean Python implementation using a corrected algorithm/control flow that avoids every error above. "
+                    f"Return ONLY the complete code inside a ```python ``` block."
                 )
             try:
-                temp = 0.2 if repair_count == 1 else 0.0
-                seed = DEFAULT_SEED
+                temp = 0.25 if repair_count == 1 else 0.45
+                seed = DEFAULT_SEED + repair_count
                 rep_reply = generate(repair_prompt, model, think=think, temperature=temp, seed=seed)
                 rep_code = extract_code(rep_reply)
                 re_ok, re_err = run_in_subprocess(rep_code, task.test, use_docker=use_docker)
