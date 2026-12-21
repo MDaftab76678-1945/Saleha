@@ -288,3 +288,381 @@ def rsi_cosmic_cmd(goal: str, as_json: bool) -> None:
         border_style="green",
     ))
 
+
+@rsi_group.command("bench")
+@click.option("--out", "out_path", default=None, type=click.Path(dir_okay=False), help="Optional JSON output path")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
+def rsi_bench_cmd(out_path: Optional[str], as_json: bool) -> None:
+    """Run the reproducible local COSMIC-REA + Six-Loop + AIEP benchmark suite."""
+    from saleha.core.rsi.benchmark_suite import run_local_benchmark_suite
+
+    target = Path(out_path) if out_path else None
+    report = run_local_benchmark_suite(output_json=target)
+    if as_json:
+        click.echo(json.dumps(report.to_dict(), indent=2, sort_keys=True))
+        return
+
+    table = Table(title="Local COSMIC-REA / AIEP Benchmark Suite", safe_box=True)
+    table.add_column("Metric", style="bold cyan")
+    table.add_column("Measured Result", style="green")
+    for key, val in report.to_dict().items():
+        table.add_row(key, json.dumps(val) if isinstance(val, dict) else str(val))
+    console.print(table)
+
+
+@rsi_group.command("ledger")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
+def rsi_ledger_cmd(as_json: bool) -> None:
+    """Verify the Master Engineering Ledger v0.2 against physical repo files."""
+    from saleha.core.rsi.research_ledger import build_default_ledger_v02
+
+    repo_root = Path(__file__).resolve().parents[3]
+    reg = build_default_ledger_v02(repo_root)
+    if as_json:
+        payload = {
+            "summary": reg.summary_by_status(),
+            "entries": [
+                {
+                    "id": e.entry_id,
+                    "title": e.title,
+                    "status": e.status.value,
+                    "evidence_level": e.evidence_level.value,
+                    "repo_paths": e.repo_paths,
+                    "notes": e.notes,
+                }
+                for e in reg.entries.values()
+            ],
+        }
+        click.echo(json.dumps(payload, indent=2))
+        return
+
+    table = Table(title="Master Engineering Ledger v0.2 (File-Verified)", safe_box=True)
+    table.add_column("ID", style="cyan bold")
+    table.add_column("Workstream", style="white")
+    table.add_column("Status", style="green")
+    table.add_column("Evidence", style="yellow")
+    for e in reg.entries.values():
+        table.add_row(e.entry_id, e.title, e.status.value, e.evidence_level.value)
+    console.print(table)
+
+
+@rsi_group.command("firmware-scan")
+@click.option("--file", "-f", "target_file", default=None, type=click.Path(exists=True, dir_okay=False), help="Optional source/config file to scan; defaults to SEC-07 corpus")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
+def rsi_firmware_scan_cmd(target_file: Optional[str], as_json: bool) -> None:
+    """Run the SEC-07 static firmware scanner on a file or the synthetic corpus."""
+    from saleha.core.security.firmware_corpus import (
+        FirmwareStaticScanner,
+        default_synthetic_firmware_corpus,
+    )
+
+    scanner = FirmwareStaticScanner()
+    if target_file:
+        content = Path(target_file).read_text(encoding="utf-8", errors="replace")
+        findings = scanner.scan_text(content)
+        payload = {
+            "file": target_file,
+            "findings": [
+                {
+                    "rule_id": f.rule_id,
+                    "cwe": f.cwe,
+                    "severity": f.severity,
+                    "line": f.line_number,
+                    "description": f.description,
+                }
+                for f in findings
+            ],
+        }
+        if as_json:
+            click.echo(json.dumps(payload, indent=2))
+            return
+        console.print(f"Scanned {target_file}: {len(findings)} finding(s)")
+        for f in findings:
+            console.print(f"  L{f.line_number} [{f.severity}] {f.rule_id} ({f.cwe}): {f.description}")
+        return
+
+    rep = scanner.evaluate_corpus(default_synthetic_firmware_corpus())
+    payload = {
+        "total_fixtures": rep.total_fixtures,
+        "true_positives": rep.true_positives,
+        "true_negatives": rep.true_negatives,
+        "false_positives": rep.false_positives,
+        "false_negatives": rep.false_negatives,
+        "precision": rep.precision,
+        "recall": rep.recall,
+        "f1": rep.f1,
+    }
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+    console.print(
+        f"SEC-07 synthetic corpus: {rep.total_fixtures} fixtures, "
+        f"TP={rep.true_positives}, TN={rep.true_negatives}, "
+        f"FP={rep.false_positives}, FN={rep.false_negatives}, F1={rep.f1}"
+    )
+
+
+@rsi_group.command("aiep-run")
+@click.option("--objective", "-o", default="Check Python code security via AST", help="Task objective")
+@click.option("--file", "-f", "target_file", default=None, type=click.Path(exists=True, dir_okay=False), help="Python file to check")
+@click.option("--db", "db_path", default=".saleha/aiep.sqlite", help="SQLite runtime/knowledge DB path")
+@click.option("--model", default=None, help="Optional local Ollama model (e.g. qwen2.5-coder:3b)")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
+def rsi_aiep_run_cmd(
+    objective: str,
+    target_file: Optional[str],
+    db_path: str,
+    model: Optional[str],
+    as_json: bool,
+) -> None:
+    """Execute one durable IntegratedAIEPPipeline cycle on a real file or snippet."""
+    import time
+
+    from saleha.core.aiep.adapters import IntegratedAIEPPipeline, LocalOllamaEngine
+    from saleha.core.rsi.problem_state import ProblemState
+
+    code = (
+        Path(target_file).read_text(encoding="utf-8", errors="replace")
+        if target_file
+        else "def safe_add(a: int, b: int) -> int:\n    return a + b\n"
+    )
+    pipe = IntegratedAIEPPipeline(Path(db_path))
+    if model:
+        pipe.platform.registry.register(LocalOllamaEngine(model=model))
+
+    ps = ProblemState("cli_ps", objective)
+    ps.register_hypothesis("h_main", f"Selected engine satisfies: {objective}", "Verification fails", prior_prob=0.5)
+    task_id = f"cli_{int(time.time() * 1000)}"
+    try:
+        report = pipe.execute_guarded_cycle(
+            problem_state=ps,
+            hypothesis_id="h_main",
+            project_id="saleha_cli",
+            task_id=task_id,
+            objective=objective,
+            output_check=lambda out: bool(out) and (not isinstance(out, dict) or out.get("safe", True)),
+            execution_check=lambda out: not isinstance(out, dict) or out.get("syntax_ok", True),
+            generalization_check=lambda out: out is not None,
+            payload={"code": code, "prompt": f"{objective}\n\n{code[:1500]}"},
+        )
+    finally:
+        pipe.close()
+
+    payload = {
+        "task_id": task_id,
+        "db_path": db_path,
+        "engine_used": report.aiep_outcome.engine_result.engine_id,
+        "accepted": report.aiep_outcome.verdict.accepted,
+        "task_state": report.aiep_outcome.task.state.value,
+        "problem_state_status": report.problem_state_status,
+        "problem_state_confidence": report.problem_state_confidence,
+        "events_persisted": report.aiep_outcome.events_emitted,
+    }
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+    console.print(
+        f"AIEP task {task_id} via {payload['engine_used']}: "
+        f"state={payload['task_state']}, accepted={payload['accepted']}, "
+        f"confidence={payload['problem_state_confidence']}"
+    )
+
+
+@rsi_group.command("rust-check")
+@click.option("--run-tests", is_flag=True, help="Run cargo test -p aor-ck when linker is available")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
+def rsi_rust_check_cmd(run_tests: bool, as_json: bool) -> None:
+    """Inspect live Rust workspace crate parity and toolchain availability."""
+    from saleha.core.aiep.rust_runtime_bridge import AIEPRustWorkspaceBridge
+
+    repo_root = Path(__file__).resolve().parents[3]
+    bridge = AIEPRustWorkspaceBridge(repo_root)
+    probe = bridge.probe_toolchain()
+    parity = bridge.verify_aor_ck_parity()
+    test_res = bridge.run_crate_tests("aor-ck") if run_tests else None
+
+    payload = {
+        "can_link": probe.can_link,
+        "detail": probe.detail,
+        "aor_ck_parity": parity,
+        "cargo_test": (
+            {
+                "executed": test_res.executed,
+                "passed": test_res.passed,
+                "exit_code": test_res.exit_code,
+                "reason": test_res.reason,
+            }
+            if test_res is not None
+            else None
+        ),
+    }
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+    console.print(f"Rust toolchain: can_link={probe.can_link} ({probe.detail})")
+    console.print(f"aor-ck parity: {sum(parity.values())}/{len(parity)} symbols found")
+    if test_res is not None:
+        console.print(f"cargo test -p aor-ck: executed={test_res.executed}, passed={test_res.passed} ({test_res.reason})")
+
+
+@rsi_group.command("tracks-check")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
+def rsi_tracks_check_cmd(as_json: bool) -> None:
+    """Run live checks across NAIF, CQ, RTRH, Nerul Quantum, WS-14, WS-15, and Unified DNA."""
+    from saleha.core.enri.digital_dna import ENRIGenome
+    from saleha.core.identity.digital_dna import default_sections
+    from saleha.core.identity.unified_dna import UnifiedDNAEnvelope
+    from saleha.core.research.frontier_tracks_v1 import (
+        AIOutcomeEvidenceAnalyzer,
+        CQEngine,
+        NAIFEngine,
+        NerulQuantumSim,
+        OutcomeStudyRecord,
+        ProvenanceIntegrityEngine,
+        RTRHSimulator,
+    )
+    from saleha.core.rsi.ucis_substrate import CapabilityGene, CapabilityGenome
+
+    naif = NAIFEngine({"accuracy": 1.0, "speed": 1.0})
+    naif_score = naif.update({"accuracy": 0.9, "speed": 0.4})
+    cq = CQEngine.evaluate(0.9, 0.9, 0.9, [(0.9, True), (0.1, False)])
+    rtrh = RTRHSimulator((2.0, 3.0), invariant_fn=sum)
+    _, rtrh_ok = rtrh.step(lambda v: (v[0] - 1.0, v[1] + 1.0), 1.0, "cli")
+    qsim = NerulQuantumSim(2)
+    qsim.h(0)
+    qsim.cnot(0, 1)
+    ev = AIOutcomeEvidenceAnalyzer()
+    ev.add_study(OutcomeStudyRecord("s1", "eng", 50, 0.25, True, True))
+    syn = ev.synthesize("eng")
+    prov = ProvenanceIntegrityEngine()
+    prov.register_claim("c1", "CLI live check", "cli_origin")
+    dna = UnifiedDNAEnvelope(
+        generation=0,
+        identity_sections=default_sections(),
+        enri_genome=ENRIGenome(modules=("core",), connections=()),
+        capability_genome=CapabilityGenome("g0", 0, [CapabilityGene("id", "identity", "list", "list")]),
+    )
+    payload = {
+        "naif_score": naif_score,
+        "cq_quotient": cq.quotient,
+        "rtrh_conserved": rtrh_ok,
+        "nerul_bell_probs": qsim.probabilities(),
+        "ws14_weighted_effect": syn.weighted_effect_size,
+        "ws15_integrity_ok": prov.verify_integrity("c1"),
+        "unified_dna_integrity_ok": dna.verify_integrity(),
+    }
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+    console.print(json.dumps(payload, indent=2))
+
+
+@rsi_group.command("crystal-smoke")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
+def rsi_crystal_smoke_cmd(as_json: bool) -> None:
+    """Run live 6-check Crystal Core smoke test with real Python subprocess oracle."""
+    from saleha.core.rsi.crystal_engine import check_toolchains, run_python_crystal_smoke
+
+    result = {
+        "toolchains": check_toolchains(),
+        "smoke": run_python_crystal_smoke(),
+    }
+    if as_json:
+        click.echo(json.dumps(result, indent=2))
+        return
+    console.print(json.dumps(result, indent=2))
+
+
+@rsi_group.command("crystal-export")
+@click.option("--db", default=".saleha/crystal_rules.sqlite", help="Crystal SQLite DB path")
+@click.option("--out", default=".saleha/verified.crystal.json", help="Portable bundle output path")
+def rsi_crystal_export_cmd(db: str, out: str) -> None:
+    """Export verified Crystal rules and repair lemmas as a SHA-256 bundle."""
+    from saleha.core.rsi.crystal_engine import RuleStore
+
+    store = RuleStore(db)
+    try:
+        digest = store.export_bundle(out)
+    finally:
+        store.close()
+    console.print(f"Exported {out} (sha256={digest[:16]}...)")
+
+
+@rsi_group.command("crystal-import")
+@click.option("--db", default=".saleha/crystal_rules.sqlite", help="Target Crystal SQLite DB path")
+@click.option("--bundle", required=True, type=click.Path(exists=True, dir_okay=False), help="Bundle file path")
+def rsi_crystal_import_cmd(db: str, bundle: str) -> None:
+    """Import a SHA-256 verified Crystal rule bundle into local SQLite store."""
+    from saleha.core.rsi.crystal_engine import RuleStore
+
+    store = RuleStore(db)
+    try:
+        stats = store.import_bundle(bundle)
+    finally:
+        store.close()
+    console.print(json.dumps(stats, indent=2))
+
+
+@rsi_group.command("showcase")
+@click.option("--with-ollama", is_flag=True, help="Also run warmed 3-way Crystal-AST benchmark on local Ollama")
+@click.option("--model", default="qwen2.5-coder:3b", help="Local Ollama model for --with-ollama")
+@click.option("--out", "out_path", default="scratch/saleha_showcase_receipt.json", help="Receipt JSON path")
+@click.option("--skip-cargo", is_flag=True, help="Skip running cargo test -p aor-ck")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
+def rsi_showcase_cmd(
+    with_ollama: bool,
+    model: str,
+    out_path: str,
+    skip_cargo: bool,
+    as_json: bool,
+) -> None:
+    """Run the 1-command live sovereign proof across Rust, AST+Z3, Crystal, and guards."""
+    from saleha.core.rsi.showcase import run_saleha_showcase
+
+    repo_root = Path(__file__).resolve().parents[3]
+    report = run_saleha_showcase(
+        repo_root=repo_root,
+        with_ollama=with_ollama,
+        model=model,
+        receipt_path=Path(out_path),
+        run_cargo=(not skip_cargo),
+    )
+    if as_json:
+        click.echo(json.dumps(report, indent=2))
+        return
+
+    table = Table(title="Saleha Live Sovereign Proof (Zero Cloud)", safe_box=True)
+    table.add_column("Stage", style="bold cyan")
+    table.add_column("Live Result", style="green")
+    s1 = report["stage_1_rust_kernel"]
+    s2 = report["stage_2_repo_ast_z3_audit"]
+    s3 = report["stage_3_crystal_oracle"]
+    s4 = report["stage_4_safety_and_tamper_guards"]
+    table.add_row(
+        "1. Rust aor-ck Kernel",
+        f"symbols={s1['aor_ck_symbols_verified']}, cargo_pass={s1['cargo_test_passed']}",
+    )
+    table.add_row(
+        "2. Real Repo AST + Z3 Audit",
+        f"files={s2['files_scanned']}, flags={s2['ast_security_flags']}, z3_safe={s2['divisions_z3_proven_safe']}/{s2['divisions_scanned']}, tokens=0 ({s2['elapsed_ms']}ms)",
+    )
+    table.add_row(
+        "3. Crystal Core Live Oracle",
+        f"6/6_ok={s3['all_6_checks_passed']}, tier_a_0_tok={s3['tier_a_zero_tokens']}, bundle={s3['bundle_sha256']}",
+    )
+    table.add_row(
+        "4. Tamper & Safety Guards",
+        f"rot={s4['stale_schema_blocked']}, readback={s4['false_success_caught']}, cold_rb={s4['cold_start_rollback_ok']}, tamper={s4['tampered_crystal_rejected']}, merkle={s4['merkle_proof_verified']}",
+    )
+    if "stage_5_live_ollama_3way" in report:
+        d = report["stage_5_live_ollama_3way"]["delta_ast"]
+        table.add_row(
+            f"5. Ollama 3-Way ({model})",
+            f"tokens={d['token_reduction_pct']}% saved, calls={d['llm_call_reduction_pct']}% saved, time={d['time_saved_s']}s saved",
+        )
+    console.print(table)
+    console.print(f"Receipt saved: {out_path} (total={report['total_elapsed_s']}s, cloud_bytes=0)")
+
+
+
+

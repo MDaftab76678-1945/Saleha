@@ -276,11 +276,10 @@ class FormalSMTVerifier:
 
         func_node: Optional[ast.FunctionDef] = None
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef):
-                if node.name == function_name or func_node is None:
-                    func_node = node
-                    if node.name == function_name:
-                        break
+            if isinstance(node, ast.FunctionDef) and (node.name == function_name or func_node is None):
+                func_node = node
+                if node.name == function_name:
+                    break
 
         if func_node is None:
             return FormalProofContract(
@@ -293,12 +292,46 @@ class FormalSMTVerifier:
                 mathematical_certificate=f"Function '{function_name}' not found in the given code.",
             )
 
+        # Collect `var = max(pos_const, expr)` lower-bound guards and skip pathlib `/` joins.
+        max_lower_bounds: Dict[str, float] = {}
+        for stmt in ast.walk(func_node):
+            if (
+                isinstance(stmt, ast.Assign)
+                and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name)
+                and isinstance(stmt.value, ast.Call)
+                and isinstance(stmt.value.func, ast.Name)
+                and stmt.value.func.id == "max"
+                and len(stmt.value.args) == 2
+            ):
+                pos_vals = [
+                    float(arg.value)
+                    for arg in stmt.value.args
+                    if isinstance(arg, ast.Constant)
+                    and isinstance(arg.value, (int, float))
+                    and not isinstance(arg.value, bool)
+                    and float(arg.value) > 0.0
+                ]
+                if pos_vals:
+                    max_lower_bounds[stmt.targets[0].id] = max(pos_vals)
+
         checks: List[DivisionCheck] = []
         for node in ast.walk(func_node):
             if not (isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod))):
                 continue
 
             divisor = node.right
+            # Skip pathlib.Path `/` operator joins (string literal RHS or `Path(...)` LHS).
+            if isinstance(node.op, ast.Div):
+                if isinstance(divisor, ast.Constant) and isinstance(divisor.value, str):
+                    continue
+                if (
+                    isinstance(node.left, ast.BinOp)
+                    and isinstance(node.left.op, ast.Div)
+                    and isinstance(node.left.right, ast.Constant)
+                    and isinstance(node.left.right.value, str)
+                ):
+                    continue
             if isinstance(divisor, ast.Constant) and isinstance(divisor.value, (int, float)):
                 if divisor.value == 0:
                     checks.append(DivisionCheck(
@@ -320,6 +353,20 @@ class FormalSMTVerifier:
                     f"Divisor '{divisor_str}' contains no variable names to analyze.",
                 ))
                 continue
+
+            # If divisor is a variable lower-bounded by `max(pos_const, ...)`, check directly in Z3.
+            if isinstance(divisor, ast.Name) and divisor.id in max_lower_bounds:
+                lb = max_lower_bounds[divisor.id]
+                z3_var = z3.Real(divisor.id)
+                solver = z3.Solver()
+                solver.add(z3_var >= lb)
+                solver.add(z3_var == 0)
+                if solver.check() == z3.unsat:
+                    checks.append(DivisionCheck(
+                        node.lineno, divisor_str, "proven_safe",
+                        f"Z3 proved '{divisor.id}' >= {lb} (via max() clamp) rules out zero.",
+                    ))
+                    continue
 
             env: Dict[str, Any] = {name: z3.Real(name) for name in var_names}
             divisor_z3 = _node_to_z3_arith(divisor, env, is_real=True)

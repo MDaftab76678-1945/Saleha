@@ -383,16 +383,20 @@ class RealSalehaRepoTests(unittest.TestCase):
     """Regression guard on this repo itself, using the known-true answer."""
 
     def test_agentic_loop_importers_are_found_in_this_repo(self) -> None:
-        repo_root = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-        core = os.path.join(repo_root, "saleha", "core")
-        cli = os.path.join(repo_root, "saleha", "cli")
-        if not os.path.isdir(core):
+        repo_root = Path(__file__).resolve().parents[3]
+        g = RepoGraph(str(repo_root))
+        # Derive prefixes from g.root (realpath-normalized) so Windows drive-letter
+        # casing (`c:\` vs `C:\`) cannot drop every discovered file.
+        core = g.root / "saleha" / "core"
+        cli = g.root / "saleha" / "cli"
+        if not core.is_dir():
             self.skipTest("not running from a source checkout")
 
-        g = RepoGraph(repo_root)
-        files = [p for p in g.discover_files()
-                 if str(p).startswith((core, cli)) and p.suffix == ".py"]
+        files = [
+            p for p in g.discover_files()
+            if p.suffix == ".py" and (p.is_relative_to(core) or p.is_relative_to(cli))
+        ]
+        self.assertGreater(len(files), 0)
         g.build(files=files)
         importers = g.importers_of("saleha/core/loop/agentic_loop.py")
         # core_agentic.py genuinely imports AgentLoop; our old graph said [].

@@ -1,42 +1,46 @@
 # Saleha: System Architecture
 
-What the repository actually contains, folder by folder. Every count here comes
-from `git ls-files` and every "what it does" is read from the code, not from a
-docstring alone -- where a docstring disagreed with the code, the code won and
-the disagreement is noted.
+What the repository actually contains, folder by folder. Every "what it does" is
+read from the code, not from a docstring alone -- where a docstring disagreed
+with the code, the code won and the disagreement is noted.
 
-Regenerate the counts after any structural change:
+The count blocks below are generated regions. Regenerate them (and the core
+re-export table) after any structural change:
 
-    git ls-files | cut -d/ -f1 | sort | uniq -c
+    saleha governance docs --apply
 
-Directory counts are `<n> files (git ls-files)`. The "Public" column under
-`saleha/core/` is different: it counts names a subpackage re-exports, measured by
-importing it and reading `dir()`. Regenerate that with:
-
-    python -c "import importlib,sys; [print(n, len([x for x in dir(importlib.import_module('saleha.core.'+n)) if not x.startswith('_')])) for n in sys.argv[1:]]" loop swarm workflow platform
-
-If a number here disagrees with the command, the command is right and the line
-below is stale.
+Directory counts come from `git ls-files` (falling back to a filesystem walk
+outside a git checkout). The re-export table under `saleha/core/` is different:
+it counts names declared in each subpackage's `__init__.py` (`__all__` when
+present, otherwise public top-level bindings), parsed without importing so it
+is deterministic across processes. The pre-commit gate rejects stale generated
+regions.
 
 ---
 
 ## Top level
 
-    saleha/       991   Python package -- the product
-    apps/         321   TypeScript clients (4 apps)
-    rust/         203   Rust workspace, 45 members
-    souls/         52   SoulSpec persona packages
-    scripts/       48   Training, build and CI scripts
-    .agents/       39   Agent rules, skills and the pre-commit gate
-    packages/      37   Shared TypeScript libraries
-    contracts/     37   Smart contracts -- CosmWasm + Solidity, see below
-    docs/          27   Reference docs and a generated doc site
-    .claude/        8   Claude Code rules (a pointer to AGENTS.md)
-    templates/      8   `saleha new` project templates
-    examples/       8   Runnable examples
-    .github/        7   CI workflows
-    editors/        3   VS Code extension
-    bench/          2   Benchmark harness
+<!-- saleha:generated:architecture-top-level -->
+    saleha/       1433   Python package -- the product
+    apps/          325   TypeScript clients (4 apps)
+    rust/          264   Rust workspace, 46 members
+    souls/          52   SoulSpec persona packages
+    scripts/        55   Training, build and CI scripts
+    .agents/        53   Agent rules, skills and the pre-commit gate
+    packages/       38   Shared TypeScript libraries
+    contracts/      43   Smart contracts -- CosmWasm + Solidity, see below
+    docs/           31   Reference docs and a generated doc site
+    .claude/         8   Claude Code rules (a pointer to AGENTS.md)
+    templates/       8   `saleha new` project templates
+    examples/        8   Runnable examples
+    .github/         7   CI workflows
+    editors/         3   VS Code extension
+    bench/           2   Benchmark harness
+    generative-art/    1   Generative-art assets
+    notebooks/       2   Jupyter notebooks
+    saleha_projects/   10   Sample generated projects
+    tools/           1   Standalone maintenance scripts
+<!-- /saleha:generated:architecture-top-level -->
 
 Root files worth knowing: `pyproject.toml` (Python package), `package.json` +
 `pnpm-workspace.yaml` + `turbo.json` (JS monorepo), `mcp_config.json` (MCP server
@@ -74,22 +78,27 @@ manifest.
 
 ## `saleha/` -- the Python package
 
-    tests/         402   The suite
-    core/          366   33 subpackages, the bulk of the system
-    cli/            53   Click CLI, TUI, REPL, dashboards
+<!-- saleha:generated:architecture-saleha -->
+    tests/         581   The suite
+    core/          599   subpackages, the bulk of the system (generated count below)
+    cli/            68   Click CLI, TUI, REPL, dashboards
     skills/         43   `agent_*.md` persona specs + a few .py skills
     specs/          43   Markdown specs PAIRED with skills/ (one per persona)
-    server/          9   REST/SSE HTTP API
-    tools/           6   ToolForge output registry (see note below)
+    server/         11   REST/SSE HTTP API
+    tools/          14   ToolForge output registry (see note below)
     harness/         5   Thin re-export layer over core/harness/
     sandbox/         5   Thin re-export layer over core/sandbox/
     experimental/   16   aionx/ and jarvis/ -- unwired experimental engines
     ci/              2   CI bot
     desktop/         2   Python side of the desktop integration
     agents/         34   Executable agent classes
-    orchestrator.py  1   The plan -> code -> test -> review pipeline
+    services/        5   Task broker service
+    orchestrator.py    1   The plan -> code -> test -> review pipeline
     main.py          1   Entry point
     STRUCTURE.md     1   Older structure doc, partly superseded by this one
+    __init__.py      1   Package init; version and lazy exports
+    __main__.py      1   `python -m saleha` entry point
+<!-- /saleha:generated:architecture-saleha -->
 
 `saleha/harness/` and `saleha/sandbox/` are thin re-export layers over
 `core/harness/` and `core/sandbox/`. Code should import from `core/`; the
@@ -125,92 +134,144 @@ The consumers of `agent_profile_loader` are `core/workflow/dag_engine.py`,
 
 ---
 
-## `saleha/core/` -- 33 subpackages
+## `saleha/core/` -- subpackages
 
-Grouped by what they do. "Public" is the number of names a subpackage's
-`__init__.py` re-exports; `0` means the package is a namespace only and its
-members are imported by module path -- which is normal, not a defect.
+<!-- saleha:generated:core-subpackages -->
+42 subpackages under `saleha/core/` (counted from `git ls-files`).
+<!-- /saleha:generated:core-subpackages -->
+
+Grouped by what they do. The generated table lists the public-name count
+declared by each subpackage's `__init__.py`; `0` means a namespace package
+whose members are imported by module path -- normal, not a defect.
+
+<!-- saleha:generated:core-public-counts -->
+| Package | Public names |
+|---|---|
+| `a2a/` | 14 |
+| `aft/` | 39 |
+| `aiep/` | 42 |
+| `alignment/` | 14 |
+| `clone/` | 0 |
+| `cognitive/` | 46 |
+| `composer/` | 5 |
+| `daemons/` | 0 |
+| `db/` | 0 |
+| `devops/` | 0 |
+| `docs/` | 0 |
+| `editing/` | 0 |
+| `enri/` | 2 |
+| `git/` | 0 |
+| `github/` | 0 |
+| `governance/` | 0 |
+| `graph/` | 28 |
+| `harness/` | 19 |
+| `identity/` | 34 |
+| `ipc/` | 7 |
+| `knowledge/` | 12 |
+| `loop/` | 35 |
+| `memory/` | 24 |
+| `platform/` | 33 |
+| `plugins/` | 7 |
+| `polyglot/` | 0 |
+| `project/` | 0 |
+| `rag/` | 28 |
+| `research/` | 53 |
+| `review/` | 0 |
+| `rsi/` | 84 |
+| `sandbox/` | 4 |
+| `security/` | 8 |
+| `skills/` | 5 |
+| `swarm/` | 58 |
+| `telemetry/` | 28 |
+| `training/` | 23 |
+| `ui/` | 5 |
+| `verification/` | 38 |
+| `vision/` | 3 |
+| `voice/` | 0 |
+| `workflow/` | 26 |
+<!-- /saleha:generated:core-public-counts -->
 
 ### Running the work
 
-| Package | Public | What it is |
-| --- | --- | --- |
-| `loop/` | 23 | The agentic loop: self-healing, MCTS search, recursive solving, deliberation, repair search |
-| `swarm/` | 65 | Octopus coordinator, PBFT consensus, GNN bridge, worker pool, quadratic voting, self-play arena |
-| `workflow/` | 33 | SalehaFlow DAG engine -- multi-step task graphs |
-| `research/` | 1 | Experimental engines outside the main pipeline (quantum compiler, webgpu, mech-interp) |
+| Package | What it is |
+| --- | --- |
+| `loop/` | The agentic loop: self-healing, MCTS search, recursive solving, deliberation, repair search |
+| `swarm/` | Octopus coordinator, PBFT consensus, GNN bridge, worker pool, quadratic voting, self-play arena |
+| `workflow/` | SalehaFlow DAG engine -- multi-step task graphs |
+| `research/` | Experimental engines outside the main pipeline (quantum compiler, webgpu, mech-interp) |
 
 ### Deciding what to do
 
-| Package | Public | What it is |
-| --- | --- | --- |
-| `platform/` | 31 | Model providers, fallback chain, smart router, MCP, browser, LSP, LoRA swapping |
-| `cognitive/` | 28 | Active inference, persona debate, soul engine, neuro-symbolic substrate |
-| `alignment/` | 14 | PRM and reward-model machinery |
-| `governance/` | 0 | Saleha measuring and improving its own security framework |
-| `graph/` | 35 | Knowledge graph and Poincaré embeddings |
+| Package | What it is |
+| --- | --- |
+| `platform/` | Model providers, fallback chain, smart router, MCP, browser, LSP, LoRA swapping |
+| `cognitive/` | Active inference, persona debate, soul engine, neuro-symbolic substrate |
+| `alignment/` | PRM and reward-model machinery |
+| `governance/` | Saleha measuring and improving its own security framework |
+| `graph/` | Knowledge graph and Poincaré embeddings |
 
 ### Knowing and checking
 
-| Package | Public | What it is |
-| --- | --- | --- |
-| `verification/` | 20 | Formal SMT, mutation pinning, proof receipts, oracle checks, cross-checking |
-| `harness/` | 25 | Benchmarks (SWE-bench shape, real-task bench), `verdict`, `code_executor`, and `self_audit` |
-| `telemetry/` | 28 | Metrics, traces, cost tracking |
-| `review/` | 0 | Code review and technical-debt analysis |
+| Package | What it is |
+| --- | --- |
+| `verification/` | Formal SMT, mutation pinning, proof receipts, oracle checks, cross-checking |
+| `harness/` | Benchmarks (SWE-bench shape, real-task bench), `verdict`, `code_executor`, and `self_audit` |
+| `telemetry/` | Metrics, traces, cost tracking |
+| `review/` | Code review and technical-debt analysis |
 
 ### Remembering and reading
 
-| Package | Public | What it is |
-| --- | --- | --- |
-| `memory/` | 22 | Episodic memory, project memory, knowledge graph |
-| `rag/` | 38 | Vector store, graph RAG, semantic cache, BM25, repo context packing |
-| `docs/` | 0 | Doc, changelog and API-doc generation |
+| Package | What it is |
+| --- | --- |
+| `memory/` | Episodic memory, project memory, knowledge graph |
+| `rag/` | Vector store, graph RAG, semantic cache, BM25, repo context packing |
+| `docs/` | Doc, changelog and API-doc generation |
 
 ### Doing it safely
 
-| Package | Public | What it is |
-| --- | --- | --- |
-| `sandbox/` | 7 | Docker, Windows job objects, WASM, pre-warmed pools, execution policy |
-| `security/` | 1 | Constitutional guard, red team, PQC guard, threat modeler, secrets vault |
-| `harness/approval_gate.py` | -- | The human-in-the-loop gate; see its docstring before changing action names |
-| `devops/` | 0 | Deployment, infra, load and chaos testing, incident response |
-| `ipc/` | 4 | Inter-process communication (the only subpackage no CLI/agent/orchestrator path references) |
+| Package | What it is |
+| --- | --- |
+| `sandbox/` | Docker, Windows job objects, WASM, pre-warmed pools, execution policy |
+| `security/` | Constitutional guard, red team, PQC guard, threat modeler, secrets vault |
+| `harness/approval_gate.py` | The human-in-the-loop gate; see its docstring before changing action names |
+| `devops/` | Deployment, infra, load and chaos testing, incident response |
+| `ipc/` | Inter-process communication |
 
 ### Extending
 
-| Package | Public | What it is |
-| --- | --- | --- |
-| `skills/` | 2 | The skill catalog, personas, tested handlers, evidence, cost governor, discovery, capability probe |
-| `tools/` | -- | See `saleha/tools/` above |
-| `plugins/` | 0 | Plugin discovery, loading and manifests |
-| `polyglot/` | 0 | Multi-language subsystem |
-| `project/` | 0 | Scaffolding and multi-repo orchestration |
+| Package | What it is |
+| --- | --- |
+| `skills/` | The skill catalog, personas, tested handlers, evidence, cost governor, discovery, capability probe |
+| `plugins/` | Plugin discovery, loading and manifests |
+| `polyglot/` | Multi-language subsystem |
+| `project/` | Scaffolding and multi-repo orchestration |
 
 ### The rest
 
-`db/` (schema safety), `daemons/` (background autonomous work), `editing/`
-(multi-file edits and diffs), `git/` (merge conflict resolution), `github/`
-(issues and PRs), `training/` (datasets, LoRA, GRPO, DPO, distillation),
-`vision/` (multimodal), `voice/` (speech), `ui/` (dashboards), plus loop
-modules: `saleha/core/loop/decide.py` (bug-or-feature
-classification by real reproduction) and `saleha/core/loop/self_loop.py`.
+Other subpackages (`a2a/`, `aft/`, `clone/`, `composer/`, `daemons/`, `db/`,
+`editing/`, `enri/`, `git/`, `github/`, `identity/`, `knowledge/`, `rsi/`,
+`training/`, `ui/`, `vision/`, `voice/`) are listed with their counts in the
+generated table above and indexed in `ORCHESTRATOR.md` section 8. Loop-specific
+modules include `saleha/core/loop/decide.py` (bug-or-feature classification by
+real reproduction) and `saleha/core/loop/self_loop.py`.
 
 ---
 
 ## `apps/` and `packages/` -- the TypeScript side
 
-    apps/marketplace   235   Agent marketplace: browse, checkout, dashboard, evals
-    apps/desktop        52   Tauri shell; launches the Python backend as a sidecar
-    apps/web            24   Next.js app, calls the Python backend over HTTP
-    apps/landing        10   Astro marketing site
+<!-- saleha:generated:architecture-ts-packages -->
+    apps/marketplace    238   Agent marketplace: browse, checkout, dashboard, evals
+    apps/desktop         52   Tauri shell; launches the Python backend as a sidecar
+    apps/web             27   Next.js app, calls the Python backend over HTTP
+    apps/landing          8   Astro marketing site
 
-    packages/ui         13   Shared React/Tailwind components
-    packages/api         7   tRPC routers for the web app's own endpoints
-    packages/core        7   Shared TypeScript utilities
-    packages/db          4   Prisma schema, for the web app's own data
-    packages/auth        3   Session helpers
-    packages/cli         3   TS CLI
+    packages/ui          13   Shared React/Tailwind components
+    packages/api          7   tRPC routers for the web app's own endpoints
+    packages/core         8   Shared TypeScript utilities
+    packages/db           4   Prisma schema, for the web app's own data
+    packages/auth         3   Session helpers
+    packages/cli          3   TS CLI
+<!-- /saleha:generated:architecture-ts-packages -->
 
 None of these re-implement agent logic. They are clients of the Python runtime
 over HTTP. `packages/db` and `packages/api` back the web app's own concerns and
@@ -252,11 +313,11 @@ an omission rather than a false claim.
 Stated rather than left to be discovered:
 
 - `apps/landing/` was counted but its contents were not read.
-- The 33 `core/` subpackages were identified and their first-line docstrings read;
+- The `core/` subpackages were identified and their first-line docstrings read;
   they have not each been audited. Where a docstring was absent or hedged, that
   is recorded in `ORCHESTRATOR.md` section 8, not here.
-- `saleha/experimental/` (16 files) has been read in earlier passes -- several
-  were deleted as fabrications, the rest annotated -- but the audio/C++ files in
+- `saleha/experimental/` has been read in earlier passes -- several were
+  deleted as fabrications, the rest annotated -- but the audio/C++ files in
   that tree were never read.
 - No claim is made here about whether any subsystem is *good*. It is only
   documented. `saleha selfaudit` measures what actually runs.
