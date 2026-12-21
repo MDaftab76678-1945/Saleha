@@ -223,7 +223,7 @@ def _rule_tests_control(ctx: ControlContext) -> ControlResult:
     tests_dir = ctx.root / "saleha" / "tests"
     if not tests_dir.is_dir():
         return ControlResult(cid, title, NOT_CHECKED, "saleha/tests not found")
-    text = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in tests_dir.glob("test_*.py"))
+    text = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in tests_dir.rglob("test_*.py"))
     untested = [rid for rid in sorted(RULE_CATALOG) if not re.search(rf"\b{rid}\b", text)]
     return _ratchet(ctx, cid, title, "untested_scanner_rules", untested, [],
                     "rule(s) never named in a test")
@@ -361,6 +361,22 @@ def _stale_docs_control(ctx: ControlContext) -> ControlResult:
                     "stale_doc_claims", items, [], "stale doc claim(s)")
 
 
+def _docs_current_control(ctx: ControlContext) -> ControlResult:
+    cid, title = "GOV-DOCS-CURRENT", "Generated doc regions match their live render"
+    from saleha.core.governance import doc_sync
+    issues = doc_sync.stale_generated_regions(ctx.root)
+    if issues:
+        items = [f"{issue.doc} [{issue.region}] {issue.reason}" for issue in issues]
+        return ControlResult(cid, title, FAIL,
+                             f"{len(issues)} stale generated region(s); run `saleha governance docs --apply`",
+                             items=items)
+    docs = doc_sync.managed_docs(ctx.root)
+    if not docs:
+        return ControlResult(cid, title, NOT_CHECKED, "no managed docs found")
+    return ControlResult(cid, title, PASS,
+                         f"{len(docs)} managed doc(s) have current generated regions")
+
+
 def _version_control(ctx: ControlContext) -> ControlResult:
     cid, title = "GOV-VERSION", "Every version declaration agrees"
     from saleha.core.governance import versioning
@@ -382,6 +398,9 @@ CONTROLS: List[Control] = [
             "Each RULE_CATALOG id must be named in a saleha/tests file (ratchet).", _rule_tests_control),
     Control("GOV-DOCS-RULES", "docs/SECURITY_MODEL.md rule table matches the catalog",
             "The generated rule table must equal a fresh render of RULE_CATALOG.", _docs_rules_control),
+    Control("GOV-DOCS-CURRENT", "Generated doc regions match their live render",
+            "Every generated doc region and the CLI reference must equal a fresh render.",
+            _docs_current_control),
     Control("GOV-LOCAL-ONLY", "SALEHA_LOCAL_ONLY=1 blocks every cloud call",
             "Runs each cloud provider with local-only set and intercepts network/CLI calls.",
             _local_only_control),

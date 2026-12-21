@@ -343,6 +343,30 @@ def test_real_docs_pass_the_stale_claim_gate() -> None:
     assert mod.check_docs_for_stale_claims() is False
 
 
+def test_preflight_blocks_a_stale_generated_doc_region() -> None:
+    mod = _load_preflight()
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        root = Path(tmp_dir)
+        (root / "pyproject.toml").write_text('version = "1.2.3"\n', encoding="utf-8")
+        (root / "docs").mkdir()
+        (root / "docs" / "GUIDE.md").write_text(
+            "<!-- saleha:generated:project-version -->\nstale\n"
+            "<!-- /saleha:generated:project-version -->\n",
+            encoding="utf-8",
+        )
+        original_root = mod.REPO_ROOT
+        try:
+            mod.REPO_ROOT = tmp_dir
+            assert mod.check_generated_docs_current() is True
+        finally:
+            mod.REPO_ROOT = original_root
+
+
+def test_real_generated_docs_are_current() -> None:
+    mod = _load_preflight()
+    assert mod.check_generated_docs_current() is False
+
+
 def test_hdc_memory_associative_recall() -> None:
     """Ensures HDC memory stores bug patterns and recalls them associatively."""
     import importlib.util

@@ -1,7 +1,7 @@
 # Saleha Self-Governance
 
 <!-- saleha:generated:doc-version -->
-Document version 1.0.1 -- describes Saleha 2.6.0 -- updated 2026-09-25
+Document version 1.0.3 -- describes Saleha 2.6.0 -- updated 2026-12-18
 <!-- /saleha:generated:doc-version -->
 
 <!-- saleha:generated:project-version -->
@@ -16,12 +16,20 @@ from code.
 ## The loop
 
 ```text
+saleha governance maintain     regenerate docs, run controls, lower improved baselines
+saleha governance maintain --improve   also attempt verified fixes on auto/governance
 saleha governance check        run the controls; FAIL exits 1
 saleha governance improve      fix one finding, verified, on auto/governance
 saleha governance check --update-baseline   record the lower count
 saleha governance docs --apply regenerate doc regions, bump doc versions
 saleha governance version      next SemVer from conventional commits
 ```
+
+`saleha governance maintain` is the single pass intended to run after
+structural changes: it applies the doc sync, runs every control, lowers
+ratchet baselines for metrics that improved, and (with `--improve`) runs the
+verified improver on failing encoding/timeout counts. `--dry-run` writes
+nothing. It never pushes or raises a baseline.
 
 ## Controls
 
@@ -43,6 +51,7 @@ saleha governance version      next SemVer from conventional commits
 | `GOV-SAST-CATALOG` | Parses security_scanner.py; every emitted rule_id/severity must equal RULE_CATALOG. | - |
 | `GOV-SAST-TESTS` | Each RULE_CATALOG id must be named in a saleha/tests file (ratchet). | `untested_scanner_rules` <= 0 |
 | `GOV-DOCS-RULES` | The generated rule table must equal a fresh render of RULE_CATALOG. | - |
+| `GOV-DOCS-CURRENT` | Every generated doc region and the CLI reference must equal a fresh render. | - |
 | `GOV-LOCAL-ONLY` | Runs each cloud provider with local-only set and intercepts network/CLI calls. | - |
 | `GOV-COMMIT-GATE` | Checks .git/hooks/pre-commit exists and invokes preflight_lint.py. | - |
 | `GOV-SUBPROCESS-TIMEOUT` | Counts run/call/check_call/check_output without timeout= (ratchet). | `subprocess_without_timeout` <= 24 |
@@ -76,6 +85,16 @@ cycle, including the ones that failed.
 - A doc marks a region with `<!-- saleha:generated:NAME -->` and
   `<!-- /saleha:generated:NAME -->`. `saleha governance docs --apply`
   re-renders it from the code. `docs/CLI_REFERENCE.md` is generated whole.
+  Managed docs include `docs/*.md` and the root docs (`README.md`,
+  `SECURITY.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `PRODUCT_BRIEF.md`,
+  `SOUL.md`).
+- Repository count regions (`ARCHITECTURE.md`) are generated from
+  `git ls-files` (or a filesystem walk outside a git checkout); the
+  `saleha/core/` public-name table is parsed from each `__init__.py` without
+  importing, so the result is deterministic.
+- The pre-commit gate (`preflight_lint.py`) and `GOV-DOCS-CURRENT` reject any
+  stale generated region or CLI reference. The fix is mechanical:
+  `saleha governance docs --apply`.
 - Backticked `saleha ...` commands and repository paths in the docs are
   checked against the real CLI and filesystem, and reported as stale. They
   are reported, not rewritten: fixing prose needs judgment.

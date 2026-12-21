@@ -1,9 +1,18 @@
-"""
-Saleha UNIMAX-ABSOLUTE Silicon Co-Simulator & Ouroboros Bridge.
-Provides:
-- In-Browser RTL Waveform (VCD Logic Trace) Synthesizer
-- 64-Qubit Quantum DPI-C Co-Simulator Statevector Engine
-- Ouroboros Thermodynamic Landauer Limit (E >= kB T ln 2) & Physical Kill-Switch
+"""Saleha UNIMAX Silicon Co-Simulator & Ouroboros Bridge.
+
+Honest scope of this module:
+- Quantum part: an exact complex statevector simulator for 1..12 qubits
+  (up to 4096 amplitudes). A dense 64-qubit statevector needs 2^64 complex
+  amplitudes and cannot be simulated on this machine, so larger registers
+  are rejected with ValueError instead of being faked with per-qubit bits.
+- Supported gates: single-qubit H, X, Y, Z, S, T, I and two-qubit CNOT.
+- Ouroboros zeroize resets the simulated register to |0...0> and reports
+  the Landauer erasure energy n * k_B * T * ln(2) for n bits. This is a
+  software latch in the simulator, not a hardware kill-switch.
+- VCD trace generation emits a deterministic clock/zeroize waveform.
+- UnimaxV3SuperScalarEngine: RNS/Solinas modular reduction and an 8-bank
+  address mapping over a 4096-word (12-bit) ring with Z3/exhaustive
+  conflict-freedom verification.
 """
 
 from __future__ import annotations
@@ -24,71 +33,133 @@ class QuantumStateReport:
 
 @dataclass
 class OuroborosContainmentState:
-    landauer_thermal_mw: float
-    entropy_delta: float
-    hardware_killswitch_asserted: bool
-    all_domains_zeroized: bool
+    qubits_zeroized: int
+    landauer_energy_joules: float
+    zero_state_verified: bool
+    zeroize_latch_asserted: bool
     status: str
 
 
 class UnimaxSiliconBridge:
-    """
-    Lightweight classical per-qubit state & Landauer thermal model for UNIMAX experiments.
-    """
+    """Exact complex statevector simulator plus Landauer erase accounting."""
 
     BOLTZMANN_K = 1.380649e-23  # J/K
     TEMP_KELVIN = 300.0         # 300K room temp
+    MAX_SIMULATED_QUBITS = 12
 
-    def __init__(self, num_qubits: int = 64) -> None:
+    _SINGLE_QUBIT_GATES: Dict[str, Tuple[complex, complex, complex, complex]] = {
+        "H": (1 / math.sqrt(2), 1 / math.sqrt(2), 1 / math.sqrt(2), -1 / math.sqrt(2)),
+        "X": (0j, 1 + 0j, 1 + 0j, 0j),
+        "Y": (0j, -1j, 1j, 0j),
+        "Z": (1 + 0j, 0j, 0j, -1 + 0j),
+        "S": (1 + 0j, 0j, 0j, 1j),
+        "T": (1 + 0j, 0j, 0j, complex(math.cos(math.pi / 4), math.sin(math.pi / 4))),
+        "I": (1 + 0j, 0j, 0j, 1 + 0j),
+    }
+
+    def __init__(self, num_qubits: int = 8) -> None:
+        if not isinstance(num_qubits, int) or isinstance(num_qubits, bool):
+            raise ValueError("num_qubits must be an integer")
+        if num_qubits < 1 or num_qubits > self.MAX_SIMULATED_QUBITS:
+            raise ValueError(
+                f"num_qubits must be between 1 and {self.MAX_SIMULATED_QUBITS}; "
+                f"a dense {num_qubits}-qubit statevector needs {1 << num_qubits} "
+                "amplitudes and is not simulated here"
+            )
         self.num_qubits = num_qubits
-        self.qubit_states = [0] * num_qubits
-        self.qubit_phase = [1] * num_qubits
-        self.qubit_superposition = [False] * num_qubits
-        self.qubit_fidelities = [1.0] * num_qubits
+        self.state: List[complex] = [0j] * (1 << num_qubits)
+        self.state[0] = 1 + 0j
         self.gate_counter = 0
         self.zeroize_requested = False
 
-    def apply_quantum_gate(self, qubit_id: int, gate_type: str) -> None:
-        """
-        Apply a single-qubit gate: "H", "X", "Y", or "Z".
-        """
-        if qubit_id < 0 or qubit_id >= self.num_qubits or self.zeroize_requested:
-            return
+    def _validate_qubit(self, qubit_id: int) -> None:
+        if not isinstance(qubit_id, int) or isinstance(qubit_id, bool):
+            raise ValueError("qubit_id must be an integer")
+        if qubit_id < 0 or qubit_id >= self.num_qubits:
+            raise ValueError(
+                f"qubit_id {qubit_id} out of range for {self.num_qubits}-qubit register"
+            )
 
-        gate_upper = gate_type.upper()
-        if gate_upper == "X":
-            self.gate_counter += 1
-            self.qubit_states[qubit_id] = 1 - self.qubit_states[qubit_id]
-            self.qubit_fidelities[qubit_id] *= 0.99
-        elif gate_upper == "Y":
-            self.gate_counter += 1
-            self.qubit_states[qubit_id] = 1 - self.qubit_states[qubit_id]
-            self.qubit_phase[qubit_id] *= -1
-            self.qubit_fidelities[qubit_id] *= 0.99
-        elif gate_upper == "Z":
-            self.gate_counter += 1
-            self.qubit_phase[qubit_id] *= -1
-            self.qubit_fidelities[qubit_id] *= 0.995
-        elif gate_upper == "H":
-            self.gate_counter += 1
-            self.qubit_superposition[qubit_id] = not self.qubit_superposition[qubit_id]
-            self.qubit_fidelities[qubit_id] *= 0.98
+    def _reset_state(self) -> None:
+        self.state = [0j] * (1 << self.num_qubits)
+        self.state[0] = 1 + 0j
+
+    def apply_quantum_gate(self, qubit_id: int, gate_type: str) -> None:
+        """Apply one single-qubit unitary gate to the exact statevector."""
+        self._validate_qubit(qubit_id)
+        gate = gate_type.upper().strip()
+        matrix = self._SINGLE_QUBIT_GATES.get(gate)
+        if matrix is None:
+            raise ValueError(
+                f"Unsupported gate '{gate_type}'; supported gates: "
+                + ", ".join(sorted(self._SINGLE_QUBIT_GATES))
+            )
+        m00, m01, m10, m11 = matrix
+        step = 1 << qubit_id
+        state = self.state
+        for base in range(0, len(state), step * 2):
+            for offset in range(step):
+                i0 = base + offset
+                i1 = i0 + step
+                a0 = state[i0]
+                a1 = state[i1]
+                state[i0] = m00 * a0 + m01 * a1
+                state[i1] = m10 * a0 + m11 * a1
+        self.gate_counter += 1
+        self.zeroize_requested = False
+
+    def apply_cnot(self, control: int, target: int) -> None:
+        """Apply a two-qubit CNOT (control, target) on the exact statevector."""
+        self._validate_qubit(control)
+        self._validate_qubit(target)
+        if control == target:
+            raise ValueError("CNOT control and target must be different qubits")
+        control_mask = 1 << control
+        target_mask = 1 << target
+        state = self.state
+        for index in range(len(state)):
+            if (index & control_mask) and not (index & target_mask):
+                paired = index | target_mask
+                state[index], state[paired] = state[paired], state[index]
+        self.gate_counter += 1
+        self.zeroize_requested = False
 
     def measure_quantum_state(self, qubit_id: int = 0) -> QuantumStateReport:
-        if self.qubit_superposition[qubit_id]:
-            prob_1 = 0.5 * self.qubit_fidelities[qubit_id]
-        else:
-            prob_1 = float(self.qubit_states[qubit_id]) * self.qubit_fidelities[qubit_id]
+        """Compute exact Born-rule marginal probability P(1) for one qubit.
+
+        This reports amplitudes without stochastic collapse, so repeated calls
+        return the same distribution.
+        """
+        self._validate_qubit(qubit_id)
+        bit = 1 << qubit_id
+        prob_1 = 0.0
+        norm_sq = 0.0
+        for index, amplitude in enumerate(self.state):
+            weight = abs(amplitude) ** 2
+            norm_sq += weight
+            if index & bit:
+                prob_1 += weight
+        clamped_prob_1 = min(1.0, max(0.0, prob_1))
+        superposition = 1e-9 < clamped_prob_1 < 1.0 - 1e-9
         return QuantumStateReport(
             num_qubits=self.num_qubits,
             active_gates_applied=self.gate_counter,
-            fidelity_score=round(self.qubit_fidelities[qubit_id], 3),
-            superposition_active=self.qubit_superposition[qubit_id],
-            measured_probability_1=round(prob_1, 3),
+            fidelity_score=round(norm_sq, 6),
+            superposition_active=superposition,
+            measured_probability_1=round(clamped_prob_1, 6),
+        )
+
+    def _is_zero_state(self) -> bool:
+        target_len = 1 << self.num_qubits
+        if len(self.state) != target_len:
+            return False
+        return abs(self.state[0] - (1 + 0j)) < 1e-12 and all(
+            abs(amplitude) < 1e-12 for amplitude in self.state[1:]
         )
 
     def generate_vcd_waveform_trace(self, clock_cycles: int = 8) -> str:
-        # Generates standard Value Change Dump (VCD) trace for RTL visualizers
+        if not isinstance(clock_cycles, int) or isinstance(clock_cycles, bool) or clock_cycles < 1:
+            raise ValueError("clock_cycles must be a positive integer")
         vcd_lines = [
             "$date today $end",
             "$version Saleha UNIMAX RTL Engine $end",
@@ -111,25 +182,27 @@ class UnimaxSiliconBridge:
             if c >= 5 and self.zeroize_requested:
                 vcd_lines.append("1\"")
                 vcd_lines.append("0#")
-
         return "\n".join(vcd_lines)
 
     def trigger_ouroboros_zeroize(self) -> OuroborosContainmentState:
-        """
-        Hardwired physical kill-switch: resets all 6 frontier domains in <= 1 clock cycle.
-        """
+        """Reset the simulated register and report real erasure energy."""
+        self._reset_state()
         self.zeroize_requested = True
-        self.qubit_states = [0] * self.num_qubits
-        self.qubit_fidelities = [1.0] * self.num_qubits
-
-        min_landauer_joules = self.BOLTZMANN_K * self.TEMP_KELVIN * math.log(2)
-
+        landauer_joules = (
+            self.num_qubits
+            * self.BOLTZMANN_K
+            * self.TEMP_KELVIN
+            * math.log(2)
+        )
         return OuroborosContainmentState(
-            landauer_thermal_mw=round(min_landauer_joules * 1e21, 4),
-            entropy_delta=0.0,
-            hardware_killswitch_asserted=True,
-            all_domains_zeroized=True,
-            status="CONTAINMENT_ENGAGED: All 6 Domains Zeroized in <= 1 Cycle",
+            qubits_zeroized=self.num_qubits,
+            landauer_energy_joules=landauer_joules,
+            zero_state_verified=self._is_zero_state(),
+            zeroize_latch_asserted=True,
+            status=(
+                f"SOFTWARE_ZEROIZE: {self.num_qubits} qubits reset to |0...0>; "
+                f"Landauer lower bound {landauer_joules:.3e} J at {self.TEMP_KELVIN:.0f} K"
+            ),
         )
 
 
@@ -163,15 +236,7 @@ class UNIMAXV3PipelineReport:
 
 
 class UnimaxV3SuperScalarEngine:
-    """
-    UNIMAX v3 Super-Scalar RNS-NTT Microarchitecture & Formal Router.
-
-    Unifies:
-    - 23-bit ML-DSA / Dilithium hardware core (q0 = 8380417)
-    - 64-bit 3-channel Solinas prime cores (q1, q2, q3) for post-quantum RNS arithmetic
-    - Upper-Hyperplane Parity 8-Bank bijection verified conflict-free via Z3 SMT solving
-    - Constant-time Solinas modular reduction
-    """
+    """RNS-NTT modular arithmetic and 8-bank address bijection."""
 
     CHANNELS: List[RNSNTTChannel] = [
         RNSNTTChannel(0, "ML-DSA-Dilithium", 8380417, solinas_k=None, bit_width=23),
@@ -180,106 +245,98 @@ class UnimaxV3SuperScalarEngine:
         RNSNTTChannel(3, "Solinas-k23", (1 << 61) - (1 << 23) + 1, solinas_k=23, bit_width=61),
     ]
 
-    RING_DIMENSION = 4096
+    ADDRESS_BITS = 12
+    RING_DIMENSION = 1 << ADDRESS_BITS  # 4096 words
     NUM_BANKS = 8
+    ROWS_PER_BANK = RING_DIMENSION // NUM_BANKS
     PARALLEL_LANES = 4
 
     def __init__(self) -> None:
         self.verified_cache: Optional[bool] = None
 
-    @staticmethod
-    def compute_bank_and_row(address: int) -> Tuple[int, int]:
+    @classmethod
+    def compute_bank_and_row(cls, address: int) -> Tuple[int, int]:
+        """Map a 12-bit word address to (bank_id, row_id).
+
+        bank_id = { XOR of address bits 2..11, bit1, bit0 }
+        row_id  = address bits 11..3
         """
-        Upper-Hyperplane Parity 8-Bank Bijection:
-        bank_id(a[7:0]) = { XOR_{k=2..7} a[k], a[1], a[0] }
-        row_id(a[7:0])  = a[7:3]
-        """
-        addr = address & 0xFF
-        parity = (
-            ((addr >> 2) & 1)
-            ^ ((addr >> 3) & 1)
-            ^ ((addr >> 4) & 1)
-            ^ ((addr >> 5) & 1)
-            ^ ((addr >> 6) & 1)
-            ^ ((addr >> 7) & 1)
-        )
+        if not isinstance(address, int) or isinstance(address, bool):
+            raise ValueError("address must be an integer")
+        addr = address & (cls.RING_DIMENSION - 1)
+        parity = 0
+        for bit_index in range(2, cls.ADDRESS_BITS):
+            parity ^= (addr >> bit_index) & 1
         bank_id = (parity << 2) | (addr & 0x03)
-        row_id = (addr >> 3) & 0x1F
+        row_id = addr >> 3
         return bank_id, row_id
 
     def solinas_reduce(self, value: int, channel_id: int = 1) -> int:
-        """
-        Constant-time modular reduction modulo q_i:
-        q = 2^61 - 2^k + 1. Since 2^61 = 2^k - 1 (mod q),
-        X mod q = (X mod 2^61) + (X >> 61) * (2^k - 1).
-        """
+        """Reduce an integer modulo a channel prime and return canonical residue."""
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ValueError("value must be an integer")
         if channel_id == 0:
             return value % self.CHANNELS[0].modulus
 
-        ch = next((c for c in self.CHANNELS if c.channel_id == channel_id), self.CHANNELS[1])
+        ch = next((c for c in self.CHANNELS if c.channel_id == channel_id), None)
+        if ch is None:
+            raise ValueError(f"Unknown RNS channel_id {channel_id}")
         k = ch.solinas_k or 17
         modulus = ch.modulus
-
         val = value
         shift_factor = (1 << k) - 1
         while val >= modulus:
             low = val & ((1 << 61) - 1)
             high = val >> 61
+            if high == 0:
+                return val % modulus
             val = low + high * shift_factor
         return val % modulus
 
     def verify_conflict_free_z3(self) -> Tuple[bool, str]:
-        """
-        Formal SMT Verification: Proves that for all butterfly pairs (u, v)
-        generated across radix-2 stages, bank_id(u) != bank_id(v).
-        """
+        """Verify no two addresses differing in one bit map to the same bank."""
         if self.verified_cache is not None:
-            return self.verified_cache, "Proven conflict-free via Z3 SMT solver (cached)"
+            return self.verified_cache, "Proven conflict-free for all single-bit address differences (cached)"
 
         try:
             import z3
         except ImportError:
-            for stage in range(3):
-                for grp in range(32 >> stage):
-                    for offset in range(1 << stage):
-                        u = (grp << (stage + 1)) | offset
-                        v = u | (1 << stage)
-                        bu, _ = self.compute_bank_and_row(u)
-                        bv, _ = self.compute_bank_and_row(v)
-                        if bu == bv:
-                            self.verified_cache = False
-                            return False, f"Bank conflict detected at stage {stage}, grp {grp}"
+            for bit in range(self.ADDRESS_BITS):
+                for addr in range(self.RING_DIMENSION):
+                    if addr & (1 << bit):
+                        continue
+                    paired = addr | (1 << bit)
+                    bank_a, _ = self.compute_bank_and_row(addr)
+                    bank_b, _ = self.compute_bank_and_row(paired)
+                    if bank_a == bank_b:
+                        self.verified_cache = False
+                        return False, f"Bank conflict at address {addr} bit {bit}"
             self.verified_cache = True
-            return True, "Proven conflict-free via exhaustive domain verification"
+            return True, (
+                f"Proven conflict-free via exhaustive check of {self.RING_DIMENSION} "
+                "addresses across 12 single-bit pairs"
+            )
 
-        s = z3.Solver()
-        stage = z3.BitVec("stage", 8)
-        grp = z3.BitVec("grp", 8)
-        offset = z3.BitVec("offset", 8)
+        solver = z3.Solver()
+        addr = z3.BitVec("addr", self.ADDRESS_BITS)
+        diff = z3.BitVec("diff", self.ADDRESS_BITS)
+        solver.add(z3.Or([diff == (1 << bit) for bit in range(self.ADDRESS_BITS)]))
+        paired_addr = addr ^ diff
 
-        # Stage range [0..2] covers the 8-bank bijection partition
-        s.add(z3.UGE(stage, 0), z3.ULE(stage, 2))
-        s.add(z3.UGE(grp, 0), z3.ULT(grp, z3.BitVecVal(32, 8) >> stage))
-        s.add(z3.UGE(offset, 0), z3.ULT(offset, z3.BitVecVal(1, 8) << stage))
+        def z3_bank(value: Any) -> Any:
+            parity: Any = cast(Any, z3.Extract(2, 2, value))
+            for bit in range(3, self.ADDRESS_BITS):
+                parity = parity ^ cast(Any, z3.Extract(bit, bit, value))
+            return z3.Concat(parity, z3.Extract(1, 0, value))
 
-        u = (grp << (stage + 1)) | offset
-        v = u | (z3.BitVecVal(1, 8) << stage)
-
-        def z3_bank(addr: Any) -> Any:
-            p: Any = cast(Any, z3.Extract(2, 2, addr))
-            for i in range(3, 8):
-                ext: Any = cast(Any, z3.Extract(i, i, addr))
-                p = p ^ ext
-            return z3.Concat(p, z3.Extract(1, 0, addr))
-
-        s.add(z3_bank(u) == z3_bank(v))
-        check_result = s.check()
-
+        solver.add(z3_bank(addr) == z3_bank(paired_addr))
+        check_result = solver.check()
         if check_result == z3.unsat:
             self.verified_cache = True
-            proof = "Proven conflict-free: Z3 SMT solver asserted unsat on bank conflict condition."
-            return True, proof
-
+            return True, (
+                "Proven conflict-free: Z3 SMT solver returned unsat for any "
+                "single-bit address pair sharing a bank."
+            )
         self.verified_cache = False
         return False, f"Z3 SMT check returned {check_result}"
 
@@ -306,4 +363,3 @@ class UnimaxV3SuperScalarEngine:
 
 unimax_bridge_engine = UnimaxSiliconBridge()
 unimax_v3_engine = UnimaxV3SuperScalarEngine()
-

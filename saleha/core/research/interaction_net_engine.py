@@ -296,22 +296,27 @@ class LafontInteractionEngine:
 
     def compile_duplication_benchmark(self, depth: int = 2) -> None:
         """
-        Synthesizes a self-duplicating interaction tree of depth N
-        to benchmark graph rewritings and instantaneous tree collapses.
+        Synthesizes ``depth`` independent closed CON-DUP active pairs, each
+        with ERA boundaries on all auxiliary ports, to benchmark repeated
+        graph reduction work.
         """
-        con = self.create_node(NodeType.CON)
-        dup = self.create_node(NodeType.DUP)
+        if not isinstance(depth, int) or isinstance(depth, bool) or depth < 1:
+            raise ValueError("depth must be a positive integer")
 
-        # Wire principal ports together to create the initial active pair
-        self.link(con.id, 0, dup.id, 0)
+        for _ in range(depth):
+            con = self.create_node(NodeType.CON)
+            dup = self.create_node(NodeType.DUP)
 
-        # Build closed boundary by attaching ERAs to all auxiliary ports
-        era1 = self.create_node(NodeType.ERA)
-        era2 = self.create_node(NodeType.ERA)
-        era3 = self.create_node(NodeType.ERA)
-        era4 = self.create_node(NodeType.ERA)
+            # Wire principal ports together to create the initial active pair
+            self.link(con.id, 0, dup.id, 0)
 
-        self.link(con.id, 1, era1.id, 0)
-        self.link(con.id, 2, era2.id, 0)
-        self.link(dup.id, 1, era3.id, 0)
-        self.link(dup.id, 2, era4.id, 0)
+            # Build closed boundary by attaching ERAs to all auxiliary ports
+            era1 = self.create_node(NodeType.ERA)
+            era2 = self.create_node(NodeType.ERA)
+            era3 = self.create_node(NodeType.ERA)
+            era4 = self.create_node(NodeType.ERA)
+
+            self.link(con.id, 1, era1.id, 0)
+            self.link(con.id, 2, era2.id, 0)
+            self.link(dup.id, 1, era3.id, 0)
+            self.link(dup.id, 2, era4.id, 0)

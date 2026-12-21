@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 # Add repo root to sys.path
@@ -743,6 +744,31 @@ def check_docs_for_stale_claims() -> bool:
     return False
 
 
+def check_generated_docs_current() -> bool:
+    """Blocks a commit when a generated doc region differs from its live render.
+
+    Counts, rule tables, control tables and the CLI reference are generated
+    from code. A stale generated region is a claim that was true once and is
+    now read as current fact, so it must be regenerated before commit.
+    """
+    try:
+        from saleha.core.governance import doc_sync
+        issues = doc_sync.stale_generated_regions(Path(REPO_ROOT))
+    except Exception as exc:
+        print(f"[preflight] generated-doc check could not run ({exc}).")
+        return True
+    if issues:
+        print("")
+        for issue in issues:
+            print(f"[FAIL] {issue.doc} [{issue.region}] {issue.reason}.")
+        print("\n  Generated doc regions are stale. Run `saleha governance docs --apply`,")
+        print("  then commit the regenerated docs and version manifest.")
+        return True
+    print(f"[preflight] Generated doc regions OK "
+          f"({len(doc_sync.managed_docs(Path(REPO_ROOT)))} managed docs).")
+    return False
+
+
 def check_claude_md_health() -> bool:
     """Blocks a commit when CLAUDE.md grows past its budget or freezes a count.
 
@@ -813,7 +839,7 @@ def main() -> int:
     parser.add_argument(
         "--skip-claude-md-check",
         action="store_true",
-        help="Skip the CLAUDE.md and prospective-doc stale-claim checks.",
+        help="Skip the CLAUDE.md, stale-claim and generated-doc checks.",
     )
     parser.add_argument(
         "--self-test",
@@ -835,6 +861,7 @@ def main() -> int:
     else:
         claude_md_unhealthy = check_claude_md_health()
         claude_md_unhealthy = check_docs_for_stale_claims() or claude_md_unhealthy
+        claude_md_unhealthy = check_generated_docs_current() or claude_md_unhealthy
 
     markdown_unhealthy = False
     if args.skip_markdownlint:

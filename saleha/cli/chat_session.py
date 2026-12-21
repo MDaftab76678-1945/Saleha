@@ -492,8 +492,10 @@ class SwarmChatSession:
         self.console.print()
 
     def _execute_local_model_command(self, model_name: str) -> None:
-        local_inference_engine.set_active_model(model_name)
-        self.console.print(f"\n[bold green][FAST] Active Local GGUF / Ollama Model switched to: [yellow]{model_name}[/yellow][/bold green]\n")
+        if local_inference_engine.set_active_model(model_name):
+            self.console.print(f"\n[bold green][FAST] Active Local GGUF / Ollama Model switched to: [yellow]{model_name}[/yellow][/bold green]\n")
+        else:
+            self.console.print(f"\n[bold red]Model '{model_name}' is not installed on the local Ollama server; active model unchanged ({local_inference_engine.active_model}).[/bold red]\n")
 
     def _execute_research_command(self, topic: str) -> None:
         self.console.print(f"\n[bold cyan] Autonomous Deep Research — Scanning Sources for:[/] [yellow]\"{topic}\"[/]")

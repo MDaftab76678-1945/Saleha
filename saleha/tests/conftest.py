@@ -24,7 +24,9 @@ file existed for the three modules that already checked it. This just makes
 that branch reliably reached instead of reachable only by accident.
 """
 
+import atexit
 import os
+import shutil
 import tempfile
 from typing import Iterator
 
@@ -51,6 +53,12 @@ for _var, _dirname in (("RUSTUP_HOME", ".rustup"), ("CARGO_HOME", ".cargo")):
     if os.path.isdir(os.path.join(_real_home, _dirname)):
         os.environ.setdefault(_var, os.path.join(_real_home, _dirname))
 _test_home = tempfile.mkdtemp(prefix="saleha-test-home-")
+# Delete the throwaway home when the process exits. Without this every run
+# left the whole pseudo-home behind in %TEMP% (git repos, checkpoints and
+# model blobs the suite creates). Measured 2026-12-12: 121 GB of
+# saleha-test-home-* directories had accumulated. ignore_errors keeps a
+# locked file from turning a passing run into a crashing one at teardown.
+atexit.register(shutil.rmtree, _test_home, ignore_errors=True)
 os.environ["HOME"] = os.environ["USERPROFILE"] = _test_home
 
 # SALEHA_HOME as well, set explicitly rather than left to whatever HOME happens
@@ -114,3 +122,15 @@ def _restore_execution_env() -> Iterator[None]:
                 os.environ.pop(name, None)
             else:
                 os.environ[name] = value
+
+
+@pytest.fixture(autouse=True)
+def _restore_skill_registry() -> Iterator[None]:
+    """AgentLoop tests can distil and register skills; do not leak them."""
+    from saleha.core.skills.skill_registry import registry
+
+    saved = list(registry.list_skills())
+    try:
+        yield
+    finally:
+        registry._skills[:] = saved

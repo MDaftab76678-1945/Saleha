@@ -126,6 +126,30 @@ def test_speculative_composer_failing_verification_triggers_rollback(temp_worksp
     assert "calculate_tax" in content
 
 
+def test_dry_run_and_unverified_apply_do_not_claim_verification(temp_workspace: str) -> None:
+    engine = SpeculativeComposerEngine(temp_workspace)
+    dry = engine.execute_speculative_transaction(
+        staged_patches={"service.py": "x = 1\n"},
+        verification_cmd="python -c \"import sys; sys.exit(1)\"",
+        apply=False,
+    )
+    assert dry.success is True
+    assert dry.applied_to_disk is False
+    assert dry.verification_passed is None
+    assert dry.verification_ran is False
+
+    applied = engine.execute_speculative_transaction(
+        staged_patches={
+            "service.py": "def calculate_tax(amount: float) -> float:\n    return amount * 0.2\n"
+        },
+        apply=True,
+    )
+    assert applied.applied_to_disk is True
+    assert applied.verification_passed is None
+    assert applied.verification_ran is False
+    assert "not run" in applied.verification_output.lower() or "No verification" in applied.verification_output
+
+
 def test_cli_compose_json(temp_workspace: str) -> None:
     runner = CliRunner()
     result = runner.invoke(cli, ["compose", "-s", "calculate_tax", "--json"])

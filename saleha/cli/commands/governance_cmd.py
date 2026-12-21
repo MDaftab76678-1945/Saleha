@@ -112,6 +112,50 @@ def docs_cmd(do_apply: bool, as_json: bool) -> None:
         console.print("dry run; pass --apply to write")
 
 
+@governance_group.command(name="maintain")
+@click.option("--dry-run", is_flag=True, help="Report pending doc changes and controls without writing.")
+@click.option("--improve", "run_improve", is_flag=True,
+              help="Attempt verified ratchet fixes on auto/governance for failing metrics.")
+@click.option("--cycles", "-c", default=1, type=int, help="Improver cycles per failing metric.")
+@click.option("--model", "-m", default="qwen2.5-coder:3b",
+              help="Model for improver fixes that need judgment (timeout).")
+@click.option("--json", "as_json", is_flag=True, help="Machine-readable output.")
+def maintain_cmd(dry_run: bool, run_improve: bool, cycles: int, model: str,
+                 as_json: bool) -> None:
+    """Sync generated docs, run controls, lower improved baselines, optionally improve."""
+    from saleha.core.governance import maintain
+
+    report = maintain.run_maintenance(
+        apply=not dry_run, improve=run_improve, cycles=cycles, model=model,
+    )
+    if as_json:
+        click.echo(json.dumps(report.to_dict(), indent=2))
+    else:
+        if report.written:
+            console.print(f"docs written: {', '.join(report.written)}")
+        elif dry_run and report.doc_changes:
+            for change in report.doc_changes:
+                console.print(f"pending doc: {change}")
+        else:
+            console.print("docs: current")
+        table = Table(title="Saleha governance controls")
+        for col in ("Control", "Status", "Evidence"):
+            table.add_column(col)
+        for r in report.results:
+            table.add_row(r.control_id, f"[{_STYLE[r.status]}]{r.status}[/]", r.evidence)
+        console.print(table)
+        for metric, (old, new) in report.baseline_changes.items():
+            console.print(f"baseline {metric}: {old if old is not None else 'unset'} -> {new}")
+        for res in report.improves:
+            colour = "green" if res.status == "committed" else "yellow"
+            console.print(f"[{colour}]improve {res.status}[/] {res.detail}")
+        counts = {s: sum(1 for r in report.results if r.status == s) for s in _STYLE}
+        console.print(f"{counts['PASS']} pass, {counts['FAIL']} fail, "
+                      f"{counts['NOT_CHECKED']} not checked")
+    if report.failures():
+        sys.exit(1)
+
+
 @governance_group.command(name="version")
 @click.option("--apply", "do_apply", is_flag=True, help="Write the new version and CHANGELOG entry.")
 def version_cmd(do_apply: bool) -> None:

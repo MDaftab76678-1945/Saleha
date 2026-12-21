@@ -1,7 +1,7 @@
 # Saleha AI — Security Model & SAST Guardrails
 
 <!-- saleha:generated:doc-version -->
-Document version 1.0.1 -- describes Saleha 2.6.0 -- updated 2026-09-25
+Document version 1.0.2 -- describes Saleha 2.6.0 -- updated 2026-12-18
 <!-- /saleha:generated:doc-version -->
 
 Saleha AI is designed around a zero-trust, local-first security architecture to prevent credential leaks, code injection, and arbitrary remote code execution.
@@ -62,6 +62,7 @@ tooling only ever lowers a baseline. See [GOVERNANCE.md](GOVERNANCE.md).
 | `GOV-SAST-CATALOG` | Parses security_scanner.py; every emitted rule_id/severity must equal RULE_CATALOG. | - |
 | `GOV-SAST-TESTS` | Each RULE_CATALOG id must be named in a saleha/tests file (ratchet). | `untested_scanner_rules` <= 0 |
 | `GOV-DOCS-RULES` | The generated rule table must equal a fresh render of RULE_CATALOG. | - |
+| `GOV-DOCS-CURRENT` | Every generated doc region and the CLI reference must equal a fresh render. | - |
 | `GOV-LOCAL-ONLY` | Runs each cloud provider with local-only set and intercepts network/CLI calls. | - |
 | `GOV-COMMIT-GATE` | Checks .git/hooks/pre-commit exists and invokes preflight_lint.py. | - |
 | `GOV-SUBPROCESS-TIMEOUT` | Counts run/call/check_call/check_output without timeout= (ratchet). | `subprocess_without_timeout` <= 24 |

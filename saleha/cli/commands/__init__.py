@@ -456,6 +456,7 @@ from saleha.cli.commands import (  # noqa: E402
     memory_context,  # noqa: F401
     misc_tools,  # noqa: F401
     native_kernel_cmd,  # noqa: F401
+    neural_cmd,  # noqa: F401
     octopus_cmd,  # noqa: F401
     quality_security,  # noqa: F401
     recurrent_depth_cmd,  # noqa: F401

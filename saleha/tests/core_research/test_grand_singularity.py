@@ -12,11 +12,11 @@ Master Test Suite for Saleha Grand Unified Singularity:
 
 import unittest
 
-from saleha.core.research.doom_vault import doom_vault_engine
+from saleha.core.research.doom_vault import DoomVaultFinTech
 from saleha.core.research.iot_domotics import iot_domotics_engine
 from saleha.core.research.nexus_mobile_bridge import nexus_mobile_bridge
-from saleha.core.research.saleha_economy import saleha_economy_engine
-from saleha.core.research.unimax_bridge import unimax_bridge_engine
+from saleha.core.research.saleha_economy import SalehaAgentEconomy
+from saleha.core.research.unimax_bridge import UnimaxSiliconBridge
 from saleha.core.security.sentinel_rs import sentinel_rs_engine
 from saleha.core.vision.vision_liveness import EyeLandmarks, vision_liveness_engine
 from saleha.core.voice.full_duplex_voice import full_duplex_voice
@@ -72,20 +72,22 @@ class GrandSingularityTests(unittest.TestCase):
 
     # 4. DooM Vault 2.0 FinTech & Whale Radar
     def test_doom_vault_trading_and_whale_radar(self) -> None:
-        prices = doom_vault_engine.get_ticker_prices()
+        vault = DoomVaultFinTech(initial_cash_usd=50000.0)
+        prices = vault.get_ticker_prices()
         self.assertIn("BTC", prices)
         self.assertGreater(prices["BTC"], 50000.0)
 
-        whale = doom_vault_engine.detect_whale_movement("BTC", 3500000.0)
+        whale = vault.detect_whale_movement("BTC", 3500000.0)
         self.assertEqual(whale.risk_level, "MEDIUM")
 
-        order = doom_vault_engine.execute_paper_trade("ETH", "BUY", 2.0)
+        order = vault.execute_paper_trade("ETH", "BUY", 2.0)
         self.assertEqual(order.status, "FILLED")
         self.assertEqual(order.symbol, "ETH")
 
     # 5. Saleha Hallucination Insurance
     def test_saleha_hallucination_insurance_lifecycle(self) -> None:
-        policy = saleha_economy_engine.create_insurance_policy(
+        economy = SalehaAgentEconomy()
+        policy = economy.create_insurance_policy(
             client_address="0xClient123",
             agent_address="0xAgent456",
             code="def add(a, b): return a + b",
@@ -94,23 +96,27 @@ class GrandSingularityTests(unittest.TestCase):
         self.assertEqual(policy.status, "ACTIVE")
 
         # Code is valid -> bond released
-        settled = saleha_economy_engine.settle_insurance_claim(policy.policy_id, is_ast_valid=True)
+        settled = economy.settle_insurance_claim(policy.policy_id, is_ast_valid=True)
         self.assertEqual(settled.status, "BOND_RELEASED_VERIFIED")
 
     # 6. UNIMAX Quantum Co-Simulator & Ouroboros Kill-Switch
     def test_unimax_quantum_and_ouroboros_zeroize(self) -> None:
-        unimax_bridge_engine.apply_quantum_gate(0, "H")
-        unimax_bridge_engine.apply_quantum_gate(0, "X")
-        rep = unimax_bridge_engine.measure_quantum_state(0)
-        self.assertEqual(rep.num_qubits, 64)
+        bridge = UnimaxSiliconBridge(num_qubits=2)
+        bridge.apply_quantum_gate(0, "H")
+        bridge.apply_quantum_gate(0, "X")
+        rep = bridge.measure_quantum_state(0)
+        self.assertEqual(rep.num_qubits, 2)
         self.assertGreater(rep.active_gates_applied, 0)
+        self.assertAlmostEqual(rep.measured_probability_1, 0.5, places=6)
 
-        vcd = unimax_bridge_engine.generate_vcd_waveform_trace(clock_cycles=4)
+        vcd = bridge.generate_vcd_waveform_trace(clock_cycles=4)
         self.assertIn("$timescale 1ns", vcd)
 
-        zeroize = unimax_bridge_engine.trigger_ouroboros_zeroize()
-        self.assertTrue(zeroize.hardware_killswitch_asserted)
-        self.assertTrue(zeroize.all_domains_zeroized)
+        zeroize = bridge.trigger_ouroboros_zeroize()
+        self.assertTrue(zeroize.zeroize_latch_asserted)
+        self.assertTrue(zeroize.zero_state_verified)
+        self.assertEqual(zeroize.qubits_zeroized, 2)
+        self.assertGreater(zeroize.landauer_energy_joules, 0.0)
 
     # 7. Nexus Mobile Mainframe Bridge
     def test_nexus_mobile_bridge_dispatch(self) -> None:

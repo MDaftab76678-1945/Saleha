@@ -25,28 +25,34 @@ from saleha.core.research.omni_arena_engine import (
 
 
 class TestOmniArenaEngine(unittest.TestCase):
-    def test_voice_arena_module_returns_the_documented_shape(self):
-        """Checks the module runs and returns its declared fields — not that
-        the numbers inside mean anything, since nothing here is measured."""
+    def test_voice_arena_module_returns_unmeasured_placeholders(self):
         mod = VoiceArenaModule()
         res = mod.synthesize_voice_stream("Pair programming with Saleha AI")
-        self.assertEqual(res.audio_sample_rate_hz, 48000)
-        self.assertIsInstance(res.elo_score, int)
-        self.assertIsInstance(res.first_packet_latency_ms, float)
+        self.assertIsNone(res.elo_score)
+        self.assertIsNone(res.audio_sample_rate_hz)
+        self.assertIsNone(res.first_packet_latency_ms)
+        self.assertIsNone(res.naturalness_mos)
+        self.assertFalse(res.is_measured)
+        self.assertEqual(res.transcript_paired, "Pair programming with Saleha AI")
 
-    def test_video_arena_module_returns_the_documented_shape(self):
+    def test_video_arena_module_returns_unmeasured_placeholders(self):
         mod = VideoArenaModule()
         res = mod.render_ui_walkthrough(
             "FastAPI Microservice Architecture", duration_sec=3.0)
-        self.assertEqual(res.fps, 60)
-        self.assertTrue(res.synchronized_audio)
-        self.assertIsInstance(res.elo_score, int)
+        self.assertIsNone(res.fps)
+        self.assertIsNone(res.synchronized_audio)
+        self.assertIsNone(res.elo_score)
+        self.assertIsNone(res.render_latency_sec)
+        self.assertFalse(res.is_measured)
 
-    def test_agentic_index_evaluator_returns_the_documented_shape(self):
+    def test_agentic_index_evaluator_returns_unmeasured_placeholders(self):
         evaluator = AgenticIndexEvaluator()
         res = evaluator.evaluate()
-        self.assertIsInstance(res.overall_agentic_score, float)
-        self.assertIsInstance(res.comparison_to_frontier, dict)
+        self.assertIsNone(res.overall_agentic_score)
+        self.assertIsNone(res.tool_calling_accuracy)
+        self.assertIsNone(res.dag_planning_depth)
+        self.assertEqual(res.comparison_to_frontier, {})
+        self.assertFalse(res.is_measured)
 
     def test_report_is_labelled_as_unmeasured(self):
         """

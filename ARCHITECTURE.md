@@ -21,7 +21,7 @@ regions.
 ## Top level
 
 <!-- saleha:generated:architecture-top-level -->
-    saleha/       1433   Python package -- the product
+    saleha/       1455   Python package -- the product
     apps/          325   TypeScript clients (4 apps)
     rust/          264   Rust workspace, 46 members
     souls/          52   SoulSpec persona packages
@@ -79,9 +79,9 @@ manifest.
 ## `saleha/` -- the Python package
 
 <!-- saleha:generated:architecture-saleha -->
-    tests/         581   The suite
-    core/          599   subpackages, the bulk of the system (generated count below)
-    cli/            68   Click CLI, TUI, REPL, dashboards
+    tests/         593   The suite
+    core/          608   subpackages, the bulk of the system (generated count below)
+    cli/            69   Click CLI, TUI, REPL, dashboards
     skills/         43   `agent_*.md` persona specs + a few .py skills
     specs/          43   Markdown specs PAIRED with skills/ (one per persona)
     server/         11   REST/SSE HTTP API

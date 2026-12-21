@@ -282,7 +282,7 @@ def _run_rvd_real_traces_bench() -> Dict[str, Any]:
         ("va1", "bad", "def solve(x): return x - 1"),
         ("va1", "good", "def solve(x): return (x) * (x)"),
         ("va2", "bad", "def solve(x): return 0"),
-        ("va2", "good", "def solve(x): y = x * x\n return y"),
+        ("va2", "good", "def solve(x):\n    y = x * x\n    return y"),
         ("va3", "bad", "def solve(x): return x * 3"),
         ("va3", "good", "def solve(x): return pow(x, 2)"),
     ]

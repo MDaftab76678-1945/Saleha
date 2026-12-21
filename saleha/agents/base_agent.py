@@ -58,8 +58,6 @@ class BaseAgent:
         else:
             self.router = None
         self.total_tokens_used = 0  # v1.2: agent-lifetime token accounting
-        # Sampling temperature for think(); None keeps the provider default.
-        # Was only ever set ad hoc via setattr/getattr.
         self.temperature: Optional[float] = kwargs.get("temperature")
         # Context window to run the model with (Ollama `num_ctx`); None keeps
         # the model's own. Smaller loads faster and keeps more of the model on
@@ -68,6 +66,10 @@ class BaseAgent:
         # guard trims against this window, so a prompt never overflows it
         # silently.
         self.context_window: Optional[int] = kwargs.get("context_window")
+        from saleha.core.platform.kv_flash_engine import RadixPrefixCache
+
+        self.radix_cache = RadixPrefixCache()
+        self.last_prefix_match: Dict[str, Any] = {}
 
         # Agent Personal Computer (AgentPC): Dedicated workspace, hardware sandbox & blackbox
         from saleha.core.sandbox.agent_pc import get_agent_pc
@@ -75,6 +77,26 @@ class BaseAgent:
             agent_role=self.role,
             base_dir=kwargs.get("pc_workspace_dir"),
         )
+
+    def _prepare_prefix_prompt(
+        self,
+        prompt: str,
+        unique_task_id: str,
+        previous_error_reflexion: Optional[str],
+    ) -> str:
+        """Keep invariant prefix at the head and place the unique task ID at the tail.
+
+        Placing a random UUID at index 0 invalidates 100% of prefix KV-cache blocks
+        across Ollama/llama.cpp calls; keeping the stable prefix first lets
+        Radix/prefix caching reuse earlier prompt blocks across repair rounds.
+        """
+        self.last_prefix_match = self.radix_cache.match_prefix(prompt)
+        self.radix_cache.insert(prompt)
+        full_prompt = prompt
+        if previous_error_reflexion:
+            full_prompt += f"\n\n[SALEHA SELF-HEALING INSTRUCTION]:\n{previous_error_reflexion}"
+        full_prompt += f"\n\n[UNIQUE TASK ID: {unique_task_id}]"
+        return full_prompt
 
     def _options(self) -> Optional[dict]:
         """Provider options this agent sets; None leaves every default."""
@@ -105,9 +127,7 @@ class BaseAgent:
             selected_model = self.model_preference
 
         unique_task_id = f"TASK-{uuid.uuid4().hex[:8]}-{self.task_counter}"
-        full_prompt = f"[UNIQUE TASK ID: {unique_task_id}]\n\n{prompt}"
-        if previous_error_reflexion:
-            full_prompt += f"\n\n[SALEHA SELF-HEALING INSTRUCTION]:\n{previous_error_reflexion}"
+        full_prompt = self._prepare_prefix_prompt(prompt, unique_task_id, previous_error_reflexion)
 
         # Context budget guard. Measured on this box: a 280 KB prompt to
         # qwen2.5-coder:3b returns success=True with the answer silently
@@ -202,9 +222,7 @@ class BaseAgent:
             selected_model = self.model_preference
 
         unique_task_id = f"TASK-{uuid.uuid4().hex[:8]}-{self.task_counter}"
-        full_prompt = f"[UNIQUE TASK ID: {unique_task_id}]\n\n{prompt}"
-        if previous_error_reflexion:
-            full_prompt += f"\n\n[SALEHA SELF-HEALING INSTRUCTION]:\n{previous_error_reflexion}"
+        full_prompt = self._prepare_prefix_prompt(prompt, unique_task_id, previous_error_reflexion)
 
         # Same context budget guard as think(): without it a long prompt is
         # silently truncated by the runtime and nothing downstream can tell

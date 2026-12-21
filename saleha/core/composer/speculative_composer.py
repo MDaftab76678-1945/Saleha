@@ -71,7 +71,9 @@ class ComposerTransactionResult:
     files_modified: List[str]
     diffs: List[SpeculativeFileDiff]
     blast_radius: BlastRadiusReport
-    verification_passed: bool
+    # None means no verification command was run (dry-run, no command, or commit failed).
+    verification_passed: Optional[bool] = None
+    verification_ran: bool = False
     verification_output: str = ""
     error_message: str = ""
     rolled_back: bool = False
@@ -319,7 +321,8 @@ class SpeculativeComposerEngine:
                 files_modified=list(staged_patches.keys()),
                 diffs=diffs,
                 blast_radius=blast,
-                verification_passed=False,
+                verification_passed=None,
+                verification_ran=False,
                 error_message="; ".join(ast_errors),
                 duration_ms=round(duration_ms, 2),
             )
@@ -339,21 +342,40 @@ class SpeculativeComposerEngine:
                     files_modified=list(staged_patches.keys()),
                     diffs=diffs,
                     blast_radius=blast,
-                    verification_passed=False,
+                    verification_passed=None,
+                    verification_ran=False,
                     error_message=backup_or_err,
                     duration_ms=round(duration_ms, 2),
                 )
 
             # Run test command
-            proc = subprocess.run(
-                verification_cmd,
-                shell=True,
-                cwd=self.root_dir,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                timeout=timeout_s,
-            )
+            try:
+                proc = subprocess.run(
+                    verification_cmd,
+                    shell=True,
+                    cwd=self.root_dir,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    timeout=timeout_s,
+                )
+            except subprocess.TimeoutExpired:
+                workspace.rollback_from_backup()
+                duration_ms = (time.perf_counter_ns() - start_ns) / 1_000_000
+                return ComposerTransactionResult(
+                    transaction_id=tx_id,
+                    success=False,
+                    applied_to_disk=False,
+                    files_modified=list(staged_patches.keys()),
+                    diffs=diffs,
+                    blast_radius=blast,
+                    verification_passed=False,
+                    verification_ran=True,
+                    verification_output="",
+                    error_message=f"Verification command timed out after {timeout_s}s; rolled back.",
+                    rolled_back=True,
+                    duration_ms=round(duration_ms, 2),
+                )
             verification_output = proc.stdout
             if proc.returncode != 0:
                 # Test failed! Autonomous rollback!
@@ -367,6 +389,7 @@ class SpeculativeComposerEngine:
                     diffs=diffs,
                     blast_radius=blast,
                     verification_passed=False,
+                    verification_ran=True,
                     verification_output=verification_output,
                     error_message=f"Verification command failed with exit code {proc.returncode}; rolled back.",
                     rolled_back=True,
@@ -382,6 +405,7 @@ class SpeculativeComposerEngine:
                 diffs=diffs,
                 blast_radius=blast,
                 verification_passed=True,
+                verification_ran=True,
                 verification_output=verification_output,
                 duration_ms=round(duration_ms, 2),
             )
@@ -396,8 +420,9 @@ class SpeculativeComposerEngine:
                 files_modified=list(staged_patches.keys()),
                 diffs=diffs,
                 blast_radius=blast,
-                verification_passed=True,
-                verification_output=verification_output,
+                verification_passed=None,
+                verification_ran=False,
+                verification_output="No verification command was run; files were applied unverified.",
                 error_message=backup_or_err if not disk_ok else "",
                 duration_ms=round(duration_ms, 2),
             )
@@ -410,7 +435,8 @@ class SpeculativeComposerEngine:
             files_modified=list(staged_patches.keys()),
             diffs=diffs,
             blast_radius=blast,
-            verification_passed=True,
-            verification_output="Dry-run preview mode (no disk mutation).",
+            verification_passed=None,
+            verification_ran=False,
+            verification_output="Dry-run preview mode (no disk mutation; verification command not run).",
             duration_ms=round(duration_ms, 2),
         )

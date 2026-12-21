@@ -29,6 +29,8 @@ class SheafCohomologyConsensus:
     """
 
     def __init__(self, prime: int = SHEAF_MOD_PRIME):
+        if not isinstance(prime, int) or isinstance(prime, bool) or prime <= 1:
+            raise ValueError("prime must be an integer greater than 1")
         self.prime = prime
 
     def verify_cech_differential(
@@ -66,7 +68,12 @@ class SheafCohomologyConsensus:
         disagree.
         """
         if len(pairwise_sections) < 1:
-            return {"synchronized": True, "cohomology_group": "H^1 = 0", "status": "NO_TRIPLETS"}
+            return {
+                "synchronized": None,
+                "cohomology_group": "UNKNOWN",
+                "status": "NO_TRIPLETS",
+                "split_brain_risk": "UNKNOWN (no reports)",
+            }
 
         all_converged = True
         total_triplet_checks = 0

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 class TopologyType(str, Enum):
@@ -42,8 +42,9 @@ class CandidatePath:
     designated_engines: List[str]
     estimated_tokens: int
     estimated_latency_ms: float
-    failure_risk: float  # 0.0 to 1.0
-    uncertainty: float   # 0.0 to 1.0
+    failure_risk: float  # 0.0 to 1.0; empirical when risk_measured else a prior
+    uncertainty: float   # 0.0 to 1.0; prior assumption, not measured
+    risk_measured: bool = False
 
 
 @dataclass
@@ -84,10 +85,26 @@ class DynamicTopologyRouter:
         gamma: float = 0.35,  # Failure risk weight (safety-first)
         delta: float = 0.25,  # Uncertainty reduction weight
     ) -> None:
+        if min(alpha, beta, gamma, delta) < 0:
+            raise ValueError("objective weights must be non-negative")
         self.alpha = alpha
         self.beta = beta
         self.gamma = gamma
         self.delta = delta
+        self._outcomes: Dict[str, List[bool]] = {}
+        self.min_risk_samples = 5
+
+    def record_outcome(self, path_name: str, succeeded: bool) -> None:
+        """Records a real run outcome for a routing path."""
+        self._outcomes.setdefault(path_name, []).append(bool(succeeded))
+
+    def observed_failure_risk(self, path_name: str) -> Optional[float]:
+        """Empirical failure rate, or None until min_risk_samples runs exist."""
+        runs = self._outcomes.get(path_name, [])
+        if len(runs) < self.min_risk_samples:
+            return None
+        failures = sum(1 for ok in runs if not ok)
+        return failures / len(runs)
 
     def compute_objective(self, path: CandidatePath) -> float:
         """Evaluates J(pi) = alpha * C + beta * L + gamma * R + delta * U."""
@@ -124,6 +141,8 @@ class DynamicTopologyRouter:
                 designated_engines=["qwen2.5-coder:3b", "pytest_runner"],
                 estimated_tokens=800,
                 estimated_latency_ms=450.0,
+                # Prior assumptions (unmeasured); replaced by observed outcomes
+                # once record_outcome() has enough samples for this path.
                 failure_risk=0.35 if complexity_hint > 0.4 else 0.05,
                 uncertainty=0.4 if complexity_hint > 0.4 else 0.1,
             )
@@ -137,7 +156,7 @@ class DynamicTopologyRouter:
                 designated_engines=["qwen3.5:4b", "z3_smt_solver", "lean4_kernel"],
                 estimated_tokens=3500,
                 estimated_latency_ms=1800.0,
-                failure_risk=0.04,  # Formally checked -> very low unverified failure risk
+                failure_risk=0.04,  # Prior assumption; NOT derived from measured runs
                 uncertainty=0.05,
             )
         )
@@ -160,6 +179,15 @@ class DynamicTopologyRouter:
                 uncertainty=0.02,
             )
         )
+
+        # Replace prior failure risk with measured risk where enough runs exist.
+        measured_paths: List[str] = []
+        for path in candidate_paths:
+            observed = self.observed_failure_risk(path.name)
+            if observed is not None:
+                path.failure_risk = observed
+                path.risk_measured = True
+                measured_paths.append(path.name)
 
         # Filter paths exceeding budget
         valid_paths = [p for p in candidate_paths if p.estimated_tokens <= token_budget_limit]
@@ -189,5 +217,12 @@ class DynamicTopologyRouter:
             estimated_tokens=best_path.estimated_tokens,
             estimated_latency_ms=best_path.estimated_latency_ms,
             explanation=explanation,
-            metadata={"candidate_count": len(candidate_paths), "complexity_hint": complexity_hint},
+            metadata={
+                "candidate_count": len(candidate_paths),
+                "complexity_hint": complexity_hint,
+                "risk_measured": best_path.risk_measured,
+                "measured_paths": measured_paths,
+                "latency_basis": "static_prior_not_measured",
+                "uncertainty_basis": "static_prior_not_measured",
+            },
         )

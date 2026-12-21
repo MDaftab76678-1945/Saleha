@@ -5,13 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from saleha.core import self_improve
+import saleha.core.loop.self_improve as self_improve
 from saleha.core.loop.self_improve import (
     SelfImproveResult,
     _clean_code_fence,
     _extract_public_api,
     _heal_test_source,
-    _prune_failing_tests,
     find_untested_module,
 )
 
@@ -121,22 +120,9 @@ def test_find_untested_module() -> None:
         assert not candidate.startswith("__")
 
 
-def test_prune_failing_tests() -> None:
-    code = """
-def test_passing_one():
-    assert 1 == 1
-
-def test_failing_one():
-    assert 1 == 2
-
-def test_passing_two():
-    assert True
-"""
-    pruned = _prune_failing_tests(code, ["test_failing_one"])
-    assert pruned is not None
-    assert "test_failing_one" not in pruned
-    assert "test_passing_one" in pruned
-    assert "test_passing_two" in pruned
+def test_failing_tests_are_never_pruned_to_force_a_green_run() -> None:
+    """The cycle must reject a failing candidate, not delete its failing tests."""
+    assert not hasattr(self_improve, "_prune_failing_tests")
 
 
 def _git(repo: str, *args: str) -> subprocess.CompletedProcess:

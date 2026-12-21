@@ -2,8 +2,8 @@
   "_comment": "Written by `saleha governance docs --apply`.",
   "documents": {
     "ARCHITECTURE.md": {
-      "version": "1.0.3",
-      "sha256": "2a57c3740ccdeae92622349739859ce8be0e82d4b463c0949ab12ab490d291e2",
+      "version": "1.0.4",
+      "sha256": "ee076ed5d362235246e119712e422f2a908c59d2e390cdedfe1623391fb706fe",
       "saleha_version": "2.6.0",
       "updated": "2026-12-21"
     },

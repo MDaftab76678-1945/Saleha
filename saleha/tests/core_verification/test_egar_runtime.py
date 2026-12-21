@@ -219,6 +219,22 @@ def test_dynamic_topology_router_selection() -> None:
     assert "z3_smt_solver" in plan_high.designated_engines
 
 
+def test_dynamic_topology_router_uses_measured_outcomes() -> None:
+    router = DynamicTopologyRouter()
+    first = router.route_task("fix_syntax_typo", task_type="code_fix", complexity_hint=0.1)
+    assert first.metadata["risk_measured"] is False
+    assert first.metadata["latency_basis"] == "static_prior_not_measured"
+    assert router.observed_failure_risk("fast_linear") is None
+
+    for _ in range(5):
+        router.record_outcome("fast_linear", succeeded=False)
+    assert router.observed_failure_risk("fast_linear") == 1.0
+    second = router.route_task("fix_syntax_typo", task_type="code_fix", complexity_hint=0.1)
+    assert "fast_linear" in second.metadata["measured_paths"]
+    assert second.metadata["risk_measured"] is False  # selected path itself is unmeasured
+    assert second.selected_path == "adversarial_bipartite"
+
+
 def test_autonomous_prover_egar_integration() -> None:
     prover = AutonomousConjectureProver()
     report = prover.run_conjecture_proving_campaign(

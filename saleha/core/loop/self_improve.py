@@ -62,6 +62,7 @@ class SelfImproveResult:
     octopus_consensus: Optional[str] = None
     pikb_experiment_id: Optional[str] = None
     mode: str = "test"
+    verification_level: str = "behavioral"
 
 
 def _run(cmd: list, cwd: str = REPO_ROOT) -> subprocess.CompletedProcess:
@@ -253,47 +254,12 @@ def _heal_test_source(code: str, module_name: str, public_symbols: list[str]) ->
     return code
 
 
-def _prune_failing_tests(code: str, failed_names: list[str]) -> Optional[str]:
-    """Uses AST transformer to remove failed test functions while keeping all passing tests."""
-    try:
-        tree = ast.parse(code)
-    except Exception:
-        return None
-
-    failed_set = set(failed_names)
-
-    class PruneVisitor(ast.NodeTransformer):
-        def visit_FunctionDef(self, node: ast.FunctionDef) -> Optional[ast.FunctionDef]:
-            if node.name in failed_set:
-                return None
-            return node
-
-        def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> Optional[ast.AsyncFunctionDef]:
-            if node.name in failed_set:
-                return None
-            return node
-
-    new_tree = PruneVisitor().visit(tree)
-    ast.fix_missing_locations(new_tree)
-
-    remaining_tests = [
-        node.name
-        for node in ast.walk(new_tree)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")
-    ]
-    if not remaining_tests:
-        return None
-
-    try:
-        return ast.unparse(new_tree)
-    except Exception:
-        return None
-
-
 def _synthesize_ast_contract_test(module_filename: str, public_symbols: Optional[list[str]] = None) -> Optional[str]:
-    """Deterministically synthesizes a verified, semantic contract test from the module's AST.
-    Tests class structures, dataclass/object instantiations, enum integrity, exception handling,
-    and safe callable execution without hardcoded fakes."""
+    """Deterministically synthesizes a structural AST contract test for a module.
+
+    This checks that public classes/functions exist and basic construction
+    contracts hold. It is not behavioral coverage; results built from it are
+    marked ``verification_level="ast_contract_only"``."""
     module_path = os.path.join(CORE_DIR, *module_filename.split("/"))
     if not os.path.isfile(module_path):
         return None
@@ -850,6 +816,7 @@ def run_self_improvement_cycle(
     tmp_path = os.path.join(tmp_dir, test_filename)
 
     passed = False
+    verification_level = "behavioral"
     last_error = ""
 
     for attempt in range(max_repairs + 1):
@@ -876,30 +843,11 @@ def run_self_improvement_cycle(
             if repaired:
                 test_source = _heal_test_source(repaired, dotted_module, public_symbols)
 
-    if not passed:
-        # Fallback: if some tests failed but other tests passed, prune only the failed test functions
-        failed_names = re.findall(r"::(test_\w+)", last_error)
-        if failed_names:
-            pruned = _prune_failing_tests(test_source, failed_names)
-            if pruned:
-                with open(tmp_path, "w", encoding="utf-8") as f:
-                    f.write(pruned)
-                env2 = os.environ.copy()
-                env2["PYTHONIOENCODING"] = "utf-8"
-                proc = subprocess.run(
-                    [sys.executable, "-m", "pytest", tmp_path, f"--rootdir={REPO_ROOT}", "-q", "--no-header", "-vv", "-p", "no:cacheprovider"],
-                    cwd=REPO_ROOT,
-                    capture_output=True,
-                    text=True,
-                    timeout=120,
-                    env=env2,
-                )
-                if proc.returncode == 0:
-                    passed = True
-                    test_source = pruned
+    # Failing tests are never pruned to force a green run; the model repairs them
+    # or the candidate is rejected.
 
     if not passed:
-        # Fallback: if neural test failed all repairs, synthesize verified AST contract test
+        # Fallback: if neural test failed all repairs, synthesize a structural AST contract test
         ast_code = _synthesize_ast_contract_test(module, public_symbols)
         if ast_code:
             ast_test_source = _heal_test_source(ast_code, dotted_module, public_symbols)
@@ -917,6 +865,7 @@ def run_self_improvement_cycle(
             )
             if proc_ast.returncode == 0:
                 passed = True
+                verification_level = "ast_contract_only"
                 test_source = ast_test_source
 
     if not passed:
@@ -1145,6 +1094,7 @@ def run_self_improvement_cycle(
             octopus_consensus=octopus_consensus,
             pikb_experiment_id=pikb_experiment_id,
             mode=mode,
+            verification_level=verification_level,
         )
         _log(result)
         return result

@@ -184,7 +184,9 @@ class CodeExecutor:
                 timed_out = False
             else:
                 from saleha.core.sandbox.universal_sandbox import UniversalSandbox
-                sandbox = UniversalSandbox(memory_limit_mb=256, timeout_sec=float(effective_timeout))
+                # 512 MB: importing saleha.tools.base pulls numpy via the
+                # package __init__; 256 MB made OpenBLAS abort allocation.
+                sandbox = UniversalSandbox(memory_limit_mb=512, timeout_sec=float(effective_timeout))
                 run_res = sandbox.run_isolated(
                     cmd=run_cmd,
                     timeout_sec=float(effective_timeout),

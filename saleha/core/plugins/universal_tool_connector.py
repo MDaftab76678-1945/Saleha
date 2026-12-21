@@ -1,17 +1,18 @@
-"""Saleha Core: Universal Hack-Proof Tool & Software Connector Gateway.
+"""Saleha Core: Universal Tool & Software Connector Gateway.
 
-Enables Saleha to connect to ANY tool, service, database, or software technology:
-1. Multi-Protocol Ingestion:
-   - MCP (Model Context Protocol stdio/JSON-RPC 2.0)
-   - REST / OpenAPI specifications
-   - Native System CLI binaries
-   - Sandboxed Python plugins
-2. Hack-Proof Zero-Trust Security Pipeline:
-   - Cryptographic OBO (On-Behalf-Of) Token Attenuation & HMAC Verification
-   - Interprocedural Taint & Injection Firewall (CWE-78, CWE-22, CWE-89, Prompt Injection)
-   - Default-Deny Capability Boundary & Invariant I-01 / I-05 Enforcement
-   - Air-Gapped Sandboxed Subprocess Isolation with CPU / RAM limits and timeouts
-   - Append-Only SHA-256 Merkle Provenance Ledger for tamper-proof audit trails
+Connects Saleha to external tools through a zero-trust gate:
+1. Protocol support:
+   - Native System CLI binaries (real subprocess, shell=False)
+   - Sandboxed Python callables (real in-process call)
+   - MCP stdio JSON-RPC 2.0 (one request per call over the configured process)
+   - REST / OpenAPI (real HTTP request when the tool policy allows network)
+2. Security pipeline:
+   - HMAC-signed OBO (On-Behalf-Of) capability tokens
+   - Static taint & injection screen (CWE-78, CWE-22, CWE-89, prompt override)
+   - Default-deny capability boundary
+   - Subprocess isolation with timeouts
+   - Append-only audit ledger with a SHA-256 integrity digest per execution
+     (an integrity hash, not an authenticated signature)
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ import json
 import re
 import subprocess
 import time
+import urllib.error
+import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
@@ -71,7 +74,11 @@ class UniversalToolDescriptor:
 
 @dataclass
 class ToolExecutionResult:
-    """Cryptographically proven outcome of a tool execution."""
+    """Outcome of a tool execution.
+
+    ``crypto_proof_hash`` is a SHA-256 integrity digest of the execution
+    record; it is not a keyed signature and proves nothing about the caller.
+    """
     execution_id: str
     tool_name: str
     protocol: ToolProtocol
@@ -83,6 +90,7 @@ class ToolExecutionResult:
     duration_ms: float = 0.0
     crypto_proof_hash: str = ""
     error_message: str = ""
+    proof_kind: str = "sha256_integrity_hash"
 
 
 class HackProofInjectionFirewall:
@@ -378,19 +386,67 @@ class UniversalHackProofToolGateway:
                 exec_success = proc.returncode == 0
 
             elif tool.protocol == ToolProtocol.MCP_STDIO:
-                # Simulates standard JSON-RPC 2.0 dispatch
+                if not tool.cli_command:
+                    raise ValueError(f"No MCP stdio command configured for tool '{tool_name}'")
                 req = {
                     "jsonrpc": "2.0",
                     "id": exec_id,
                     "method": arguments.get("method", "tools/call"),
                     "params": arguments.get("params", {}),
                 }
-                output_data = {"result": f"MCP stdio bridge executed {arguments.get('method')}", "request": req}
-                exec_success = True
+                proc = subprocess.run(
+                    tool.cli_command,
+                    input=json.dumps(req) + "\n",
+                    capture_output=True,
+                    text=True,
+                    timeout=tool.security_policy.max_timeout_s,
+                    shell=False,
+                )
+                if proc.returncode != 0:
+                    raise RuntimeError(
+                        f"MCP server exited with code {proc.returncode}: {proc.stderr[:200]}"
+                    )
+                response_lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+                if not response_lines:
+                    raise RuntimeError("MCP server returned no response on stdout")
+                try:
+                    parsed = json.loads(response_lines[-1])
+                except ValueError as exc:
+                    raise RuntimeError(
+                        f"MCP server returned non-JSON response: {response_lines[-1][:200]}"
+                    ) from exc
+                output_data = {"response": parsed}
+                exec_success = isinstance(parsed, dict) and "error" not in parsed
 
             elif tool.protocol == ToolProtocol.REST_OPENAPI:
-                output_data = {"endpoint": tool.endpoint_url, "status": "Simulated OpenAPI dispatch"}
-                exec_success = True
+                if not tool.endpoint_url:
+                    raise ValueError(f"No endpoint_url configured for tool '{tool_name}'")
+                if not tool.security_policy.allow_network:
+                    raise PermissionError(
+                        "Network access is denied by the tool security policy (allow_network=False)"
+                    )
+                body = json.dumps(arguments).encode("utf-8")
+                http_req = urllib.request.Request(
+                    tool.endpoint_url,
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(
+                        http_req, timeout=tool.security_policy.max_timeout_s
+                    ) as http_resp:
+                        raw_body = http_resp.read().decode("utf-8", errors="replace")
+                        status_code = http_resp.status
+                except urllib.error.HTTPError as exc:
+                    raw_body = exc.read().decode("utf-8", errors="replace")
+                    status_code = exc.code
+                try:
+                    parsed_body: Any = json.loads(raw_body) if raw_body else None
+                except ValueError:
+                    parsed_body = raw_body
+                output_data = {"status_code": status_code, "body": parsed_body}
+                exec_success = 200 <= status_code < 300
 
         except subprocess.TimeoutExpired:
             error_msg = f"Execution timed out after {tool.security_policy.max_timeout_s} seconds."
@@ -401,8 +457,12 @@ class UniversalHackProofToolGateway:
 
         duration_ms = (time.perf_counter_ns() - start_ns) / 1_000_000
 
-        # 4. Cryptographic Proof of Execution Hash (SHA-256)
-        proof_payload = f"{exec_id}:{tool_name}:{json.dumps(arguments, sort_keys=True)}:{str(output_data)}:{exec_success}"
+        # 4. Integrity digest of the execution record (SHA-256; not a signature)
+        proof_payload = (
+            f"{exec_id}:{tool_name}:"
+            f"{json.dumps(arguments, sort_keys=True, default=str)}:"
+            f"{str(output_data)}:{exec_success}"
+        )
         proof_hash = hashlib.sha256(proof_payload.encode("utf-8")).hexdigest()
 
         self._record_audit(exec_id, tool_name, arguments, output_data, exec_success, [])
@@ -413,7 +473,7 @@ class UniversalHackProofToolGateway:
             protocol=tool.protocol,
             success=exec_success,
             output=output_data,
-            taint_checked=True,
+            taint_checked=tool.security_policy.enforce_taint_check,
             taint_violations=[],
             quarantined=False,
             duration_ms=round(duration_ms, 2),

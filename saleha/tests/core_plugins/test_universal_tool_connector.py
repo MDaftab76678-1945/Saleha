@@ -111,3 +111,78 @@ def test_cli_connect_tool_test_injection() -> None:
     for item in data:
         assert item["blocked"] is True
         assert len(item["violations"]) > 0
+
+
+def test_mcp_stdio_dispatch_uses_a_real_subprocess() -> None:
+    import sys
+
+    gw = UniversalHackProofToolGateway(master_secret="test_master_secret")
+    server = (
+        "import json, sys; "
+        "req = json.loads(sys.stdin.readline()); "
+        "print(json.dumps({'jsonrpc': '2.0', 'id': req['id'], "
+        "'result': {'method': req.get('method'), 'params': req.get('params')}}))"
+    )
+    gw.connect_mcp_server(
+        name="local_mcp",
+        description="Echo MCP server",
+        command=sys.executable,
+        args=["-c", server],
+    )
+    token = gw.issue_capability_token("agent_01", {"mcp_execute"})
+    res = gw.execute_tool(
+        "local_mcp",
+        {"method": "tools/call", "params": {"value": 7}},
+        capability_token=token,
+    )
+    assert res.success is True
+    assert res.output["response"]["result"] == {"method": "tools/call", "params": {"value": 7}}
+    assert res.proof_kind == "sha256_integrity_hash"
+
+
+def test_rest_dispatch_without_network_permission_fails_loudly() -> None:
+    from saleha.core.plugins.universal_tool_connector import (
+        ToolProtocol,
+        ToolSecurityPolicy,
+        UniversalToolDescriptor,
+    )
+
+    gw = UniversalHackProofToolGateway(master_secret="test_master_secret")
+    gw.register_tool(
+        UniversalToolDescriptor(
+            name="blocked_rest",
+            protocol=ToolProtocol.REST_OPENAPI,
+            description="No network allowed",
+            parameters_schema={"type": "object"},
+            security_policy=ToolSecurityPolicy(required_capabilities=set(), allow_network=False),
+            endpoint_url="http://127.0.0.1:9/never",
+        )
+    )
+    res = gw.execute_tool("blocked_rest", {"q": 1})
+    assert res.success is False
+    assert "denied by the tool security policy" in res.error_message
+
+
+def test_taint_checked_flag_reflects_whether_the_check_ran() -> None:
+    from saleha.core.plugins.universal_tool_connector import (
+        ToolProtocol,
+        ToolSecurityPolicy,
+        UniversalToolDescriptor,
+    )
+
+    gw = UniversalHackProofToolGateway(master_secret="test_master_secret")
+    gw.register_tool(
+        UniversalToolDescriptor(
+            name="unchecked_tool",
+            protocol=ToolProtocol.PYTHON_CALLABLE,
+            description="Check disabled",
+            parameters_schema={"type": "object"},
+            security_policy=ToolSecurityPolicy(
+                required_capabilities=set(), enforce_taint_check=False
+            ),
+            handler=lambda args: {"ok": True},
+        )
+    )
+    res = gw.execute_tool("unchecked_tool", {"msg": "test; rm -rf /"})
+    assert res.success is True
+    assert res.taint_checked is False

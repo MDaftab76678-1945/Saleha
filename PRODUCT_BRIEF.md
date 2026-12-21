@@ -19,7 +19,7 @@ This brief describes the product as it exists in the codebase, not a target stat
   2. **Breadth of tooling in one codebase** — codebase indexing/patching, sandboxed execution, a static security scanner, RAG/memory, and a persona ("souls") system are all implemented and testable in the same package, rather than requiring separate plugins.
   3. **A real (if young) multi-surface story** — a CLI/TUI, a REST/SSE server, a Next.js web client, and a Tauri desktop client that all share the same Python backend.
   4. **Souls persona system** — versioned, schema-validated persona packages (`souls/*/soul.json`) that let a team give agents a consistent voice, temperature/tool profile, and set of stylistic constraints — a genuinely useful and unusual feature among comparable tools.
-  5. **Zero-leak local secret vault** — `saleha/core/security/vault.py` stores API keys and other secrets in a locally encrypted store (PBKDF2-HMAC-SHA256), so credentials used by the agent never need to leave the machine.
+  5. **Local encrypted secret vault** — `saleha/core/security/vault.py` stores API keys and other secrets in a local store encrypted with PBKDF2-HMAC-SHA256 and an HMAC-SHA256 stream cipher (not AES). Without `SALEHA_VAULT_PASSPHRASE` set it falls back to a constant default passphrase from source, so set a real passphrase for anything that matters. This is local storage, not a "zero-leak" guarantee.
 
 We do not currently have a distributed/Byzantine-fault-tolerant swarm, formally verified code generation, or a hyperbolic-manifold reasoning system as shipped, working differentiators — see [ARCHITECTURE.md](ARCHITECTURE.md) for what the "swarm"/"consensus"/"formal verification" modules actually do versus their naming.
 
@@ -52,8 +52,8 @@ Rather than an unverifiable checklist, here's what the codebase actually enforce
 
 1. **Tests:** `PYTHONIOENCODING=utf-8 python -m pytest saleha/tests/ -q` — run it for the current count and pass/fail status.
 2. **Static security scanning:** `saleha sast` runs AST-based checks (unsafe `shell=True`, bare `except`, hardcoded secrets, string-built SQL) via `saleha/core/verification/security_scanner.py`.
-3. **Sandboxed execution:** generated/untrusted code runs through `saleha/core/harness/sandbox_runner.py` (subprocess, resource-limited) or `saleha/core/sandbox/docker_sandbox.py` (containerized), not directly on the host.
+3. **Sandboxed execution:** generated/untrusted code runs through `saleha/core/harness/code_executor.py`, `saleha/core/harness/sandbox_runner.py` or the hardened sandbox. `SALEHA_SANDBOX=auto` (default) uses a resource-limited local subprocess (Windows Job Objects / POSIX rlimits) with sanitized environment variables; Docker is opt-in with `SALEHA_SANDBOX=docker` or required with `require-docker`. Code still executes on the host machine or its temp directory unless Docker is active.
 4. **Human approval gate:** `saleha/core/harness/approval_gate.py`/`saleha/core/sandbox/execution_policy.py` can require confirmation before risky operations.
-5. **Audit trail:** `saleha/core/telemetry/audit_log.py` + `saleha/core/security/merkle_provenance.py` keep a hash-chained log of actions, verifiable with `saleha merkle-audit`.
+5. **Audit trails:** `saleha/core/telemetry/audit_log.py` appends JSONL records of code-execution attempts (rotated, not hash-chained). `saleha/core/security/merkle_provenance.py` is an in-memory Merkle ledger populated only by swarm stages in the current process; `saleha merkle-audit` verifies that in-process ledger, not the audit log on disk.
 
 Claims like "WCAG 2.1 AA across all UI primitives," "sub-100μs execution," or "zero OWASP vulnerabilities" are not backed by any test, lint rule, or benchmark in this repository and have been removed. If accessibility/perf/security budgets are adopted, they should be tied to an actual CI check before being stated here again.

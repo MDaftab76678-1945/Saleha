@@ -60,11 +60,14 @@ class SingularityEndpointsTests(unittest.TestCase):
         self.assertIn("$timescale 1ns", vcd_res["vcd_trace"])
 
         gate_res = self._post("/api/unimax/gate", {"qubit_id": 0, "gate": "H"})
-        self.assertEqual(gate_res["num_qubits"], 64)
+        self.assertEqual(gate_res["num_qubits"], 8)
         self.assertIn("fidelity", gate_res)
+        self.assertAlmostEqual(gate_res["probability_1"], 0.5, places=6)
 
         zeroize_res = self._post("/api/unimax/zeroize", {})
-        self.assertTrue(zeroize_res["hardware_killswitch_asserted"])
+        self.assertTrue(zeroize_res["zeroize_latch_asserted"])
+        self.assertTrue(zeroize_res["zero_state_verified"])
+        self.assertGreater(zeroize_res["landauer_energy_joules"], 0.0)
 
     # 2. Sentinel-RS Endpoint
     def test_sentinel_rs_endpoint(self) -> None:
@@ -99,6 +102,7 @@ class SingularityEndpointsTests(unittest.TestCase):
             "is_ast_valid": True
         })
         self.assertEqual(settle_res["status"], "BOND_RELEASED_VERIFIED")
+        self.assertTrue(settle_res["ast_valid"])
 
     # 5. Vision, Voice, Mobile, and IoT Endpoints
     def test_vision_voice_mobile_iot_endpoints(self) -> None:

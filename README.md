@@ -28,6 +28,7 @@ the roadmap, and how the pieces fit is in
 - [Quickstart](#quickstart)
 - [CLI command reference](#cli-command-reference-selected)
 - [Client apps](#client-apps)
+- [Documentation](#documentation)
 - [Tests](#tests)
 - [Project honesty](#project-honesty)
 - [License](#license)
@@ -224,7 +225,7 @@ Run `saleha --help` for the full, current list. Core workflow commands:
 | `saleha rag "<question>"` | Retrieval-augmented question answering over the repo. |
 | `saleha consensus` | Inspect the in-process voting module's validator / proposal state. |
 | `saleha constitutional-check <path>` | Rule-based `constitutional_guard` code audit. |
-| `saleha merkle-audit` / `saleha merkle-leaves` | Verify / list the audit log's hash chain. |
+| `saleha merkle-audit` / `saleha merkle-leaves` | Verify / list the in-memory Merkle provenance ledger populated by swarm runs in the same process (not persisted). |
 | `saleha soul list` / `saleha soul use <name>` | List and activate a persona from `souls/`. |
 | `saleha serve` / `saleha sidecar` | Start the local REST/SSE web server. |
 | `saleha status` / `saleha doctor` | Environment and dependency diagnostics. |
@@ -266,6 +267,19 @@ live-model debate, an `npm install` — each gated behind an env flag
 verified to pass when enabled. `saleha/tests/conftest.py` sets
 `SALEHA_TEST_MODE=1` for the run so nothing reaches a real model by accident.
 Results vary slightly by environment; run the suite locally for current status.
+
+---
+
+## Documentation
+
+- [Architecture](ARCHITECTURE.md) -- system map and generated public API counts.
+- [CLI reference](docs/CLI_REFERENCE.md) -- generated command reference.
+- [Governance](docs/GOVERNANCE.md) and [Security model](docs/SECURITY_MODEL.md) -- verification and safety rules.
+- [AIEP architecture spec](docs/AIEP_ARCHITECTURE_SPEC_v0.1.md) -- local multi-engine verification substrate.
+- [COSMIC-REA architecture spec](docs/COSMIC_REA_ARCHITECTURE_SPEC_v1.0.md) -- RSI and verification engine contracts.
+- [Master engineering ledger v0.2](docs/MASTER_ENGINEERING_LEDGER_v0.2.md) -- workstream status and open gaps.
+- [Agent profiles](docs/AGENT_PROFILES.md), [MCP spec](docs/MCP_SPEC.md), [ENRI foundational theory](docs/ENRI_FOUNDATIONAL_THEORY_v1.0.md), and [Tutorials](docs/TUTORIALS.md).
+- [Audit ledger](NOTEBOOK_IMPORT.md) -- every audit pass with its reproducing probe.
 
 ---
 

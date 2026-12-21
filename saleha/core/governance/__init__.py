@@ -14,6 +14,8 @@ Every improvement here is gated on a measurement Saleha cannot author itself:
   raises measured recall without adding false positives, and only on a branch.
 - ``doc_sync``         -- regenerates marked doc regions from code, flags stale
   claims, versions each managed document.
+- ``maintain``         -- one pass: regenerate docs, run controls, lower
+  improved ratchet baselines, optionally invoke the verified improver.
 - ``versioning``       -- SemVer bump and changelog from real commits.
 
 Submodules are imported directly; this package imports nothing eagerly.

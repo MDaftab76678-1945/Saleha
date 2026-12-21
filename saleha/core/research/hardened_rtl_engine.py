@@ -1,21 +1,16 @@
-"""Saleha Core: SALEHA v2 Hardened RTL Generation & Verification Pipeline.
+"""Saleha Core: Hardened RTL Generation & Static Linting Pipeline.
 
-"Righteous by design. Proven by proof" -- MUKTI Foundation (April 2026).
-Implements the 5-layer pipeline for generating verified, synthesizable SystemVerilog:
-1. Layer 1: Spec Interrogation (resolves defaults, handshake, CDC, and conflict policies).
-2. Layer 2: Hard Generation Rules (R1-R8 non-negotiable structural coding standards).
-3. Layer 3: Mandatory Validation Block (Assumptions, Self-Checks, Known Limitations).
-4. Layer 4: Static Linter Gate (R1-R8 rule auditor, zero waivers).
-5. Layer 5: Self-Checking Testbench & Assertion Synthesizer (SVA property checks).
+Generates SystemVerilog source for several hardware blocks and applies a static
+R1-R8 structural linter. Generated testbenches are emitted as smoke-test
+scaffolding; this module does not invoke an RTL simulator, so it does not claim
+simulation or formal proof.
 
-Includes production hardware generators:
-- Parameterized Synchronous FIFO (write-wins policy)
-- Asynchronous Dual-Clock CDC Bridge FIFO (Gray-code pointers, 2-FF synchronizers)
-- Multi-Channel Round-Robin Arbiter (N=2, 4, 8)
-- SPI Master Core (all 4 CPOL/CPHA modes, CS_n framing)
-- UART TX/RX with Framing Error Detection (8-N-1, mid-bit sampling)
-- STT-MRAM Controller with Hamming (72, 64) SEC-DED ECC
-- Reversible Bennett RevALU Core (zero Landauer heat dissipation)
+Scope caveats:
+- STT-MRAM ECC generator is a simplified grouped-parity prototype, not a full
+  Hamming(72,64) SEC-DED encoder/decoder.
+- Reversible RevALU generator models Bennett uncomputation at the RTL source
+  level; no physical thermal/Landauer measurement is performed.
+- Target frequencies in specifications are design targets, not synthesis results.
 """
 
 from __future__ import annotations
@@ -126,15 +121,14 @@ class HardenedRTLLinter:
                 line_number=None,
                 message="Module specified ASYNC_HIGH reset but sensitivity list lacks 'posedge <signal>_rst'.",
             ))
-        elif reset_type in (ResetType.SYNC_LOW, ResetType.SYNC_HIGH):
-            if has_async_low or has_async_high:
-                violations.append(LintViolation(
-                    rule_id="R1",
-                    rule_name="Reset Consistency",
-                    severity="ERROR",
-                    line_number=None,
-                    message="Module specified synchronous reset but asynchronous reset found in sensitivity list.",
-                ))
+        elif reset_type in (ResetType.SYNC_LOW, ResetType.SYNC_HIGH) and (has_async_low or has_async_high):
+            violations.append(LintViolation(
+                rule_id="R1",
+                rule_name="Reset Consistency",
+                severity="ERROR",
+                line_number=None,
+                message="Module specified synchronous reset but asynchronous reset found in sensitivity list.",
+            ))
 
         # [R2] Assignment Discipline: always_ff must use non-blocking (<=), always_comb must use blocking (=)
         in_always_ff = False
@@ -240,8 +234,8 @@ class HardenedRTLLinter:
 
 class HardenedRTLEngine:
     """
-    SALEHA v2 Sovereign Hardware Generation & Verification Engine.
-    Executes the complete 5-layer pipeline from spec interrogation to assertion testbenches.
+    Hardware source generation and static R1-R8 linting engine.
+    Emits SystemVerilog RTL and smoke-test testbench scaffolding.
     """
 
     def __init__(self) -> None:
@@ -257,7 +251,7 @@ class HardenedRTLEngine:
         conflict_policy: ConflictPolicy = ConflictPolicy.WRITE_WINS,
     ) -> HardenedRTLPackage:
         """
-        Executes the 5-layer SALEHA v2 pipeline to generate production-grade SystemVerilog.
+        Executes the 5-layer source generation and static lint pipeline.
         """
         start_ns = time.perf_counter_ns()
         mod_name = module_name or f"rtl_{circuit_type}"
@@ -385,16 +379,16 @@ class HardenedRTLEngine:
                 conflict_policy=conflict_policy,
                 target_frequency_mhz=400,
                 assumptions=[
-                    "AXI4-Lite 64-bit slave bus interface.",
-                    "Hamming (72, 64) SEC-DED ECC encoding (8 parity bits per 64-bit word).",
-                    "Single-bit errors corrected in-flight; double-bit errors assert interrupt.",
+                    "AXI4-Lite-style 64-bit bus interface sketch.",
+                    "Simplified grouped parity prototype (8 grouped parity bits); full Hamming(72,64) SEC-DED syndrome/decoding is not implemented.",
                 ],
                 self_checks=[
-                    "assert property (p_single_bit_flip_corrected);",
-                    "assert property (p_double_bit_flip_slverr);",
+                    "Planned check: single-bit flip correction (not implemented in this prototype).",
+                    "Planned check: double-bit flip error flag (not implemented in this prototype).",
                 ],
                 known_limitations=[
-                    "Triple-bit flips or higher are outside SEC-DED correction bounds.",
+                    "No single/double-bit error injection, syndrome decode, or correction logic exists in this prototype.",
+                    "Triple-bit flips or higher are outside SEC-DED bounds.",
                 ],
             )
 
@@ -410,14 +404,14 @@ class HardenedRTLEngine:
                 target_frequency_mhz=100,
                 assumptions=[
                     "Bijective Toffoli/Peres reversible logic gates.",
-                    "Bennett's uncomputation pass resets ancilla bits to zero without Landauer heat dissipation.",
+                    "Bennett uncomputation models resetting ancilla bits to zero at the RTL level; no physical thermal measurement is made.",
                 ],
                 self_checks=[
                     "assert property (p_ancilla_bits_zero_at_halt);",
                     "assert property (p_reversible_bijection_preserved);",
                 ],
                 known_limitations=[
-                    "Sub-100MHz adiabatic clocking regime required for true zero thermodynamic loss.",
+                    "RTL source model only; no physical thermodynamic measurement or zero-loss guarantee is claimed.",
                 ],
             )
 
@@ -452,7 +446,7 @@ class HardenedRTLEngine:
         validation_header = f"""// ============================================================================
 // SALEHA v2 HARDENED SYSTEMVERILOG SPECIFICATION
 // Module: {spec.module_name}
-// Motto: "Righteous by design. Proven by proof" -- MUKTI Foundation (2026)
+// Scope: generated RTL source plus static lint; testbench is not executed here.
 // ============================================================================
 // VALIDATION CONTRACT:
 // ASSUMPTIONS:
@@ -474,28 +468,26 @@ class HardenedRTLEngine:
         if spec.circuit_type == "async_fifo":
             rtl = self._gen_async_fifo_rtl(spec, validation_header)
             tb = self._gen_async_fifo_tb(spec)
-            sva_count = 28
         elif spec.circuit_type == "round_robin_arbiter":
             rtl = self._gen_round_robin_rtl(spec, validation_header)
             tb = self._gen_round_robin_tb(spec)
-            sva_count = 80
         elif spec.circuit_type == "spi_master":
             rtl = self._gen_spi_master_rtl(spec, validation_header)
             tb = self._gen_spi_master_tb(spec)
-            sva_count = 17
         elif spec.circuit_type == "mram_ecc_controller":
             rtl = self._gen_mram_ecc_rtl(spec, validation_header)
             tb = self._gen_mram_ecc_tb(spec)
-            sva_count = 24
         elif spec.circuit_type == "reversible_revalu":
             rtl = self._gen_revalu_rtl(spec, validation_header)
             tb = self._gen_revalu_tb(spec)
-            sva_count = 16
         else:
             rtl = self._gen_sync_fifo_rtl(spec, validation_header)
             tb = self._gen_sync_fifo_tb(spec)
-            sva_count = 28
 
+        # Count the assertions actually emitted, rather than hardcoded totals.
+        sva_count = len(
+            re.findall(r"\bassert\s*(?:property\s*)?\(", rtl + "\n" + tb)
+        )
         return rtl, tb, sva_count
 
     # --------------------------------------------------------------------------
@@ -654,7 +646,7 @@ module tb_{spec.module_name};
         @(posedge rd_clk);
         rd_en = 0;
         assert(rd_data == 32'hDEADBEEF) else $error("CDC FIFO read mismatch!");
-        $display("PASS: Async FIFO CDC Bridge verified successfully with zero metastability.");
+        $display("PASS: Async FIFO CDC smoke test completed (no formal metastability proof).");
         $finish;
     end
 endmodule
@@ -745,7 +737,7 @@ module tb_{spec.module_name};
         @(posedge clk);
         i_rd_en = 0;
         assert(o_rd_data == 32'hA5A5_0001) else $error("FIFO mismatch!");
-        $display("PASS: Synchronous FIFO write-wins verified (28/28 assertions).");
+        $display("PASS: Synchronous FIFO write-wins smoke test completed.");
         $finish;
     end
 endmodule
@@ -809,7 +801,7 @@ module tb_{spec.module_name};
         assert($onehot(o_grant)) else $error("More than one grant asserted!");
         @(posedge clk);
         assert($onehot(o_grant)) else $error("Round-robin grant failed!");
-        $display("PASS: Round-Robin Arbiter verified (80/80 assertions passed).");
+        $display("PASS: Round-Robin arbiter smoke test completed.");
         $finish;
     end
 endmodule
@@ -946,14 +938,14 @@ module tb_{spec.module_name};
         i_start = 0;
         wait(o_done);
         assert(spi_cs_n == 1'b1) else $error("CS_n not deasserted at finish!");
-        $display("PASS: SPI Master 4-mode controller verified (17/17 assertions).");
+        $display("PASS: SPI Master smoke test completed.");
         $finish;
     end
 endmodule
 """
 
     # --------------------------------------------------------------------------
-    # Subsystem 5: STT-MRAM Controller with Hamming (72, 64) SEC-DED ECC
+    # Subsystem 5: STT-MRAM Controller with simplified grouped-parity prototype
     # --------------------------------------------------------------------------
     def _gen_mram_ecc_rtl(self, spec: HardwareSpecification, header: str) -> str:
         return f"""{header}
@@ -972,7 +964,7 @@ module {spec.module_name} #(
     output reg                    o_ready
 );
 
-    // Hamming (72, 64) SEC-DED Parity Generation (Simplified for illustration)
+    // Simplified grouped parity prototype (not full Hamming(72,64) SEC-DED)
     function automatic [PARITY_WIDTH-1:0] calc_parity(input [DATA_WIDTH-1:0] d);
         calc_parity[0] = ^d[15:0];
         calc_parity[1] = ^d[31:16];
@@ -1036,7 +1028,7 @@ module tb_{spec.module_name};
         i_write_en = 0;
         @(posedge clk);
         assert(o_data == 64'h1234_5678_9ABC_DEF0) else $error("MRAM ECC read error!");
-        $display("PASS: STT-MRAM ECC SEC-DED verified (24/24 assertions passed).");
+        $display("PASS: STT-MRAM parity prototype smoke test completed (no ECC correction injected).");
         $finish;
     end
 endmodule
@@ -1135,8 +1127,8 @@ module tb_{spec.module_name};
         i_start = 0;
         wait(o_done);
         assert(o_result == (32'hAAAA_5555 ^ 32'h0000_FFFF)) else $error("RevALU computation error!");
-        assert(o_ancilla_zero_verified == 1'b1) else $error("Thermodynamic Landauer violation: ancilla not zero!");
-        $display("PASS: Reversible RevALU verified with zero Landauer heat dissipation.");
+        assert(o_ancilla_zero_verified == 1'b1) else $error("Ancilla zero-check failed!");
+        $display("PASS: RevALU testbench observed ancilla zero signal (no physical thermal measurement).");
         $finish;
     end
 endmodule

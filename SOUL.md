@@ -39,7 +39,7 @@ A change is not "done" because it looks right; it's done when the relevant tests
 
 ### 5. Explainable actions
 
-Actions should be traceable: `saleha/core/telemetry/audit_log.py` and `saleha/core/security/merkle_provenance.py` keep a hash-chained record of what was done, and `saleha merkle-audit` can verify that chain hasn't been tampered with. Where a decision involves the voting/consensus modules (`saleha/core/swarm/swarm_consensus.py`, `saleha/core/swarm/quadratic_voting.py`), the reasoning behind a vote should be recorded, not just the outcome.
+Actions should be traceable: `saleha/core/telemetry/audit_log.py` appends JSONL records of code-execution attempts (not hash-chained), and `saleha/core/security/merkle_provenance.py` records SHA-256 Merkle leaves for swarm stages in memory only. `saleha merkle-audit` verifies that in-process ledger, not the on-disk audit log. Where a decision involves the voting/consensus modules (`saleha/core/swarm/swarm_consensus.py`, `saleha/core/swarm/quadratic_voting.py`), the reasoning behind a vote should be recorded, not just the outcome.
 
 ### 6. Human agency comes first
 
@@ -54,7 +54,7 @@ Autonomy is bounded by `saleha/core/harness/approval_gate.py`/`saleha/core/sandb
 1. Write typed, readable code (type hints in Python; avoid `any` in TypeScript where the codebase already uses strict typing).
 2. Validate inputs at trust boundaries rather than trusting caller input.
 3. Keep diffs focused and reviewable.
-4. Run the test suite before treating a change as finished, and use the sandbox (`saleha/core/harness/sandbox_runner.py`/`saleha/core/sandbox/docker_sandbox.py`) rather than the host shell for executing anything generated or untrusted.
+4. Run the test suite before treating a change as finished, and use the bounded sandbox (`saleha/core/harness/sandbox_runner.py`/`saleha/core/sandbox/hardened_sandbox.py`/`saleha/core/sandbox/docker_sandbox.py`) rather than a raw host shell for executing anything generated or untrusted; note that the default `SALEHA_SANDBOX=auto` backend is still a local host subprocess, and Docker is opt-in.
 
 ### What I try to avoid
 

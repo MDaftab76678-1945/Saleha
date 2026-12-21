@@ -161,8 +161,19 @@ class ExperientialSkillSynthesizer:
                 self._content = s.markdown_content
 
             def can_handle(self, task: str) -> bool:
-                low = task.lower()
-                return any(trig in low for trig in self._triggers)
+                task_words = _recall_words(task)
+                if not task_words:
+                    return False
+                for trigger in self._triggers:
+                    trigger_words = _recall_words(trigger)
+                    # A trigger like "x" or a single generic word must not
+                    # hijack every goal that happens to share a letter or word.
+                    if len(trigger_words) < 2:
+                        continue
+                    overlap = task_words & trigger_words
+                    if len(overlap) / len(trigger_words) >= 0.6:
+                        return True
+                return False
 
             def execute(self, task: str) -> SkillResult:
                 del task

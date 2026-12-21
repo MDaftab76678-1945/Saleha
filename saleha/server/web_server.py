@@ -1779,8 +1779,10 @@ still required before merging -- neither ran here."""
             zeroize_res = unimax_bridge_engine.trigger_ouroboros_zeroize()
             self._send_json(200, {
                 "status": zeroize_res.status,
-                "hardware_killswitch_asserted": zeroize_res.hardware_killswitch_asserted,
-                "landauer_thermal_mw": zeroize_res.landauer_thermal_mw,
+                "qubits_zeroized": zeroize_res.qubits_zeroized,
+                "zero_state_verified": zeroize_res.zero_state_verified,
+                "zeroize_latch_asserted": zeroize_res.zeroize_latch_asserted,
+                "landauer_energy_joules": zeroize_res.landauer_energy_joules,
             })
             return
 
@@ -1859,12 +1861,13 @@ still required before merging -- neither ran here."""
 
         if path == "/api/saleha/insurance/settle":
             pol_id = payload.get("policy_id", "")
-            is_valid = bool(payload.get("is_ast_valid", True))
-            pol = saleha_economy_engine.settle_insurance_claim(pol_id, is_valid)
+            pol = saleha_economy_engine.settle_insurance_claim(pol_id)
+            is_valid = bool(pol.ast_valid)
             resp = {
                 "policy_id": pol.policy_id,
                 "status": pol.status,
                 "is_settled": pol.is_settled,
+                "ast_valid": is_valid,
             }
             try:
                 tx = saleha_chain_bridge.settle_escrow(

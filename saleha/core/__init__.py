@@ -332,9 +332,9 @@ _MOD_MAP = {
 
 
 _SUBPACKAGES = {
-    "a2a", "alignment", "cognitive", "daemons", "db", "devops", "docs", "editing", "enri", "git", "github",
+    "a2a", "aft", "aiep", "alignment", "cognitive", "composer", "daemons", "db", "devops", "docs", "editing", "enri", "git", "github",
     "governance", "graph", "harness", "identity", "knowledge", "loop", "memory", "platform",
-    "plugins", "polyglot", "project", "rag", "research", "review", "sandbox", "security", "skills",
+    "plugins", "polyglot", "project", "rag", "research", "review", "rsi", "sandbox", "security", "skills",
     "swarm", "telemetry", "training", "ui", "verification", "vision", "voice", "workflow",
 }
 
@@ -400,7 +400,8 @@ _MOD_TO_SUBPACKAGE = {
     "structured_reasoner": "loop",
     "session_store": "memory", "task_history": "memory",
     "agent_profile_loader": "platform", "collab": "platform", "context_budget": "platform",
-    "fast_inference": "platform", "hybrid_gateway": "platform",
+    "fast_inference": "platform", "hybrid_gateway": "platform", "kv_flash_engine": "platform",
+    "octopus_cartridges": "platform",
     "inference_router_bridge": "platform", "intent_kernel": "platform", "ide_environment": "platform",
     "local_inference_engine": "platform", "lsp_navigation": "platform", "lsp_server": "platform", "mcp_engine": "platform",
     "mcp_server": "platform", "model_manager": "platform", "ollama_endpoint": "platform",
@@ -460,7 +461,11 @@ _MOD_TO_SUBPACKAGE = {
     "darwin_godel_machine": "loop", "decide": "loop", "self_loop": "loop",
     "lossless_semantic_tree": "cognitive", "syntax_code_graph": "cognitive",
     "differentiable_smt_verifier": "verification", "topological_persistence_kernel": "research",
-    "cgfuse_neural_symbolic": "training", "minkowski_spacetime_evolution": "research",
+    "cgfuse_neural_symbolic": "training", "cwm_trace_sft": "training",
+    "holo_fold_trainer": "training", "muon_optimizer": "training",
+    "self_healing_forge": "training",
+    "continuum_memory": "cognitive", "saleha_x": "cognitive",
+    "minkowski_spacetime_evolution": "research",
     "evidence_graph": "verification", "semantic_bridge": "verification",
     "fencing_token": "swarm", "dynamic_topology_router": "swarm",
 }

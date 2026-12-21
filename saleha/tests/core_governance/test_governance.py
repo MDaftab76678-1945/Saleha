@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from saleha.core.governance import controls, doc_sync, improver, versioning
+from saleha.core.governance import controls, doc_sync, improver, maintain, versioning
 
 mp = importlib.import_module("saleha.core.platform.model_provider")
 REPO = Path(__file__).resolve().parents[3]
@@ -214,6 +214,144 @@ class DocSyncTests(unittest.TestCase):
             ("saleha/core/missing.py", "path does not exist"),
             ("saleha governance nope", "no such `saleha governance` sub-command"),
         })
+
+    def test_repo_count_regions_follow_the_tree_and_go_stale(self) -> None:
+        with _tmp() as d:
+            root = Path(d)
+            _write(root, "pyproject.toml", 'name = "saleha"\nversion = "1.0.0"\n')
+            _write(root, "saleha/core/alpha/a.py", "")
+            _write(root, "saleha/core/alpha/b.py", "")
+            _write(root, "saleha/core/beta/c.py", "")
+            _write(root, "saleha/cli/x.py", "")
+            _write(root, "apps/web/index.ts", "")
+            _write(root, "packages/ui/a.ts", "")
+            _write(root, "docs/doc_versions.json", '{"documents": {}}\n')
+            _write(root, "docs/GUIDE.md", """\
+                # Guide
+                <!-- saleha:generated:doc-version -->
+                <!-- /saleha:generated:doc-version -->
+                <!-- saleha:generated:architecture-top-level -->
+                stale
+                <!-- /saleha:generated:architecture-top-level -->
+                <!-- saleha:generated:core-subpackages -->
+                stale
+                <!-- /saleha:generated:core-subpackages -->
+            """)
+            top = doc_sync.render_region("architecture-top-level", root)
+            saleha_layout = doc_sync.render_region("architecture-saleha", root)
+            ts_layout = doc_sync.render_region("architecture-ts-packages", root)
+            self.assertRegex(top, r"saleha/\s+4\s+Python package")
+            self.assertRegex(top, r"apps/\s+1\s+TypeScript clients \(1 apps\)")
+            self.assertRegex(saleha_layout, r"core/\s+3\s+")
+            self.assertRegex(saleha_layout, r"cli/\s+1\s+")
+            self.assertRegex(ts_layout, r"apps/web\s+1\s+")
+            self.assertRegex(ts_layout, r"packages/ui\s+1\s+")
+            self.assertEqual(doc_sync.render_region("core-subpackages", root),
+                             "2 subpackages under `saleha/core/` (counted from `git ls-files`).\n")
+
+            self.assertEqual([issue.region for issue in doc_sync.stale_generated_regions(root)],
+                             ["architecture-top-level", "core-subpackages"])
+            ctx = controls.ControlContext(root=root, baseline={})
+            self.assertEqual(controls._docs_current_control(ctx).status, controls.FAIL)
+
+            changes = doc_sync.plan_sync(root, today="2026-01-01")
+            doc_sync.apply_sync(changes, root, today="2026-01-01")
+            self.assertEqual(doc_sync.stale_generated_regions(root), [])
+            self.assertEqual(controls._docs_current_control(ctx).status, controls.PASS)
+
+            # A new file makes the generated count stale until docs are synced.
+            _write(root, "saleha/core/gamma/d.py", "")
+            stale = doc_sync.stale_generated_regions(root)
+            self.assertEqual([(s.doc, s.region) for s in stale],
+                             [("docs/GUIDE.md", "architecture-top-level"),
+                              ("docs/GUIDE.md", "core-subpackages")])
+
+    def test_public_count_uses_all_then_public_bindings(self) -> None:
+        with _tmp() as d:
+            root = Path(d)
+            alpha = _write(root, "saleha/core/alpha/__init__.py",
+                           'from x import Thing\n__all__ = ["Thing", "helper"]\n')
+            beta = _write(root, "saleha/core/beta/__init__.py", """
+                import os
+                from y import A, _B
+                CONST = 1
+                def fn():
+                    pass
+                class C:
+                    pass
+                _hidden = 2
+            """)
+            self.assertEqual(doc_sync._public_names_in_init(alpha), 2)
+            self.assertEqual(doc_sync._public_names_in_init(beta), 5)
+
+    def test_tracked_files_prefers_git_and_ignores_untracked(self) -> None:
+        with _tmp() as d:
+            root = Path(d)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True, timeout=60)
+            subprocess.run(["git", "config", "user.email", "t@example.com"],
+                           cwd=root, check=True, timeout=60)
+            subprocess.run(["git", "config", "user.name", "t"], cwd=root, check=True, timeout=60)
+            _write(root, "saleha/a.py", "")
+            _write(root, "saleha/b.py", "")
+            subprocess.run(["git", "add", "."], cwd=root, check=True, timeout=60)
+            _write(root, "saleha/untracked.py", "")
+            files = doc_sync.tracked_files(root)
+        self.assertEqual(files, ["saleha/a.py", "saleha/b.py"])
+
+    def test_maintain_dry_run_writes_nothing(self) -> None:
+        passing = controls.ControlResult("GOV-X", "x", controls.FAIL, "bad")
+        with mock.patch.object(doc_sync, "plan_sync", return_value=[]), \
+                mock.patch.object(doc_sync, "apply_sync") as apply_mock, \
+                mock.patch.object(controls, "run_controls", return_value=[passing]), \
+                mock.patch.object(controls, "update_baseline") as baseline_mock, \
+                mock.patch.object(improver, "run_cycle") as improve_mock:
+            report = maintain.run_maintenance(apply=False, improve=True)
+        apply_mock.assert_not_called()
+        baseline_mock.assert_not_called()
+        improve_mock.assert_not_called()
+        self.assertTrue(report.dry_run)
+        self.assertEqual(len(report.failures()), 1)
+
+    def test_maintain_lists_only_changed_docs(self) -> None:
+        current = doc_sync.DocChange(path="docs/A.md", content_changed=False)
+        changed = doc_sync.DocChange(path="docs/B.md", regions_changed=["project-version"],
+                                     content_changed=True)
+        with mock.patch.object(doc_sync, "plan_sync", return_value=[current, changed]), \
+                mock.patch.object(controls, "run_controls", return_value=[]):
+            report = maintain.run_maintenance(apply=False)
+        self.assertEqual(report.doc_changes, ["docs/B.md: project-version"])
+
+    def test_maintain_improves_only_failing_mapped_metrics(self) -> None:
+        failing = controls.ControlResult(
+            "GOV-ENC", "enc", controls.FAIL, "bad",
+            metric="subprocess_text_without_encoding",
+        )
+        with mock.patch.object(doc_sync, "plan_sync", return_value=[]), \
+                mock.patch.object(doc_sync, "apply_sync", return_value=[]), \
+                mock.patch.object(controls, "run_controls", return_value=[failing]), \
+                mock.patch.object(controls, "update_baseline", return_value={}), \
+                mock.patch.object(improver, "run_cycle", return_value="cycle") as improve_mock:
+            report = maintain.run_maintenance(apply=True, improve=True, cycles=2)
+        self.assertEqual([c.kwargs["metric"] for c in improve_mock.call_args_list],
+                         ["encoding", "encoding"])
+        self.assertEqual(report.improves, ["cycle", "cycle"])
+
+    def test_maintain_cli_reports_and_exits_nonzero_on_failure(self) -> None:
+        from click.testing import CliRunner
+
+        from saleha.cli.commands import cli
+
+        report = maintain.MaintenanceReport(
+            dry_run=True,
+            results=[controls.ControlResult("GOV-X", "x", controls.FAIL, "bad")],
+        )
+        with mock.patch.object(maintain, "run_maintenance", return_value=report) as runner:
+            result = CliRunner().invoke(cli, ["governance", "maintain", "--dry-run", "--json"])
+        runner.assert_called_once_with(apply=False, improve=False, cycles=1,
+                                       model="qwen2.5-coder:3b")
+        self.assertEqual(result.exit_code, 1)
+        payload = json.loads(result.output)
+        self.assertEqual(payload["results"][0]["control_id"], "GOV-X")
 
     # docs/SECURITY_MODEL.md was emptied on purpose (2026-09-29), so there is no
     # rule table left in the repo to keep in sync.

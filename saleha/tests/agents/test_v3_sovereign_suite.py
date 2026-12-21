@@ -4,6 +4,8 @@ import os
 import tempfile
 from unittest.mock import MagicMock
 
+import pytest
+
 from saleha.agents.voice_architect import (
     VoiceArchitectAgent,
     voice_architect,
@@ -18,22 +20,32 @@ from saleha.core.project.repo_orchestrator import (
 
 
 class TestLocalInferenceEngine:
-    def test_generate_code_prompt(self) -> None:
+    def test_generate_returns_real_output_or_raises(self) -> None:
         engine = LocalInferenceEngine()
-        res = engine.generate("def add(a: int, b: int) -> int:")
-        assert "def execute_sovereign_task" in res.text
-        assert res.tokens_generated > 0
-        assert res.duration_ms >= 0
+        if not engine.list_available_models():
+            with pytest.raises(RuntimeError, match="No Ollama models available"):
+                engine.generate("def add(a: int, b: int) -> int:")
+            return
+        res = engine.generate("Reply with the single word OK.", max_tokens=8)
+        assert res.text.strip()
+        assert "execute_sovereign_task" not in res.text
+        assert "LocalInferenceEngine:" not in res.text
+        assert res.is_measured is True
 
-    def test_list_and_set_model(self) -> None:
+    def test_list_and_set_model_reflects_installed_models(self) -> None:
         engine = LocalInferenceEngine()
         models = engine.list_available_models()
-        assert "qwen2.5-coder:3b" in models
-        assert engine.set_active_model("deepseek-r1:1.5b") is True
-        assert engine.active_model == "deepseek-r1:1.5b"
+        if models:
+            assert engine.set_active_model(models[0]) is True
+            assert engine.active_model == models[0]
+        assert engine.set_active_model("definitely-not-installed-model:1b") is False
 
-    def test_stream_tokens(self) -> None:
+    def test_stream_tokens_uses_real_server_or_raises(self) -> None:
         engine = LocalInferenceEngine()
+        if not engine.list_available_models():
+            with pytest.raises(RuntimeError):
+                list(engine.stream_tokens("hello"))
+            return
         tokens = list(engine.stream_tokens("hello"))
         assert len(tokens) > 0
 

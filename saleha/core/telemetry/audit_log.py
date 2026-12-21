@@ -19,10 +19,22 @@ from saleha.core.platform.path_utils import get_saleha_home
 
 DEFAULT_AUDIT_PATH = str(get_saleha_home() / "audit_log.jsonl")
 
+# Rotate the append-only log once it grows past this size, keeping a single
+# .1 backup. Without a bound the file grows forever; measured 2026-12-12 it was
+# already ~9 MB of code previews with no rotation.
+MAX_AUDIT_BYTES = 8 * 1024 * 1024
+
 
 class AuditLog:
     def __init__(self, path: str = DEFAULT_AUDIT_PATH) -> None:
         self.path = path
+
+    def _rotate_if_needed(self) -> None:
+        if not os.path.exists(self.path):
+            return
+        if os.path.getsize(self.path) < MAX_AUDIT_BYTES:
+            return
+        os.replace(self.path, self.path + ".1")
 
     def record(
         self,
@@ -45,6 +57,7 @@ class AuditLog:
         }
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            self._rotate_if_needed()
             with open(self.path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
         except OSError:

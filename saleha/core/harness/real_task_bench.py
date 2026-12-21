@@ -262,6 +262,16 @@ def ollama_host() -> str:
     return ollama_base_url()
 
 
+def _bench_ctx_len() -> int:
+    """Read SALEHA_BENCH_CTX with a safe default and lower bound."""
+    raw = os.environ.get("SALEHA_BENCH_CTX", "8192")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        value = 8192
+    return max(256, value)
+
+
 def generate(prompt: str, model: str, timeout: int = 180,
              temperature: float = 0.0, think: Optional[bool] = None,
              seed: int = 7) -> str:
@@ -271,12 +281,17 @@ def generate(prompt: str, model: str, timeout: int = 180,
     leave it None for models that have none. Sampling above temperature 0
     needs a different `seed` per sample, or every sample is the same text.
     """
+    kv_type = os.environ.get("OLLAMA_KV_CACHE_TYPE", "").strip().lower()
+    ctx_len = _bench_ctx_len()
+    opts: dict = {"temperature": temperature, "seed": seed, "num_ctx": ctx_len, "use_mmap": True}
+    if not kv_type or kv_type == "f16":
+        opts["f16_kv"] = True
     body: dict = {
         "model": model,
         "prompt": prompt,
         "stream": False,
         "keep_alive": "30m",
-        "options": {"temperature": temperature, "seed": seed, "f16_kv": True},
+        "options": opts,
     }
     if think is not None:
         body["think"] = think

@@ -108,7 +108,14 @@ def discover_local_runtimes(timeout: float = 2.0) -> Dict[str, Any]:
                 if isinstance(m, dict) and m.get("id")
             ],
         },
+        "kv_flash_profile": _safe_kv_flash_profile(),
     }
+
+
+def _safe_kv_flash_profile() -> Dict[str, Any]:
+    from saleha.core.platform.kv_flash_engine import recommend_ollama_flash_profile
+
+    return recommend_ollama_flash_profile()
 
 
 def plan_ssd_streaming(

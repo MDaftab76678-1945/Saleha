@@ -59,7 +59,10 @@ dependencies = [
     # Cross-file repository graph (saleha.core.graph.repo_graph / `saleha impact`),
     # persisted under <repo>/.saleha/. Code extraction is fully local -- no API
     # key, nothing leaves the machine.
-    "graphifyy>=0.9.55"
+    "graphifyy>=0.9.55",
+    # Imported by BaseAgent via saleha.core.platform.kv_flash_engine
+    # (RadixPrefixCache + quantized KV/cartridge storage).
+    "numpy>=1.26"
 ]
 
 [project.optional-dependencies]
@@ -84,6 +87,11 @@ chain = [
 ]
 formal = [
     "z3-solver>=4.12"
+]
+# Saleha-X / continuum memory / Muon / HoloFold / self-healing forge / CWM SFT.
+training = [
+    "torch>=2.2",
+    "z3-solver>=4.12",
 ]
 # Bundles saleha/cli into the standalone sidecar binary apps/desktop's Tauri
 # build launches (scripts/build_desktop_sidecar.py). Without this, running
@@ -123,6 +131,7 @@ all = [
     "tree-sitter-typescript>=0.21",
     "web3>=6.0.0",
     "z3-solver>=4.12",
+    "torch>=2.2",
     "pyinstaller>=6.0",
     "fastapi>=0.110.0",
     "uvicorn>=0.29.0"

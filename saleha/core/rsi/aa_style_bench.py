@@ -186,10 +186,14 @@ def _build_repo_qna_tasks(repo_root: Path) -> List[AATask]:
 
         return _check
 
-    aor_lib = (repo_root / "rust/crates/aor-ck/src/lib.rs").read_text(encoding="utf-8", errors="replace")[:900]
-    aft_head = (repo_root / "saleha/core/aft/unified_engine.py").read_text(encoding="utf-8", errors="replace")[:900]
-    crystal_head = (repo_root / "saleha/core/rsi/crystal_engine.py").read_text(encoding="utf-8", errors="replace")[:900]
-    aiep_head = (repo_root / "saleha/core/aiep/contracts.py").read_text(encoding="utf-8", errors="replace")[:900]
+    def _read_lines(rel_path: str, end_line: int) -> str:
+        lines = (repo_root / rel_path).read_text(encoding="utf-8", errors="replace").splitlines()
+        return "\n".join(lines[:end_line])
+
+    aor_lib = _read_lines("rust/crates/aor-ck/src/lib.rs", 25)
+    aft_head = _read_lines("saleha/core/aft/unified_engine.py", 25)
+    crystal_head = _read_lines("saleha/core/rsi/crystal_engine.py", 50)
+    aiep_head = _read_lines("saleha/core/aiep/contracts.py", 50)
 
     return [
         AATask(

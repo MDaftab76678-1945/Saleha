@@ -57,13 +57,27 @@ class TestNextGenHyperSuite(unittest.TestCase):
         # A clean single-domain hit must score higher than the fall-through.
         self.assertGreater(res_fe.confidence, res_none.confidence)
 
-    def test_spics_fuzz_engine_discovers_edge_cases_and_hardens(self):
+    def test_spics_fuzz_engine_executes_code_and_counts_real_crashes(self):
         fuzzer = SPICSFuzzEngine(default_trials=25)
         code = '''def solve(x):
     return {"res": x}
 '''
         res: FuzzPropertyResult = fuzzer.fuzz_test_code(code, function_name="solve", num_trials=25)
         self.assertEqual(res.total_fuzz_trials, 25)
-        self.assertGreaterEqual(res.passed_trials, 20)
-        self.assertGreaterEqual(res.invariant_resilience_pct, 80.0)
+        self.assertEqual(res.passed_trials, 25)
+        self.assertEqual(res.invariant_resilience_pct, 100.0)
         self.assertGreaterEqual(res.execution_time_ms, 0.0)
+        self.assertIsNone(res.hardened_patch_code)
+        self.assertTrue(res.is_real_execution)
+
+        # This function crashes on several corpus payloads, so the engine must
+        # report a real failure instead of inventing a hardened patch.
+        crashing = '''def solve(x):
+    return x + 1
+'''
+        crash_res = fuzzer.fuzz_test_code(crashing, function_name="solve", num_trials=10)
+        self.assertGreater(crash_res.failed_trials, 0)
+        self.assertLess(crash_res.invariant_resilience_pct, 100.0)
+        self.assertTrue(crash_res.crashed_payloads)
+        self.assertIsNone(crash_res.hardened_patch_code)
+

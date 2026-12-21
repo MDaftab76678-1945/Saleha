@@ -53,7 +53,7 @@ class WebGPUAccelerator:
             npu_detected=None,
             npu_type=None,
             webgpu_supported=None,
-            shader_pipeline="WGSL_FP16_GEMM_v2",
+            shader_pipeline="WGSL_F32_GEMM",
             estimated_tokens_per_sec=None,
             energy_efficiency_score=None,
             detection_note=(
@@ -62,11 +62,27 @@ class WebGPUAccelerator:
             ),
         )
 
-    def generate_wgsl_gemm_shader(self, block_size: int = 16) -> str:
+    def generate_wgsl_gemm_shader(self, block_size: int = 16, dimension: int = 64) -> str:
         """
-        Returns an optimized WGSL compute shader for in-browser matrix multiplication.
+        Returns a syntactically valid WGSL f32 GEMM shader for a fixed square
+        matrix dimension. This generates shader source text only; it does not
+        compile or execute the shader on a GPU.
         """
-        return f"""// Saleha WGSL FP16 General Matrix Multiply (GEMM) Shader
+        if (
+            not isinstance(block_size, int)
+            or isinstance(block_size, bool)
+            or block_size < 1
+            or block_size > 256
+        ):
+            raise ValueError("block_size must be an integer in 1..256")
+        if (
+            not isinstance(dimension, int)
+            or isinstance(dimension, bool)
+            or dimension < 1
+            or dimension > 4096
+        ):
+            raise ValueError("dimension must be an integer in 1..4096")
+        return f"""// Saleha WGSL f32 General Matrix Multiply (GEMM) Shader
 @group(0) @binding(0) var<storage, read> A : array<f32>;
 @group(0) @binding(1) var<storage, read> B : array<f32>;
 @group(0) @binding(2) var<storage, read_write> C : array<f32>;
@@ -75,11 +91,14 @@ class WebGPUAccelerator:
 fn main(@builtin(global_invocation_id) global_id : vec3<u32>) {{
     let row = global_id.y;
     let col = global_id.x;
-    var sum: f32 = 0.0;
-    for (var k: u32 = 0u; k < 64u; k = k + 1u) {{
-        sum = sum + A[row * 64u + k] * B[k * 64u + col];
+    if (row >= {dimension}u || col >= {dimension}u) {{
+        return;
     }}
-    C[row * 64u + col] = sum;
+    var sum: f32 = 0.0;
+    for (var k: u32 = 0u; k < {dimension}u; k = k + 1u) {{
+        sum = sum + A[row * {dimension}u + k] * B[k * {dimension}u + col];
+    }}
+    C[row * {dimension}u + col] = sum;
 }}
 """
 
