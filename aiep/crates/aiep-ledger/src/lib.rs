@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::postgres::{PgPoolOptions, PgRow};
 use sqlx::{PgPool, Row};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 use uuid::Uuid;
 
@@ -204,6 +204,18 @@ pub trait EventLedger: Send + Sync {
             "atomic event and runtime snapshot persistence is not supported by this ledger".into(),
         ))
     }
+    /// Atomically append a set of events and publish the matching final runtime snapshot.
+    /// Implementations must commit all events/outbox rows and the snapshot, or none.
+    async fn append_batch_with_snapshot(
+        &self,
+        events: &[SystemEvent],
+        snapshot: &Value,
+    ) -> AiepResult<()> {
+        let _ = (events, snapshot);
+        Err(AiepError::Ledger(
+            "atomic event batch and runtime snapshot persistence is not supported by this ledger".into(),
+        ))
+    }
     async fn append_with_snapshot_and_audit(
         &self,
         event: &SystemEvent,
@@ -348,6 +360,42 @@ impl EventLedger for InMemoryLedger {
                 attempts: 0,
             },
         );
+        state.runtime_snapshot = Some(snapshot.clone());
+        Ok(())
+    }
+
+    async fn append_batch_with_snapshot(
+        &self,
+        events: &[SystemEvent],
+        snapshot: &Value,
+    ) -> AiepResult<()> {
+        for event in events {
+            event.validate()?;
+        }
+        let mut state = self.state.write().map_err(|_| lock_error())?;
+        let mut batch_ids = HashSet::with_capacity(events.len());
+        for event in events {
+            if state.event_ids.contains_key(&event.id) || !batch_ids.insert(event.id) {
+                return Err(AiepError::Ledger(format!(
+                    "duplicate event id {} in atomic batch",
+                    event.id
+                )));
+            }
+        }
+        for event in events {
+            let index = state.events.len();
+            state.events.push(event.clone());
+            state.event_ids.insert(event.id, index);
+            state.outbox.insert(
+                event.id,
+                OutboxEntry {
+                    event_id: event.id,
+                    enqueued_at: event.occurred_at,
+                    published_at: None,
+                    attempts: 0,
+                },
+            );
+        }
         state.runtime_snapshot = Some(snapshot.clone());
         Ok(())
     }
@@ -792,6 +840,66 @@ impl EventLedger for PostgresLedger {
         Ok(())
     }
 
+    async fn append_batch_with_snapshot(
+        &self,
+        events: &[SystemEvent],
+        snapshot: &Value,
+    ) -> AiepResult<()> {
+        for event in events {
+            event.validate()?;
+        }
+        let mut seen = HashSet::with_capacity(events.len());
+        for event in events {
+            if !seen.insert(event.id) {
+                return Err(AiepError::Ledger(format!(
+                    "duplicate event id {} in atomic batch",
+                    event.id
+                )));
+            }
+        }
+        let mut transaction = self.pool.begin().await.map_err(ledger_err)?;
+        for event in events {
+            let evidence_refs = serde_json::to_value(&event.evidence_refs).map_err(ledger_err)?;
+            sqlx::query(
+                "INSERT INTO system_events \
+                 (id, correlation_id, causation_id, producer_id, event_type, schema_version, \
+                  occurred_at, payload, evidence_refs) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            )
+            .bind(event.id)
+            .bind(event.correlation_id)
+            .bind(event.causation_id)
+            .bind(&event.producer_id)
+            .bind(&event.event_type)
+            .bind(event.schema_version as i32)
+            .bind(event.occurred_at)
+            .bind(&event.payload)
+            .bind(evidence_refs)
+            .execute(&mut *transaction)
+            .await
+            .map_err(ledger_err)?;
+            sqlx::query(
+                "INSERT INTO event_outbox (event_id, enqueued_at, attempts) VALUES ($1, $2, 0)",
+            )
+            .bind(event.id)
+            .bind(event.occurred_at)
+            .execute(&mut *transaction)
+            .await
+            .map_err(ledger_err)?;
+        }
+        sqlx::query(
+            "INSERT INTO runtime_snapshots (snapshot_key, snapshot, updated_at) \
+             VALUES ('primary', $1, NOW()) ON CONFLICT (snapshot_key) \
+             DO UPDATE SET snapshot = EXCLUDED.snapshot, updated_at = EXCLUDED.updated_at",
+        )
+        .bind(snapshot)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
+        transaction.commit().await.map_err(ledger_err)?;
+        Ok(())
+    }
+
     async fn append_with_snapshot_and_audit(
         &self,
         event: &SystemEvent,
@@ -1161,6 +1269,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn event_batch_rejects_duplicate_ids_without_publishing_partial_state() {
+        let ledger = InMemoryLedger::new();
+        let event = SystemEvent::new(
+            EventType::TaskFailed,
+            "aiep-runtime",
+            new_id(),
+            json!({"task_id": new_id()}),
+        );
+        let before = json!({"version": 1});
+        ledger.save_runtime_snapshot(&before).await.unwrap();
+
+        let result = ledger
+            .append_batch_with_snapshot(&[event.clone(), event.clone()], &json!({"version": 2}))
+            .await;
+        assert!(result.is_err());
+        assert!(ledger.list_all().await.unwrap().is_empty());
+        assert!(ledger.pending_outbox(10).await.unwrap().is_empty());
+        assert_eq!(ledger.load_runtime_snapshot().await.unwrap(), Some(before));
+    }
+
+    #[tokio::test]
     async fn invalid_or_duplicate_records_are_rejected() {
         let ledger = InMemoryLedger::new();
         let mut bad_event = SystemEvent::new(EventType::TaskCreated, "", new_id(), json!({}));
@@ -1250,6 +1379,53 @@ mod tests {
         ledger.mark_published(event.id).await.unwrap();
         let pending_after = ledger.pending_outbox(100).await.unwrap();
         assert!(!pending_after.iter().any(|entry| entry.event_id == event.id));
+
+        // A successful batch publishes both events and the matching snapshot.
+        let batch_correlation = new_id();
+        let batch_events = vec![
+            SystemEvent::new(
+                EventType::TaskFailed,
+                "pg-test",
+                batch_correlation,
+                json!({"task_id": new_id(), "batch_index": 0}),
+            ),
+            SystemEvent::new(
+                EventType::TaskFailed,
+                "pg-test",
+                batch_correlation,
+                json!({"task_id": new_id(), "batch_index": 1}),
+            ),
+        ];
+        let batch_snapshot = json!({"batch": batch_correlation});
+        ledger
+            .append_batch_with_snapshot(&batch_events, &batch_snapshot)
+            .await
+            .unwrap();
+        assert_eq!(ledger.list_by_correlation(batch_correlation).await.unwrap().len(), 2);
+        assert_eq!(
+            ledger.load_runtime_snapshot().await.unwrap(),
+            Some(batch_snapshot.clone())
+        );
+
+        // A conflict on the second event must roll back the first event and snapshot.
+        let first_candidate = SystemEvent::new(
+            EventType::TaskFailed,
+            "pg-test",
+            batch_correlation,
+            json!({"task_id": new_id(), "batch_index": "must-rollback"}),
+        );
+        assert!(ledger
+            .append_batch_with_snapshot(
+                &[first_candidate.clone(), event.clone()],
+                &json!({"batch": "must-not-publish"}),
+            )
+            .await
+            .is_err());
+        assert_eq!(ledger.get(first_candidate.id).await.unwrap(), None);
+        assert_eq!(
+            ledger.load_runtime_snapshot().await.unwrap(),
+            Some(batch_snapshot)
+        );
 
         let artifact = ArtifactRef::from_bytes("json", "pg-artifact.json", b"{\"pg\":true}");
         let evidence = EvidenceRecord::new(

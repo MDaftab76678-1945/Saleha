@@ -599,18 +599,10 @@ impl Runtime {
         Ok(())
     }
 
-    async fn emit(
-        &self,
-        event_type: EventType,
-        correlation_id: Uuid,
-        payload: Value,
-        evidence_refs: Vec<EvidenceId>,
-    ) -> AiepResult<()> {
-        self.emit_internal(event_type, correlation_id, payload, evidence_refs, None)
-            .await
-    }
-
-    async fn emit_internal(
+    /// Persist an event and snapshot while the caller already owns the
+    /// persistence gate. Mutating callers must acquire that gate before
+    /// changing RuntimeState, then keep it until this method returns.
+    async fn emit_internal_guarded(
         &self,
         event_type: EventType,
         correlation_id: Uuid,
@@ -618,11 +610,6 @@ impl Runtime {
         evidence_refs: Vec<EvidenceId>,
         audit: Option<AuditRecord>,
     ) -> AiepResult<()> {
-        // Take the gate before reading state and hold it through the database
-        // commit. Every subsequent emitter therefore snapshots at least the
-        // state committed by the previous emitter; stale snapshots cannot
-        // overtake newer ones in PostgreSQL.
-        let _persistence_guard = self.persistence_gate.lock().await;
         self.ensure_writable()?;
         let event = SystemEvent::new(event_type, "aiep-runtime", correlation_id, payload)
             .with_evidence(evidence_refs);
@@ -655,11 +642,52 @@ impl Runtime {
         }
     }
 
+    /// Atomically publish multiple lifecycle events with one final snapshot.
+    /// The caller must already hold persistence_gate and must have applied all
+    /// corresponding in-memory mutations before invoking this method.
+    async fn emit_batch_with_snapshot_guarded(
+        &self,
+        emissions: Vec<(EventType, Uuid, Value)>,
+    ) -> AiepResult<()> {
+        self.ensure_writable()?;
+        let events: Vec<SystemEvent> = emissions
+            .into_iter()
+            .map(|(event_type, correlation_id, payload)| {
+                SystemEvent::new(event_type, "aiep-runtime", correlation_id, payload)
+            })
+            .collect();
+        let snapshot = {
+            let state = self.state.read().await;
+            match serde_json::to_value(RuntimeSnapshot {
+                tasks: state.tasks.clone(),
+                leases: state.leases.clone(),
+            }) {
+                Ok(snapshot) => snapshot,
+                Err(error) => {
+                    self.persistence_fault.store(true, Ordering::Release);
+                    return Err(AiepError::Ledger(format!(
+                        "could not encode runtime snapshot: {error}"
+                    )));
+                }
+            }
+        };
+        match self.ledger.append_batch_with_snapshot(&events, &snapshot).await {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.persistence_fault.store(true, Ordering::Release);
+                Err(error)
+            }
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Task lifecycle
     // -----------------------------------------------------------------------
 
     pub async fn create_task(&self, spec: TaskSpec) -> AiepResult<TaskRecord> {
+        // Serialize the mutation with its durable event + snapshot commit.
+        let _persistence_guard = self.persistence_gate.lock().await;
+        self.ensure_writable()?;
         spec.validate()?;
         let record = TaskRecord::new(spec);
         {
@@ -682,8 +710,14 @@ impl Runtime {
             "dependencies": record.spec.dependencies,
             "required_capabilities": record.spec.required_capabilities,
         });
-        self.emit(EventType::TaskCreated, record.spec.id, payload, Vec::new())
-            .await?;
+        self.emit_internal_guarded(
+            EventType::TaskCreated,
+            record.spec.id,
+            payload,
+            Vec::new(),
+            None,
+        )
+        .await?;
         Ok(record)
     }
 
@@ -693,6 +727,9 @@ impl Runtime {
         to: TaskStatus,
         detail: Value,
     ) -> AiepResult<TaskRecord> {
+        // The gate must precede the state write lock so another operation
+        // cannot snapshot this transition before its event is committed.
+        let _persistence_guard = self.persistence_gate.lock().await;
         let (record, from) = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -717,8 +754,14 @@ impl Runtime {
             }),
             detail,
         );
-        self.emit(event_type_for_transition(to), task_id, payload, Vec::new())
-            .await?;
+        self.emit_internal_guarded(
+            event_type_for_transition(to),
+            task_id,
+            payload,
+            Vec::new(),
+            None,
+        )
+        .await?;
         Ok(record)
     }
 
@@ -737,6 +780,8 @@ impl Runtime {
         task_id: TaskId,
         authorization: Authorization,
     ) -> AiepResult<TaskRecord> {
+        // Authorization state and its audit record are one serialized commit.
+        let _persistence_guard = self.persistence_gate.lock().await;
         authorization.validate()?;
         let record = {
             self.ensure_writable()?;
@@ -759,7 +804,7 @@ impl Runtime {
             format!("task:{task_id}"),
             json!({"reason": authorization.reason}),
         );
-        self.emit_internal(
+        self.emit_internal_guarded(
             EventType::TaskAuthorized,
             task_id,
             json!({
@@ -782,6 +827,7 @@ impl Runtime {
     }
 
     pub async fn suspend_task(&self, task_id: TaskId, reason: &str) -> AiepResult<TaskRecord> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let (record, released_lease) = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -829,7 +875,7 @@ impl Runtime {
             }
             (record.clone(), lease_id)
         };
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskSuspended,
             task_id,
             json!({
@@ -838,12 +884,14 @@ impl Runtime {
                 "released_lease": released_lease,
             }),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(record)
     }
 
     pub async fn resume_task(&self, task_id: TaskId) -> AiepResult<TaskRecord> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let record = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -860,7 +908,7 @@ impl Runtime {
             record.last_error = None;
             record.clone()
         };
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskScheduled,
             task_id,
             json!({
@@ -869,12 +917,14 @@ impl Runtime {
                 "reason": "resumed",
             }),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(record)
     }
 
     pub async fn cancel_task(&self, task_id: TaskId) -> AiepResult<TaskRecord> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let (record, released_lease) = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -926,7 +976,7 @@ impl Runtime {
             }
             (record.clone(), lease_id)
         };
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskCancelled,
             task_id,
             json!({
@@ -936,6 +986,7 @@ impl Runtime {
                 "released_lease": released_lease,
             }),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(record)
@@ -977,6 +1028,7 @@ impl Runtime {
         agent: Arc<dyn Agent>,
         permissions: PermissionSet,
     ) -> AiepResult<AgentDescriptor> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         descriptor.validate()?;
         let own = agent.descriptor();
         if own.id != descriptor.id
@@ -1007,7 +1059,7 @@ impl Runtime {
                 },
             );
         }
-        self.emit(
+        self.emit_internal_guarded(
             EventType::AgentRegistered,
             descriptor.id,
             json!({
@@ -1018,6 +1070,7 @@ impl Runtime {
                 "permissions": permissions.to_strings(),
             }),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(descriptor)
@@ -1034,14 +1087,27 @@ impl Runtime {
                 .clone()
         };
         if let Err(error) = agent.initialize().await {
+            let _persistence_guard = self.persistence_gate.lock().await;
             self.ensure_writable()?;
-            let mut state = self.state.write().await;
-            if let Some(entry) = state.agents.get_mut(&agent_id) {
-                entry.state = AgentState::Unhealthy;
-                entry.health = Some(AgentHealth::unhealthy(error.to_string()));
+            let health = AgentHealth::unhealthy(error.to_string());
+            {
+                let mut state = self.state.write().await;
+                if let Some(entry) = state.agents.get_mut(&agent_id) {
+                    entry.state = AgentState::Unhealthy;
+                    entry.health = Some(health.clone());
+                }
             }
+            self.emit_internal_guarded(
+                EventType::AgentHealthChecked,
+                agent_id,
+                json!({"agent_id": agent_id, "healthy": false, "message": health.detail}),
+                Vec::new(),
+                None,
+            )
+            .await?;
             return Err(error);
         }
+        let _persistence_guard = self.persistence_gate.lock().await;
         let info = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -1058,11 +1124,12 @@ impl Runtime {
                 health: entry.health.clone(),
             }
         };
-        self.emit(
+        self.emit_internal_guarded(
             EventType::AgentInitialized,
             agent_id,
             json!({"agent_id": agent_id}),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(info)
@@ -1079,18 +1146,29 @@ impl Runtime {
                 .clone()
         };
         let health = agent.health_check().await?;
+        let _persistence_guard = self.persistence_gate.lock().await;
         self.ensure_writable()?;
+        {
             let mut state = self.state.write().await;
-        if let Some(entry) = state.agents.get_mut(&agent_id) {
-            entry.health = Some(health.clone());
-            if entry.state != AgentState::Busy && entry.state != AgentState::Stopped {
-                entry.state = if health.healthy {
-                    AgentState::Ready
-                } else {
-                    AgentState::Unhealthy
-                };
+            if let Some(entry) = state.agents.get_mut(&agent_id) {
+                entry.health = Some(health.clone());
+                if entry.state != AgentState::Busy && entry.state != AgentState::Stopped {
+                    entry.state = if health.healthy {
+                        AgentState::Ready
+                    } else {
+                        AgentState::Unhealthy
+                    };
+                }
             }
         }
+        self.emit_internal_guarded(
+            EventType::AgentHealthChecked,
+            agent_id,
+            json!({"agent_id": agent_id, "healthy": health.healthy, "message": health.detail.clone()}),
+            Vec::new(),
+            None,
+        )
+        .await?;
         Ok(health)
     }
 
@@ -1105,6 +1183,7 @@ impl Runtime {
                 .clone()
         };
         agent.shutdown().await?;
+        let _persistence_guard = self.persistence_gate.lock().await;
         {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -1112,11 +1191,12 @@ impl Runtime {
                 entry.state = AgentState::Stopped;
             }
         }
-        self.emit(
+        self.emit_internal_guarded(
             EventType::AgentStopped,
             agent_id,
             json!({"agent_id": agent_id, "reason": "shutdown"}),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(())
@@ -1219,6 +1299,7 @@ impl Runtime {
     }
 
     async fn schedule_inner(&self, only_task: Option<TaskId>) -> AiepResult<Option<ScheduledTask>> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let now = utc_now();
         self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -1347,11 +1428,9 @@ impl Runtime {
             agent.state = AgentState::Busy;
         }
 
-        // Release the runtime write lock before emit snapshots state by taking
-        // a read lock. Holding both would self-deadlock the scheduler.
         drop(state);
 
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskScheduled,
             task_id,
             json!({
@@ -1366,6 +1445,7 @@ impl Runtime {
                 "score": score,
             }),
             Vec::new(),
+            None,
         )
         .await?;
 
@@ -1452,6 +1532,7 @@ impl Runtime {
         attempt_id: AttemptId,
         error: &str,
     ) -> AiepResult<TaskRecord> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let record = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -1500,19 +1581,21 @@ impl Runtime {
             }
             record.clone()
         };
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskFailed,
             task_id,
             json!({"task_id": task_id, "from": TaskStatus::Running.as_str(),
                 "to": TaskStatus::Failed.as_str(), "lease_id": lease_id,
                 "attempt_id": attempt_id, "error": error}),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(record)
     }
 
     pub async fn execute_scheduled(&self, task_id: TaskId) -> AiepResult<ExecutionOutcome> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let now = utc_now();
         let prepared = {
             self.ensure_writable()?;
@@ -1591,7 +1674,7 @@ impl Runtime {
         let (spec, agent_id, attempt_id, lease_id, agent, permissions, descriptor, token) =
             prepared;
 
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskStarted,
             task_id,
             json!({
@@ -1604,15 +1687,18 @@ impl Runtime {
                 "lease_id": lease_id,
             }),
             Vec::new(),
+            None,
         )
         .await?;
-        self.emit(
+        self.emit_internal_guarded(
             EventType::AgentStarted,
             agent_id,
             json!({"agent_id": agent_id, "task_id": task_id, "attempt_id": attempt_id}),
             Vec::new(),
+            None,
         )
         .await?;
+        drop(_persistence_guard);
 
         let mut harness_context =
             HarnessContext::new(task_id, agent_id, permissions, spec.resource_budget.clone())
@@ -1880,6 +1966,7 @@ impl Runtime {
         }
 
         let outcome_artifact = persisted_artifacts.first().cloned();
+        let _persistence_guard = self.persistence_gate.lock().await;
         {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -1924,7 +2011,7 @@ impl Runtime {
             // once an independent verification report decides the task.
         }
 
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskVerifying,
             task_id,
             json!({
@@ -1936,15 +2023,18 @@ impl Runtime {
                 "evidence_refs": evidence_ids,
             }),
             evidence_ids.clone(),
+            None,
         )
         .await?;
-        self.emit(
+        self.emit_internal_guarded(
             EventType::AgentStopped,
             agent_id,
             stopped_payload,
             Vec::new(),
+            None,
         )
         .await?;
+        drop(_persistence_guard);
 
         // Keep the workspace alive until after persistence and then release it.
         drop(workspace);
@@ -2005,6 +2095,7 @@ impl Runtime {
         };
 
         if failed_report {
+            let _persistence_guard = self.persistence_gate.lock().await;
             {
                 self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -2032,7 +2123,13 @@ impl Runtime {
                     }
                 }
             }
-            self.emit(
+            let audit = AuditRecord::new(
+                "aiep-verifier",
+                "task.verification_rejected",
+                format!("task:{task_id}"),
+                json!({"report_id": report.id}),
+            );
+            self.emit_internal_guarded(
                 EventType::TaskRevisionRequired,
                 task_id,
                 json!({
@@ -2048,21 +2145,16 @@ impl Runtime {
                         .collect::<Vec<_>>(),
                 }),
                 report.evidence.clone(),
+                Some(audit),
             )
             .await?;
-            let audit = AuditRecord::new(
-                "aiep-verifier",
-                "task.verification_rejected",
-                format!("task:{task_id}"),
-                json!({"report_id": report.id}),
-            );
-            self.ledger.append_audit(&audit).await?;
             return Err(AiepError::Verification(format!(
                 "independent verification report {} failed for task {task_id}",
                 report.id
             )));
         }
 
+        let _persistence_guard = self.persistence_gate.lock().await;
         let record = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -2088,7 +2180,13 @@ impl Runtime {
             }
             record.clone()
         };
-        self.emit(
+        let audit = AuditRecord::new(
+            "aiep-verifier",
+            "task.completed",
+            format!("task:{task_id}"),
+            json!({"report_id": report.id, "artifact_id": report.subject.artifact_id}),
+        );
+        self.emit_internal_guarded(
             EventType::TaskCompleted,
             task_id,
             json!({
@@ -2100,15 +2198,9 @@ impl Runtime {
                 "checks": report.checks.len(),
             }),
             report.evidence.clone(),
+            Some(audit),
         )
         .await?;
-        let audit = AuditRecord::new(
-            "aiep-verifier",
-            "task.completed",
-            format!("task:{task_id}"),
-            json!({"report_id": report.id, "artifact_id": report.subject.artifact_id}),
-        );
-        self.ledger.append_audit(&audit).await?;
         Ok(record)
     }
 
@@ -2177,6 +2269,7 @@ impl Runtime {
     /// Release expired leases. Running tasks fail and can be retried; queued
     /// scheduled tasks lose their reservation and become schedulable again.
     pub async fn expire_leases(&self, now: DateTime<Utc>) -> AiepResult<Vec<LeaseId>> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let mut expired_ids = Vec::new();
         let mut emissions: Vec<(EventType, TaskId, Value)> = Vec::new();
         self.ensure_writable()?;
@@ -2188,7 +2281,8 @@ impl Runtime {
             cancellations,
         } = &mut *state;
 
-        let ids: Vec<LeaseId> = leases.keys().copied().collect();
+        let mut ids: Vec<LeaseId> = leases.keys().copied().collect();
+        ids.sort_unstable();
         for lease_id in ids {
             let Some(lease) = leases.get(&lease_id).cloned() else {
                 continue;
@@ -2269,9 +2363,13 @@ impl Runtime {
         }
         drop(state);
 
-        for (event_type, task_id, payload) in emissions {
-            self.emit(event_type, task_id, payload, Vec::new()).await?;
-        }
+        self.emit_batch_with_snapshot_guarded(
+            emissions
+                .into_iter()
+                .map(|(event_type, task_id, payload)| (event_type, task_id, payload))
+                .collect(),
+        )
+        .await?;
         Ok(expired_ids)
     }
 
@@ -2358,6 +2456,146 @@ mod fencing_tests {
         );
         assert!(ledger.list_all().await.unwrap().is_empty());
     }
+    #[tokio::test]
+    async fn task_creation_waits_for_persistence_gate_before_mutating_state() {
+        let ledger = Arc::new(InMemoryLedger::new());
+        let runtime = Arc::new(
+            Runtime::new(
+                ledger.clone(),
+                Arc::new(HarnessCore::new()),
+                Arc::new(IndependentVerifier::new(ledger.clone())),
+            )
+            .unwrap(),
+        );
+
+        let spec = TaskSpec::new("serialized create", "state must not lead its durable event");
+        let task_id = spec.id;
+        let gate = runtime.persistence_gate.lock().await;
+        let runtime_for_task = runtime.clone();
+        let mut create = tokio::spawn(async move { runtime_for_task.create_task(spec).await });
+
+        // The task is blocked on the gate; it must not publish an in-memory
+        // mutation while another transaction owns the persistence boundary.
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(25), &mut create)
+                .await
+                .is_err()
+        );
+        assert!(matches!(
+            runtime.get_task(task_id).await,
+            Err(AiepError::NotFound(_))
+        ));
+
+        drop(gate);
+        let created = create.await.unwrap().unwrap();
+        assert_eq!(created.spec.id, task_id);
+
+        let snapshot = ledger.load_runtime_snapshot().await.unwrap().unwrap();
+        assert!(snapshot["tasks"].get(&task_id.to_string()).is_some());
+        let events = ledger.list_all().await.unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].event_type, EventType::TaskCreated.as_str());
+    }
+
+    #[tokio::test]
+    async fn lease_expiry_commits_all_events_and_final_snapshot_as_one_batch() {
+        let ledger = Arc::new(InMemoryLedger::new());
+        let runtime = Runtime::new(
+            ledger.clone(),
+            Arc::new(HarnessCore::new()),
+            Arc::new(IndependentVerifier::new(ledger.clone())),
+        )
+        .unwrap();
+        let now = utc_now();
+        let task_ids = [new_id(), new_id()];
+        let lease_ids = [new_id(), new_id()];
+
+        {
+            let mut state = runtime.state.write().await;
+            for index in 0..2 {
+                let task_id = task_ids[index];
+                let lease_id = lease_ids[index];
+                let mut spec = TaskSpec::new(
+                    format!("expiry-{index}"),
+                    "batch persistence",
+                );
+                spec.id = task_id;
+                let mut task = TaskRecord::new(spec);
+                task.status = TaskStatus::Running;
+                task.active_lease = Some(lease_id);
+                state.tasks.insert(task_id, task);
+                state.leases.insert(
+                    lease_id,
+                    Lease {
+                        id: lease_id,
+                        task_id,
+                        agent_id: new_id(),
+                        issued_at: now - ChronoDuration::seconds(120),
+                        expires_at: now - ChronoDuration::seconds(60),
+                        released_at: None,
+                    },
+                );
+            }
+        }
+
+        let expired = runtime
+            .expire_leases(now)
+            .await
+            .expect("lease expiry batch should commit");
+        assert_eq!(expired.len(), 2);
+
+        let events = ledger.list_all().await.unwrap();
+        assert_eq!(events.len(), 2);
+        assert!(events.iter().all(|event| event.event_type == EventType::TaskFailed.as_str()));
+        let snapshot = ledger.load_runtime_snapshot().await.unwrap().unwrap();
+        for task_id in task_ids {
+            assert_eq!(
+                snapshot["tasks"]
+                    .get(task_id.to_string().as_str())
+                    .unwrap()["status"]
+                    .as_str(),
+                Some(TaskStatus::Failed.as_str())
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn lease_expiry_without_task_event_still_persists_released_lease_snapshot() {
+        let ledger = Arc::new(InMemoryLedger::new());
+        let runtime = Runtime::new(
+            ledger.clone(),
+            Arc::new(HarnessCore::new()),
+            Arc::new(IndependentVerifier::new(ledger.clone())),
+        )
+        .unwrap();
+        let now = utc_now();
+        let lease_id = new_id();
+        let task_id = new_id();
+
+        {
+            let mut state = runtime.state.write().await;
+            state.leases.insert(
+                lease_id,
+                Lease {
+                    id: lease_id,
+                    task_id,
+                    agent_id: new_id(),
+                    issued_at: now - ChronoDuration::seconds(120),
+                    expires_at: now - ChronoDuration::seconds(60),
+                    released_at: None,
+                },
+            );
+        }
+
+        assert_eq!(runtime.expire_leases(now).await.unwrap(), vec![lease_id]);
+        assert!(ledger.list_all().await.unwrap().is_empty());
+        let snapshot = ledger.load_runtime_snapshot().await.unwrap().unwrap();
+        assert!(snapshot["leases"]
+            .get(lease_id.to_string().as_str())
+            .unwrap()["released_at"]
+            .is_string());
+    }
+
     #[tokio::test]
     async fn persistence_fault_fail_stops_new_task_mutations() {
         let ledger = Arc::new(InMemoryLedger::new());
