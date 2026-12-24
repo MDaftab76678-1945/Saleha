@@ -2232,6 +2232,7 @@ impl Runtime {
     /// Release expired leases. Running tasks fail and can be retried; queued
     /// scheduled tasks lose their reservation and become schedulable again.
     pub async fn expire_leases(&self, now: DateTime<Utc>) -> AiepResult<Vec<LeaseId>> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let mut expired_ids = Vec::new();
         let mut emissions: Vec<(EventType, TaskId, Value)> = Vec::new();
         self.ensure_writable()?;
@@ -2325,7 +2326,7 @@ impl Runtime {
         drop(state);
 
         for (event_type, task_id, payload) in emissions {
-            self.emit(event_type, task_id, payload, Vec::new()).await?;
+            self.emit_internal_guarded(event_type, task_id, payload, Vec::new(), None).await?;
         }
         Ok(expired_ids)
     }
