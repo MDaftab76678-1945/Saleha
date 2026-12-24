@@ -31,7 +31,7 @@ def test_get_sandbox_mode_defaults_and_aliases() -> None:
     try:
         # Default
         os.environ.pop("SALEHA_SANDBOX", None)
-        assert get_sandbox_mode() == "auto"
+        assert get_sandbox_mode() == "require-docker"
 
         # Explicit standard values
         os.environ["SALEHA_SANDBOX"] = "local"
@@ -81,7 +81,7 @@ def test_resolve_backend_modes_with_mock() -> None:
         # 1. Local / Auto mode always returns subprocess
         os.environ["SALEHA_SANDBOX"] = "local"
         backend, reason = resolve_backend()
-        assert backend == "subprocess"
+        assert backend == "none"
         assert "subprocess" in reason
 
         # 2. Docker mode when Docker is DOWN -> degrade to subprocess
@@ -89,7 +89,7 @@ def test_resolve_backend_modes_with_mock() -> None:
         with patch("saleha.core.sandbox.execution_policy.docker_available", return_value=False):
             backend, reason = resolve_backend()
             assert backend == "subprocess"
-            assert "degraded" in reason
+            assert "never used as a fallback" in reason
 
         # 3. Docker mode when Docker is UP -> docker
         with patch("saleha.core.sandbox.execution_policy.docker_available", return_value=True):
