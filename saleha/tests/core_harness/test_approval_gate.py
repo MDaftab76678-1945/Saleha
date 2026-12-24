@@ -251,3 +251,20 @@ def test_every_dangerous_action_resolves_to_a_canonical_name() -> None:
         assert canonical_action(action) == action, action
 
 
+
+
+def test_default_and_invalid_modes_require_dangerous_action_approval() -> None:
+    previous = os.environ.get("SALEHA_APPROVAL")
+    try:
+        os.environ.pop("SALEHA_APPROVAL", None)
+        assert get_mode() == "dangerous"
+        assert requires_approval("shell_exec") is True
+        assert requires_approval("file_write") is True
+        os.environ["SALEHA_APPROVAL"] = "unrecognized-mode"
+        assert get_mode() == "dangerous"
+        assert requires_approval("run_code") is True
+    finally:
+        if previous is None:
+            os.environ.pop("SALEHA_APPROVAL", None)
+        else:
+            os.environ["SALEHA_APPROVAL"] = previous
