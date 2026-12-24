@@ -1585,16 +1585,10 @@ impl Runtime {
                 let interrupted = record.status;
                 if interrupted == TaskStatus::Cancelled {
                     drop(state);
-                    let mut state = self.state.write().await;
-                    if let Some(agent) = state.agents.get_mut(&agent_id) {
-                        if agent.state == AgentState::Busy {
-                            agent.state = AgentState::Ready;
-                        }
-                    }
-                    if let Some(record) = state.tasks.get_mut(&task_id) {
-                        record.active_lease = None;
-                    }
-                    drop(state);
+                    // cancel_task already released the old lease and agent.
+                    // Do not mutate shared state here: the task may already have
+                    // been retried and assigned a fresh lease while this
+                    // cancellation notification was waiting to be processed.
                     let _ = self
                         .emit(
                             EventType::AgentStopped,
