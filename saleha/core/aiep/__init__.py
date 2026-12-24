@@ -25,6 +25,13 @@ from saleha.core.aiep.contracts import (
     VerifiedImprovementMetric,
     make_stable_id,
 )
+from saleha.core.aiep.native_runtime import (
+    AIEPNativeRuntimeClient,
+    AIEPNativeRuntimeRunner,
+    NativeHttpResponse,
+    NativeLifecycleResult,
+    run_native_task,
+)
 from saleha.core.aiep.platform import (
     AIEPCycleOutcome,
     AIEPEvaluationEngine,
@@ -73,6 +80,11 @@ __all__ = [
     "AIEPPlatform",
     "AIEPRustWorkspaceBridge",
     "AIEPNativeWorkspaceBridge",
+    "AIEPNativeRuntimeClient",
+    "AIEPNativeRuntimeRunner",
+    "NativeHttpResponse",
+    "NativeLifecycleResult",
+    "run_native_task",
     "AIEP_NATIVE_CRATES",
     "CORE_AIEP_CRATES",
     "EXPECTED_NATIVE_HTTP_ROUTES",

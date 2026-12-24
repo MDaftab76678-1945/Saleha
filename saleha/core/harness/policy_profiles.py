@@ -34,6 +34,7 @@ WRITE_TOOLS: Tuple[str, ...] = (
     "run_code",
     "run_tests",
     "run_command",
+    "run_aiep_native_task",
     "rollback_to_checkpoint",
 )
 

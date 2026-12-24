@@ -21,7 +21,7 @@ regions.
 ## Top level
 
 <!-- saleha:generated:architecture-top-level -->
-    saleha/       1493   Python package -- the product
+    saleha/       1495   Python package -- the product
     apps/          325   TypeScript clients (4 apps)
     rust/          264   Rust workspace, 46 members
     souls/          52   SoulSpec persona packages
@@ -80,8 +80,8 @@ manifest.
 ## `saleha/` -- the Python package
 
 <!-- saleha:generated:architecture-saleha -->
-    tests/         608   The suite
-    core/          627   subpackages, the bulk of the system (generated count below)
+    tests/         609   The suite
+    core/          628   subpackages, the bulk of the system (generated count below)
     cli/            73   Click CLI, TUI, REPL, dashboards
     skills/         43   `agent_*.md` persona specs + a few .py skills
     specs/          43   Markdown specs PAIRED with skills/ (one per persona)
@@ -150,7 +150,7 @@ whose members are imported by module path -- normal, not a defect.
 |---|---|
 | `a2a/` | 14 |
 | `aft/` | 45 |
-| `aiep/` | 46 |
+| `aiep/` | 51 |
 | `alignment/` | 14 |
 | `architecture/` | 14 |
 | `clone/` | 0 |

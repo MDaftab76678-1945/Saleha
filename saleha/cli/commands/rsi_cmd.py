@@ -593,6 +593,30 @@ def rsi_aiep_run_cmd(
     )
 
 
+@rsi_group.command("aiep-native")
+@click.option("--objective", "-o", required=True, help="Task objective executed by the native AIEP Rust runtime")
+@click.option("--title", default="", help="Optional task title (defaults to a clipped objective)")
+@click.option("--timeout", default=60.0, type=float, show_default=True, help="Lifecycle timeout in seconds")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
+def rsi_aiep_native_cmd(objective: str, title: str, timeout: float, as_json: bool) -> None:
+    """Run one full task lifecycle through the compiled aiep-server binary over HTTP."""
+    from saleha.core.aiep.native_runtime import run_native_task
+
+    payload = run_native_task(objective=objective, title=title or None, timeout_s=timeout)
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+    elif payload["ok"]:
+        console.print(
+            f"AIEP native task {payload['task_id']}: status={payload['status']}, "
+            f"verified={payload['verified']}, events={len(payload['events'])}, "
+            f"audit={payload['audit_count']}, server={payload['server_detail']}"
+        )
+    else:
+        console.print(f"AIEP native task failed: {payload['error']} (server={payload['server_detail']})")
+    if not payload["ok"]:
+        raise SystemExit(1)
+
+
 @rsi_group.command("rust-check")
 @click.option("--run-tests", is_flag=True, help="Run cargo test -p aor-ck when linker is available")
 @click.option(

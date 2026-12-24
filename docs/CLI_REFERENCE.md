@@ -9,7 +9,7 @@
 | Command | Description | Options |
 |---|---|---|
 | `saleha active-infer` | Karl Friston's Active Inference Free Energy Minimization Loop. | `<FILE_PATH>` `--test-cmd` `TEST_CMD` |
-| `saleha agent` | Autonomous agent that thinks, uses tools, and investigates a repo. | `<GOAL>` `--dir` `ROOT_DIR` `--model/-m` `MODEL` `--max-steps` `MAX_STEPS` `--write` `--timeout` `TIMEOUT` `--json` `--repo-graph` `--subagents` `--background-subagents` `--context-brain` `--policy` `POLICY` `--audit-log` `AUDIT_LOG` `--scope` `SCOPES` `--shell` |
+| `saleha agent` | Autonomous agent that thinks, uses tools, and investigates a repo. | `<GOAL>` `--dir` `ROOT_DIR` `--model/-m` `MODEL` `--max-steps` `MAX_STEPS` `--write` `--timeout` `TIMEOUT` `--json` `--repo-graph` `--subagents` `--background-subagents` `--context-brain` `--policy` `POLICY` `--audit-log` `AUDIT_LOG` `--scope` `SCOPES` `--shell` `--aiep-native` |
 | `saleha agent-bench` | Run Saleha's physical repository benchmark (16 tasks with double-gate hidden tests). | `--model/-m` `MODEL` `--suite` `SUITE` `--octopus` `--limit/-l` `LIMIT` `--max-steps` `MAX_STEPS` `--timeout` `TIMEOUT` `--fast-path` `--save-report` `--json` |
 | `saleha agents` | Show dynamic agent profiles loaded from saleha/skills/. | `--json` |
 | `saleha ask` | Ask Saleha a normal question without starting the interactive shell. | `<QUESTION>` `--model/-m` `MODEL` `--json` |
@@ -491,6 +491,7 @@
 
 | Sub-command | Description | Options |
 |---|---|---|
+| `saleha rsi aiep-native` | Run one full task lifecycle through the compiled aiep-server binary over HTTP. | `--objective/-o` `OBJECTIVE` `--title` `TITLE` `--timeout` `TIMEOUT` `--json` |
 | `saleha rsi aiep-run` | Execute one durable IntegratedAIEPPipeline cycle on a real file or snippet. | `--objective/-o` `OBJECTIVE` `--file/-f` `TARGET_FILE` `--db` `DB_PATH` `--model` `MODEL` `--json` |
 | `saleha rsi architecture` | Verify the Master Architecture Register against physical repo files. | `--json` `--gaps` `--verify` |
 | `saleha rsi audit` | Display the cryptographic audit ledger of recursive self-improvements. | `--limit/-n` `LIMIT` |

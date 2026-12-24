@@ -13,6 +13,10 @@ Available tools (repo-sandboxed, read-only by default):
     run_code(code)            -- sandboxed execution (Docker policy applies)
     run_command(command, cwd, timeout_sec) -- OPTIONAL (enable_shell=True):
                                policy-screened shell command, workspace-confined
+    run_aiep_native_task(objective, title, timeout_sec) -- OPTIONAL
+                               (enable_aiep_native=True): runs the compiled
+                               aiep-server Rust runtime over HTTP; gated by
+                               approval_gate as aiep_exec
     write_file(path, content) -- OPTIONAL (allow_write=True + approval gate)
 
 Termination: the model emits ```json {"finish": "<summary>"}``` or
@@ -39,7 +43,6 @@ import os
 import re
 import subprocess
 import sys
-import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -644,6 +647,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
         "run_command": ('{"command": "<single-line shell command>", '
                         '"cwd": "<optional workspace-relative dir>", '
                         '"timeout_sec": <optional number, default 30>}'),
+        "run_aiep_native_task": ('{"objective": "<task objective>", '
+                                 '"title": "<optional short title>", '
+                                 '"timeout_sec": <optional number, default 60>}'),
         "patch_file": '{"path": "<file>", "search": "<exact existing text>", "replace": "<new text>"}',
         "write_file": '{"path": "<file>", "content": "<full new content>"}',
         "forge_tool": ('{"name": "<snake_case_tool_name>", "description": "<what tool does>", '
@@ -720,6 +726,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
                  enable_context_brain: bool = False,
                  context_brain_budget: int = 4000,
                  enable_shell: bool = False,
+                 enable_aiep_native: bool = False,
                  path_scopes: Optional[List[str]] = None,
                  audit_log_path: Optional[str] = None,
                  audit_trail: Optional[Any] = None,
@@ -744,6 +751,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
         self.enable_context_brain = bool(enable_context_brain)
         self.context_brain_budget = max(0, int(context_brain_budget))
         self.enable_shell = bool(enable_shell)
+        self.enable_aiep_native = bool(enable_aiep_native)
         self.cancel_event = cancel_event
         if audit_trail is not None:
             self.audit_trail = audit_trail
@@ -1529,6 +1537,42 @@ Never invent tool outputs. One block per reply. Be efficient."""
             return f"run_command error: {exc}"
         return result.observation()
 
+    def _tool_run_aiep_native_task(self, objective: str = "", title: str = "",
+                                   timeout_sec: Any = 60.0) -> str:
+        """Run one full task lifecycle on the compiled AIEP Rust HTTP runtime."""
+        if not getattr(self, "enable_aiep_native", False):
+            return "BLOCKED: aiep_native tool disabled (enable_aiep_native=True)"
+        if not isinstance(objective, str) or not objective.strip():
+            return "invalid run_aiep_native_task args: objective must be a non-empty string"
+        if title is not None and not isinstance(title, str):
+            return "invalid run_aiep_native_task args: title must be a string"
+        try:
+            timeout_value = float(timeout_sec)
+        except (TypeError, ValueError):
+            return "invalid run_aiep_native_task args: timeout_sec must be a positive number"
+        if timeout_value <= 0 or timeout_value != timeout_value or timeout_value == float("inf"):
+            return "invalid run_aiep_native_task args: timeout_sec must be a positive finite number"
+        from saleha.core.harness.approval_gate import approve
+
+        description = f"run_aiep_native_task: {objective[:200]}"
+        if not approve("aiep_exec", description):
+            return "BLOCKED: human approval denied/required."
+        from saleha.core.aiep.native_runtime import run_native_task
+
+        result = run_native_task(
+            objective=objective.strip(),
+            title=title.strip() if isinstance(title, str) and title.strip() else None,
+            timeout_s=timeout_value,
+        )
+        if not result.get("ok"):
+            return f"aiep_native error: {result.get('error') or 'unknown failure'}"
+        return (
+            f"aiep_native completed: task_id={result['task_id']} status={result['status']} "
+            f"verified={result['verified']} artifact_sha256={result['artifact_sha256']} "
+            f"events={len(result['events'])} audit={result['audit_count']} "
+            f"server={result['server_detail']}"
+        )
+
     def _tool_rollback_to_checkpoint(self, step: Optional[int] = None) -> str:
         """Rollback workspace to a previous checkpoint or step 0 baseline to discard bad edits."""
         if not self.allow_write:
@@ -1816,10 +1860,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 num_defaults = len(target_func.args.defaults)
                 default_args = target_func.args.args[-num_defaults:]
                 for a, d in zip(default_args, target_func.args.defaults, strict=True):
-                    try:
+                    with contextlib.suppress(Exception):
                         failing_state[a.arg] = ast.literal_eval(d)
-                    except Exception:
-                        pass
 
             diagnosis = debugger.diagnose_expression_failure(bool_expr, failing_state)
             if diagnosis.is_causally_proven:
@@ -3167,6 +3209,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
             tools["rollback_to_checkpoint"] = self._tool_rollback_to_checkpoint
         if self.enable_shell:
             tools["run_command"] = self._tool_run_command
+        if self.enable_aiep_native:
+            tools["run_aiep_native_task"] = self._tool_run_aiep_native_task
         if self.enable_subagents:
             tools["spawn_subagents"] = self._tool_spawn_subagents
         if self.enable_background_tasks:

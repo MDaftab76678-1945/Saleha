@@ -227,11 +227,15 @@ def run(goal: Optional[str], model: str, profile: Optional[str], max_attempts: i
               help='Give the agent run_command: policy-screened shell commands in the '
                    'workspace (nested shells, inline code, destructive/network/git-write '
                    'commands blocked; mutating commands need --write).')
+@click.option('--aiep-native', 'enable_aiep_native', is_flag=True,
+              help='Give the agent run_aiep_native_task: run one task lifecycle through '
+                   'the compiled aiep-server Rust runtime over localhost HTTP.')
 def agent(goal: str, root_dir: str, model: str, max_steps: int, write: bool,
           timeout: int, as_json: bool, repo_graph: bool, subagents: bool,
           background_subagents: bool = False, context_brain: bool = False,
           policy: Optional[str] = None, audit_log: Optional[str] = None,
-          scopes: tuple[str, ...] = (), enable_shell: bool = False) -> None:
+          scopes: tuple[str, ...] = (), enable_shell: bool = False,
+          enable_aiep_native: bool = False) -> None:
     """Autonomous agent that thinks, uses tools, and investigates a repo.
 
     Example: saleha agent "find all API endpoints missing auth checks" --dir ./src
@@ -281,6 +285,8 @@ def agent(goal: str, root_dir: str, model: str, max_steps: int, write: bool,
         tool_line += ', spawn_background, check_task, cancel_task, list_tasks'
     if enable_shell:
         tool_line += ', run_command (shell)'
+    if enable_aiep_native:
+        tool_line += ', run_aiep_native_task (aiep-native)'
     console.print(Panel.fit(f"[bold cyan] Goal:[/] {goal}\n[bold cyan] Root:[/] {os.path.abspath(root_dir)}\n[bold cyan] Tools:[/] {tool_line}\n[bold cyan] Max Steps:[/] {max_steps}\n[bold cyan]⏱ Timeout:[/] {timeout}s", title='[bold green] Saleha Autonomous Agent[/]', border_style='green'))
     # timeout_sec was never passed, so every run silently took AgentLoop's
     # 300s default however big --max-steps was. Measured: a qwen3:8b control
@@ -297,6 +303,7 @@ def agent(goal: str, root_dir: str, model: str, max_steps: int, write: bool,
         enable_background_tasks=background_subagents,
         enable_context_brain=context_brain, policy_profile=policy,
         enable_shell=enable_shell,
+        enable_aiep_native=enable_aiep_native,
         audit_log_path=audit_log, path_scopes=list(scopes) or None)
     result = loop.run(goal, on_event=lambda ev: None if as_json else console.print(f"[dim]step {ev.get('step')}[/] [cyan]{ev.get('action')}[/] -> {_cmds._one_line(ev.get('observation', ''))}"))
     if as_json:

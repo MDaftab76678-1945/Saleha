@@ -191,17 +191,27 @@ class NativeKernelNoModelTests(unittest.TestCase):
         os.chdir(self._cwd)
         self._tmp.cleanup()
 
+    # Keep the kernel's inner Ollama timeout (IK_LLM_TIMEOUT_SECS) well below
+    # the outer subprocess timeout: when Ollama stalls (missing model may try a
+    # remote pull), the kernel must print "Mission rejected" before Python
+    # kills it and loses stdout.
+    _ENV = {"IK_LLM_TIMEOUT_SECS": "5"}
+
     def test_solve_without_model_fails(self) -> None:
-        res = intent_kernel.solve_task("reverse a string", model=self._MODEL,
-                                       max_attempts=1, timeout=120)
+        with patch.dict(os.environ, self._ENV):
+            res = intent_kernel.solve_task("reverse a string", model=self._MODEL,
+                                           max_attempts=1, timeout=30)
+        self.assertTrue(res.get("available"), res)
         self.assertNotEqual(res.get("returncode"), 0, res)
         self.assertNotIn("SOLVED", res.get("stdout", "").replace("not solved", ""))
         self.assertFalse(Path("generated_code.py").exists())
 
     def test_autocode_without_model_is_rejected(self) -> None:
-        res = intent_kernel.autocode_task("reverse a string", model=self._MODEL, timeout=120)
+        with patch.dict(os.environ, self._ENV):
+            res = intent_kernel.autocode_task("reverse a string", model=self._MODEL, timeout=30)
+        self.assertTrue(res.get("available"), res)
         self.assertNotEqual(res.get("returncode"), 0, res)
-        self.assertIn("Mission rejected", res.get("stdout", ""))
+        self.assertIn("Mission rejected", res.get("stdout", ""), res)
         self.assertNotIn("Executing: reverse a string", res.get("stdout", ""))
 
 

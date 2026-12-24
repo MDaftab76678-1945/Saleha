@@ -2,14 +2,14 @@
   "_comment": "Written by `saleha governance docs --apply`.",
   "documents": {
     "ARCHITECTURE.md": {
-      "version": "1.0.11",
-      "sha256": "5f3da70cbda6bbda67cddc6de58bc8cbc428c5414fa484c60b0989886b70f902",
+      "version": "1.0.13",
+      "sha256": "248a2045b3c18e4c18355139d5d962f58a5bf3d60e2b46ec2b9e41b0ab8a0e6c",
       "saleha_version": "2.6.0",
       "updated": "2026-12-24"
     },
     "docs/CLI_REFERENCE.md": {
-      "version": "1.0.12",
-      "sha256": "3acb87ef685aaa3ce57d03b211b145fefab0f3272793546454e54394d2399901",
+      "version": "1.0.13",
+      "sha256": "cbc87cde7c5e2a2ab50b6c2c19dc44c0fa61e315e91c8db0b51fca2601179036",
       "saleha_version": "2.6.0",
       "updated": "2026-12-24"
     },
