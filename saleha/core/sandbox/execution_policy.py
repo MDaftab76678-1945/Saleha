@@ -7,7 +7,9 @@ Central configuration governing where generated code executes:
   SALEHA_SANDBOX=local          -> Explicit trusted-host subprocess execution
   SALEHA_SANDBOX=docker         -> Require Docker; fail closed if unavailable
   SALEHA_SANDBOX=require-docker  -> Strictly Docker; if unavailable, execution
-                                    fails closed (no silent downgrade)\n\nHost execution is an explicit trust decision, never a fallback.
+                                    fails closed (no silent downgrade)
+
+Host execution is an explicit trust decision, never a fallback.
 
 Docker backend isolates each execution:
   --network none            (No external network access)
