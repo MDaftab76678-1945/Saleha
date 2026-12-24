@@ -128,7 +128,11 @@ struct ExecutedCommand {
 }
 
 async fn execute_command(command: &CommandCheck) -> ExecutedCommand {
-    if std::env::var("AIEP_ALLOW_TRUSTED_LOCAL_VERIFIER").ok().as_deref() != Some("1") {
+    if std::env::var("AIEP_ALLOW_TRUSTED_LOCAL_VERIFIER")
+        .ok()
+        .as_deref()
+        != Some("1")
+    {
         return ExecutedCommand {
             output: None,
             error: Some(
