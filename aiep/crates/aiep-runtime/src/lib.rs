@@ -1150,7 +1150,7 @@ impl Runtime {
         self.emit_internal_guarded(
             EventType::AgentHealthChecked,
             agent_id,
-            json!({"agent_id": agent_id, "healthy": health.healthy, "message": health.detail}),
+            json!({"agent_id": agent_id, "healthy": health.healthy, "message": health.detail.clone()}),
             Vec::new(),
             None,
         )
