@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from saleha.core.sandbox.docker_sandbox import DockerSandboxRunner, is_docker_available
+from saleha.core.sandbox.execution_policy import get_sandbox_mode
 
 
 @dataclass
@@ -53,15 +54,14 @@ class HardenedSandboxEngine:
         memory_limit: str = "256m",
         allow_network: bool = False,
     ) -> HardenedExecutionResult:
-        """Executes code in the strongest available security sandbox tier."""
-        # Tier 1: Docker Sandbox
+        """Execute in Docker, or in trusted-local mode only; never downgrade silently."""
+        mode = get_sandbox_mode()
         if self.prefer_docker and is_docker_available():
             if self.docker_runner is None:
                 self.docker_runner = DockerSandboxRunner()
-            runner = self.docker_runner
             net = "bridge" if allow_network else "none"
             start_t = time.time()
-            res = runner.run_code(
+            res = self.docker_runner.run_code(
                 code=code,
                 language=language,
                 timeout=timeout,
@@ -70,9 +70,19 @@ class HardenedSandboxEngine:
             )
             elapsed = time.time() - start_t
             if not res.success:
-                return self._execute_process_sandbox(code, language=language, timeout=timeout)
+                return HardenedExecutionResult(
+                    success=False,
+                    output=res.output or "",
+                    error=res.error or "Docker execution failed; host fallback is disabled.",
+                    sandbox_tier="docker",
+                    resource_usage=SandboxResourceUsage(
+                        duration_seconds=round(elapsed, 3),
+                        exit_code=res.exit_code,
+                        timed_out=res.timed_out,
+                    ),
+                )
             return HardenedExecutionResult(
-                success=res.success,
+                success=True,
                 output=res.output or "",
                 error=res.error or "",
                 sandbox_tier="docker",
@@ -83,9 +93,14 @@ class HardenedSandboxEngine:
                 ),
             )
 
-        # Tier 2: Isolated Process Sandbox with Hardware Ceilings
+        if mode != "local":
+            return HardenedExecutionResult(
+                success=False,
+                output="",
+                error="Docker isolation is unavailable; host fallback is disabled. Set SALEHA_SANDBOX=local only for trusted development code.",
+                sandbox_tier="none",
+            )
         return self._execute_process_sandbox(code, language=language, timeout=timeout)
-
     def _execute_process_sandbox(
         self,
         code: str,
