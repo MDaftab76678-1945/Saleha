@@ -2058,6 +2058,7 @@ impl Runtime {
         };
 
         if failed_report {
+            let _persistence_guard = self.persistence_gate.lock().await;
             {
                 self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -2085,7 +2086,13 @@ impl Runtime {
                     }
                 }
             }
-            self.emit(
+            let audit = AuditRecord::new(
+                "aiep-verifier",
+                "task.verification_rejected",
+                format!("task:{task_id}"),
+                json!({"report_id": report.id}),
+            );
+            self.emit_internal_guarded(
                 EventType::TaskRevisionRequired,
                 task_id,
                 json!({
@@ -2101,21 +2108,16 @@ impl Runtime {
                         .collect::<Vec<_>>(),
                 }),
                 report.evidence.clone(),
+                Some(audit),
             )
             .await?;
-            let audit = AuditRecord::new(
-                "aiep-verifier",
-                "task.verification_rejected",
-                format!("task:{task_id}"),
-                json!({"report_id": report.id}),
-            );
-            self.ledger.append_audit(&audit).await?;
             return Err(AiepError::Verification(format!(
                 "independent verification report {} failed for task {task_id}",
                 report.id
             )));
         }
 
+        let _persistence_guard = self.persistence_gate.lock().await;
         let record = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -2141,7 +2143,13 @@ impl Runtime {
             }
             record.clone()
         };
-        self.emit(
+        let audit = AuditRecord::new(
+            "aiep-verifier",
+            "task.completed",
+            format!("task:{task_id}"),
+            json!({"report_id": report.id, "artifact_id": report.subject.artifact_id}),
+        );
+        self.emit_internal_guarded(
             EventType::TaskCompleted,
             task_id,
             json!({
@@ -2153,15 +2161,9 @@ impl Runtime {
                 "checks": report.checks.len(),
             }),
             report.evidence.clone(),
+            Some(audit),
         )
         .await?;
-        let audit = AuditRecord::new(
-            "aiep-verifier",
-            "task.completed",
-            format!("task:{task_id}"),
-            json!({"report_id": report.id, "artifact_id": report.subject.artifact_id}),
-        );
-        self.ledger.append_audit(&audit).await?;
         Ok(record)
     }
 
