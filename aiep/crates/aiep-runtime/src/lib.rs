@@ -401,7 +401,7 @@ pub struct Runtime {
     harness: Arc<HarnessCore>,
     verifier: Arc<IndependentVerifier>,
     artifact_dir: PathBuf,
-    _artifact_tempdir: Option<TempDir>
+    _artifact_tempdir: Option<TempDir>,
     weights: SchedulerWeights,
     lease_duration: ChronoDuration,
     state: RwLock<RuntimeState>,
