@@ -813,6 +813,7 @@ impl Runtime {
     }
 
     pub async fn suspend_task(&self, task_id: TaskId, reason: &str) -> AiepResult<TaskRecord> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let (record, released_lease) = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -860,7 +861,7 @@ impl Runtime {
             }
             (record.clone(), lease_id)
         };
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskSuspended,
             task_id,
             json!({
@@ -869,12 +870,14 @@ impl Runtime {
                 "released_lease": released_lease,
             }),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(record)
     }
 
     pub async fn resume_task(&self, task_id: TaskId) -> AiepResult<TaskRecord> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let record = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -891,7 +894,7 @@ impl Runtime {
             record.last_error = None;
             record.clone()
         };
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskScheduled,
             task_id,
             json!({
@@ -900,12 +903,14 @@ impl Runtime {
                 "reason": "resumed",
             }),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(record)
     }
 
     pub async fn cancel_task(&self, task_id: TaskId) -> AiepResult<TaskRecord> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let (record, released_lease) = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -957,7 +962,7 @@ impl Runtime {
             }
             (record.clone(), lease_id)
         };
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskCancelled,
             task_id,
             json!({
@@ -967,6 +972,7 @@ impl Runtime {
                 "released_lease": released_lease,
             }),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(record)
@@ -1008,6 +1014,7 @@ impl Runtime {
         agent: Arc<dyn Agent>,
         permissions: PermissionSet,
     ) -> AiepResult<AgentDescriptor> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         descriptor.validate()?;
         let own = agent.descriptor();
         if own.id != descriptor.id
@@ -1038,7 +1045,7 @@ impl Runtime {
                 },
             );
         }
-        self.emit(
+        self.emit_internal_guarded(
             EventType::AgentRegistered,
             descriptor.id,
             json!({
@@ -1049,6 +1056,7 @@ impl Runtime {
                 "permissions": permissions.to_strings(),
             }),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(descriptor)
@@ -1073,6 +1081,7 @@ impl Runtime {
             }
             return Err(error);
         }
+        let _persistence_guard = self.persistence_gate.lock().await;
         let info = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -1089,11 +1098,12 @@ impl Runtime {
                 health: entry.health.clone(),
             }
         };
-        self.emit(
+        self.emit_internal_guarded(
             EventType::AgentInitialized,
             agent_id,
             json!({"agent_id": agent_id}),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(info)
@@ -1136,6 +1146,7 @@ impl Runtime {
                 .clone()
         };
         agent.shutdown().await?;
+        let _persistence_guard = self.persistence_gate.lock().await;
         {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -1143,11 +1154,12 @@ impl Runtime {
                 entry.state = AgentState::Stopped;
             }
         }
-        self.emit(
+        self.emit_internal_guarded(
             EventType::AgentStopped,
             agent_id,
             json!({"agent_id": agent_id, "reason": "shutdown"}),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(())
