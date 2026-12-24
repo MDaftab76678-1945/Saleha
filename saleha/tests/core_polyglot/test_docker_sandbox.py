@@ -49,6 +49,26 @@ class DockerSandboxTests(unittest.TestCase):
         self.assertTrue(result.timed_out)
         self.assertEqual(mock_run.call_args_list[1].args[0], ["docker", "kill", "container-123"])
 
+    def test_timeout_removes_container_when_kill_returns_nonzero(self):
+        with patch("saleha.core.sandbox.docker_sandbox.is_docker_available", return_value=True), \
+             patch(
+                 "saleha.core.sandbox.docker_sandbox.subprocess.run",
+                 side_effect=[
+                     subprocess.TimeoutExpired(["docker", "run"], 1),
+                     MagicMock(returncode=1),
+                     MagicMock(returncode=0),
+                 ],
+             ) as mock_run, \
+             patch("builtins.open", mock_open(read_data="container-stuck")):
+            result = DockerSandboxRunner().run_code("while True: pass", timeout=1)
+
+        self.assertFalse(result.success)
+        self.assertTrue(result.timed_out)
+        self.assertEqual(
+            mock_run.call_args_list[2].args[0],
+            ["docker", "rm", "-f", "container-stuck"],
+        )
+
     def test_docker_run_script_in_container(self):
         with patch("saleha.core.sandbox.docker_sandbox.is_docker_available", return_value=True), \
              patch("saleha.core.sandbox.docker_sandbox.subprocess.run") as mock_run:
