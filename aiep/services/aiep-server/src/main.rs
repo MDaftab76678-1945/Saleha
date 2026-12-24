@@ -63,7 +63,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     std::env::set_var("AIEP_ARTIFACT_DIR", &artifact_dir);
     let harness = Arc::new(HarnessCore::new());
     let verifier = Arc::new(IndependentVerifier::new(ledger.clone()));
-    let runtime = Arc::new(Runtime::new(ledger, harness, verifier)?);
+    let runtime = Arc::new(Runtime::new_recovered(ledger, harness, verifier).await?);
     let app = build_app(runtime);
     let listener = tokio::net::TcpListener::bind(socket).await?;
     let address = listener.local_addr()?;
