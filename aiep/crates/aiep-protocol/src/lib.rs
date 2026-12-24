@@ -363,6 +363,14 @@ mod tests {
         assert_eq!(event_type.as_str(), "task.authorized");
         assert_eq!(EventType::parse("task.authorized").unwrap(), event_type);
         assert_eq!(event_type.to_string(), "task.authorized");
+        assert_eq!(
+            EventType::parse("agent.health_checked").unwrap(),
+            EventType::AgentHealthChecked
+        );
+        assert_eq!(
+            EventType::AgentHealthChecked.as_str(),
+            "agent.health_checked"
+        );
         assert!(EventType::parse("task.teleported").is_err());
     }
 
