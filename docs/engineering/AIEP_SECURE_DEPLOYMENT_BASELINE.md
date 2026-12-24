@@ -23,7 +23,7 @@ All routes except `/health` require `Authorization: Bearer <AIEP_API_TOKEN>`. Th
 - Only explicit `SALEHA_SANDBOX=local` selects host subprocess execution. Treat this as a trusted developer mode, not an untrusted-agent sandbox.
 - The Docker command disables networking, uses a read-only root filesystem, a non-root UID, drops Linux capabilities, applies memory/CPU/PID limits, mounts only the selected script read-only, and provides disposable tmpfs scratch space.
 
-The Python Docker command builder is not proof that every execution call site uses it. Audit all process-spawn call sites before enabling untrusted execution.
+Direct `SandboxRunner`, `UniversalSandbox`, `HardenedSandboxEngine`, and `PolyglotExecutor` host paths are also gated behind explicit trusted-local mode; Docker fallback to host or polyglot execution has been removed. Container network access remains disabled unless `SALEHA_ALLOW_SANDBOX_NETWORK=1` is explicitly set. This is a coarse operator switch, not yet a per-task capability broker.
 
 ## Approval policy
 
