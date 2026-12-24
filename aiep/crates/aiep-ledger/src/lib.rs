@@ -196,9 +196,15 @@ pub trait EventLedger: Send + Sync {
     async fn load_runtime_snapshot(&self) -> AiepResult<Option<Value>> {
         Ok(None)
     }
-    async fn append_with_snapshot(&self, event: &SystemEvent, snapshot: &Value) -> AiepResult<()> {
-        self.append(event).await?;
-        self.save_runtime_snapshot(snapshot).await
+    async fn append_with_snapshot(
+        &self,
+        event: &SystemEvent,
+        snapshot: &Value,
+    ) -> AiepResult<()> {
+        let _ = (event, snapshot);
+        Err(AiepError::Ledger(
+            "atomic event and runtime snapshot persistence is not supported by this ledger".into(),
+        ))
     }
     async fn get(&self, id: EventId) -> AiepResult<Option<SystemEvent>>;
     async fn list_all(&self) -> AiepResult<Vec<SystemEvent>>;
