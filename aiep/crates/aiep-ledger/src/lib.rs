@@ -1380,6 +1380,53 @@ mod tests {
         let pending_after = ledger.pending_outbox(100).await.unwrap();
         assert!(!pending_after.iter().any(|entry| entry.event_id == event.id));
 
+        // A successful batch publishes both events and the matching snapshot.
+        let batch_correlation = new_id();
+        let batch_events = vec![
+            SystemEvent::new(
+                EventType::TaskFailed,
+                "pg-test",
+                batch_correlation,
+                json!({"task_id": new_id(), "batch_index": 0}),
+            ),
+            SystemEvent::new(
+                EventType::TaskFailed,
+                "pg-test",
+                batch_correlation,
+                json!({"task_id": new_id(), "batch_index": 1}),
+            ),
+        ];
+        let batch_snapshot = json!({"batch": batch_correlation});
+        ledger
+            .append_batch_with_snapshot(&batch_events, &batch_snapshot)
+            .await
+            .unwrap();
+        assert_eq!(ledger.list_by_correlation(batch_correlation).await.unwrap().len(), 2);
+        assert_eq!(
+            ledger.load_runtime_snapshot().await.unwrap(),
+            Some(batch_snapshot.clone())
+        );
+
+        // A conflict on the second event must roll back the first event and snapshot.
+        let first_candidate = SystemEvent::new(
+            EventType::TaskFailed,
+            "pg-test",
+            batch_correlation,
+            json!({"task_id": new_id(), "batch_index": "must-rollback"}),
+        );
+        assert!(ledger
+            .append_batch_with_snapshot(
+                &[first_candidate.clone(), event.clone()],
+                &json!({"batch": "must-not-publish"}),
+            )
+            .await
+            .is_err());
+        assert_eq!(ledger.get(first_candidate.id).await.unwrap(), None);
+        assert_eq!(
+            ledger.load_runtime_snapshot().await.unwrap(),
+            Some(batch_snapshot)
+        );
+
         let artifact = ArtifactRef::from_bytes("json", "pg-artifact.json", b"{\"pg\":true}");
         let evidence = EvidenceRecord::new(
             "postgres persisted this evidence",
