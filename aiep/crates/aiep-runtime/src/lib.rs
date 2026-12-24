@@ -2157,3 +2157,72 @@ impl Runtime {
         self.ledger.list_audit().await
     }
 }
+
+#[cfg(test)]
+mod fencing_tests {
+    use super::*;
+    use aiep_harness::HarnessCore;
+    use aiep_ledger::{EventLedger, InMemoryLedger};
+    use aiep_verifier::IndependentVerifier;
+
+    #[tokio::test]
+    async fn stale_attempt_failure_cannot_mutate_replacement_attempt() {
+        let ledger = Arc::new(InMemoryLedger::new());
+        let runtime = Runtime::new(
+            ledger.clone(),
+            Arc::new(HarnessCore::new()),
+            Arc::new(IndependentVerifier::new(ledger.clone())),
+        ).unwrap();
+
+        let task_id = new_id();
+        let agent_id = new_id();
+        let old_lease_id = new_id();
+        let old_attempt_id = new_id();
+        let current_lease_id = new_id();
+        let current_attempt_id = new_id();
+        let now = utc_now();
+
+        let mut task = TaskRecord::new(TaskSpec::new("fencing test", "preserve new attempt"));
+        task.status = TaskStatus::Running;
+        task.active_lease = Some(current_lease_id);
+        task.assigned_agent = Some(agent_id);
+        task.attempts.push(TaskAttempt {
+            id: current_attempt_id,
+            task_id,
+            attempt_number: 2,
+            agent_id,
+            status: AttemptStatus::Running,
+            lease_id: Some(current_lease_id),
+            started_at: Some(now),
+            ended_at: None,
+            error: None,
+        });
+
+        {
+            let mut state = runtime.state.write().await;
+            state.tasks.insert(task_id, task);
+            state.leases.insert(current_lease_id, Lease {
+                id: current_lease_id,
+                task_id,
+                agent_id,
+                issued_at: now,
+                expires_at: now + ChronoDuration::seconds(60),
+                released_at: None,
+            });
+        }
+
+        runtime.fail_running_attempt(
+            task_id,
+            old_lease_id,
+            old_attempt_id,
+            "late failure from previous worker",
+        ).await.unwrap();
+
+        let current = runtime.get_task(task_id).await.unwrap();
+        assert_eq!(current.status, TaskStatus::Running);
+        assert_eq!(current.active_lease, Some(current_lease_id));
+        assert_eq!(current.attempts.last().unwrap().id, current_attempt_id);
+        assert_eq!(current.attempts.last().unwrap().status, AttemptStatus::Running);
+        assert!(ledger.list_all().await.unwrap().is_empty());
+    }
+}
