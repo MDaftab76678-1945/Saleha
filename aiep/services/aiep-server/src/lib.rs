@@ -425,14 +425,29 @@ async fn require_api_token(mut request: Request<Body>, next: Next) -> Response {
     if request.uri().path() == "/health" {
         return next.run(request).await;
     }
-    let Some(expected) = std::env::var("AIEP_API_TOKEN").ok().filter(|v| !v.trim().is_empty()) else {
-        return ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "auth_not_configured", "AIEP_API_TOKEN is not configured").into_response();
+    let Some(expected) = std::env::var("AIEP_API_TOKEN")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+    else {
+        return ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "auth_not_configured",
+            "AIEP_API_TOKEN is not configured",
+        )
+        .into_response();
     };
-    let supplied = request.headers().get(axum::http::header::AUTHORIZATION)
+    let supplied = request
+        .headers()
+        .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
     if supplied != Some(expected.as_str()) {
-        return ApiError::new(StatusCode::UNAUTHORIZED, "unauthorized", "valid bearer token required").into_response();
+        return ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "valid bearer token required",
+        )
+        .into_response();
     }
     request.extensions_mut().insert(AuthenticatedPrincipal("aiep-api-token".into()));
     next.run(request).await
@@ -486,7 +501,10 @@ mod tests {
         uri: &str,
         body: Option<&str>,
     ) -> (StatusCode, Value) {
-        let mut builder = Request::builder().method(method).uri(uri).header("authorization", "Bearer test-token");
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("authorization", "Bearer test-token");
         if body.is_some() {
             builder = builder.header("content-type", "application/json");
         }
