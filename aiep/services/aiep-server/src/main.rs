@@ -2,13 +2,16 @@
 //!
 //! Environment:
 //! - `AIEP_BIND` (default `127.0.0.1:8787`)
-//! - `AIEP_DATABASE_URL` (optional PostgreSQL URL; in-memory ledger if unset)
+//! - `AIEP_DATABASE_URL` (required PostgreSQL URL)
+//! - `AIEP_API_TOKEN` (required bearer token, minimum 32 characters)
+//! - `AIEP_ARTIFACT_DIR` (required persistent artifact directory)
+//! - `AIEP_TLS_TERMINATED=1` for non-loopback binds behind a TLS reverse proxy
 
 use std::net::SocketAddr;
 use std::sync::Arc;
 
 use aiep_harness::HarnessCore;
-use aiep_ledger::{AiepLedger, InMemoryLedger, PostgresLedger};
+use aiep_ledger::{AiepLedger, PostgresLedger};
 use aiep_runtime::Runtime;
 use aiep_server::build_app;
 use aiep_verifier::IndependentVerifier;
@@ -33,7 +36,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         if token.trim().len() < 48 {
             return Err("non-loopback AIEP_BIND requires an AIEP_API_TOKEN of at least 48 characters".into());
         }
-        if std::env::var("AIEP_TLS_TERMINATED").as_deref() != Ok("1") {
+        if std::env::var("AIEP_TLS_TERMINATED").ok().as_deref() != Some("1") {
             return Err("non-loopback AIEP_BIND requires TLS termination and AIEP_TLS_TERMINATED=1".into());
         }
     }
@@ -49,7 +52,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if artifact_dir.trim().is_empty() {
         return Err("AIEP_ARTIFACT_DIR must not be empty".into());
     }
-    std::env::set_var("AIEP_ARTIFACT_DIR", artifact_dir);
     let harness = Arc::new(HarnessCore::new());
     let verifier = Arc::new(IndependentVerifier::new(ledger.clone()));
     let runtime = Arc::new(Runtime::new(ledger, harness, verifier)?);
