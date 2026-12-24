@@ -1,5 +1,6 @@
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, mock_open, patch
+import subprocess
 
 from saleha.core.sandbox.docker_sandbox import DockerSandboxRunner, is_docker_available
 
@@ -38,6 +39,15 @@ class DockerSandboxTests(unittest.TestCase):
             res = runner.run_code("console.log('node');", language="javascript")
             self.assertTrue(res.success, msg=f"Error: {res.error}")
             self.assertEqual(res.output, "container output")
+
+    def test_docker_timeout_kills_container(self):
+        with patch("saleha.core.sandbox.docker_sandbox.is_docker_available", return_value=True), \
+             patch("saleha.core.sandbox.docker_sandbox.subprocess.run", side_effect=[subprocess.TimeoutExpired(["docker", "run"], 1), MagicMock(returncode=0)]) as mock_run, \
+             patch("builtins.open", mock_open(read_data="container-123")):
+            result = DockerSandboxRunner().run_code("while True: pass", timeout=1)
+        self.assertFalse(result.success)
+        self.assertTrue(result.timed_out)
+        self.assertEqual(mock_run.call_args_list[1].args[0], ["docker", "kill", "container-123"])
 
     def test_docker_run_script_in_container(self):
         with patch("saleha.core.sandbox.docker_sandbox.is_docker_available", return_value=True), \
