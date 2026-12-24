@@ -36,7 +36,7 @@ class PRReviewer:
             res = subprocess.run(
                 ["git", "diff", f"origin/{base_branch}...HEAD"],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=False,
                 timeout=60
             )
@@ -45,7 +45,7 @@ class PRReviewer:
                 res = subprocess.run(
                     ["git", "diff", f"{base_branch}...HEAD"],
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     check=False,
                     timeout=60
                 )
@@ -54,7 +54,7 @@ class PRReviewer:
                 res = subprocess.run(
                     ["git", "diff", "HEAD"],
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     check=False,
                     timeout=60
                 )

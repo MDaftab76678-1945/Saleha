@@ -489,7 +489,7 @@ def test_openai_provider_sends_tools_and_parses_reply(
             }
 
     def fake_post(url: str, json: Any = None, headers: Any = None,
-                  timeout: Any = None) -> _Resp:
+                  timeout: Any = None, proxies: Any = None) -> _Resp:
         posted["url"] = url
         posted["payload"] = json
         return _Resp()

@@ -727,6 +727,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
                  context_brain_budget: int = 4000,
                  enable_shell: bool = False,
                  enable_aiep_native: bool = False,
+                 enable_omni_tools: bool = False,
                  path_scopes: Optional[List[str]] = None,
                  audit_log_path: Optional[str] = None,
                  audit_trail: Optional[Any] = None,
@@ -752,6 +753,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
         self.context_brain_budget = max(0, int(context_brain_budget))
         self.enable_shell = bool(enable_shell)
         self.enable_aiep_native = bool(enable_aiep_native)
+        self.enable_omni_tools = bool(enable_omni_tools)
         self.cancel_event = cancel_event
         if audit_trail is not None:
             self.audit_trail = audit_trail
@@ -3233,16 +3235,19 @@ Never invent tool outputs. One block per reply. Be efficient."""
             result.steps.append(LoopStep(0, "tool-discovery", "", note))
             emit({"step": 0, "action": "tool-discovery", "observation": note})
 
-        # Omni-Domain & Frontier neuro-symbolic tools
-        try:
-            from saleha.core.skills.omni_tools import OMNI_TOOLS
-            from saleha.core.skills.tool_calling import global_tool_registry
-            for omni_name in OMNI_TOOLS:
-                tool_def = global_tool_registry.get(omni_name)
-                if tool_def and tool_def.handler:
-                    tools[omni_name] = tool_def.handler
-        except Exception:
-            pass
+        # Omni-Domain tools (planetary_orbit, generate_image, etc.) pollute
+        # small-model coding prompts with irrelevant schemas, so they are
+        # opt-in only.
+        if self.enable_omni_tools:
+            try:
+                from saleha.core.skills.omni_tools import OMNI_TOOLS
+                from saleha.core.skills.tool_calling import global_tool_registry
+                for omni_name in OMNI_TOOLS:
+                    tool_def = global_tool_registry.get(omni_name)
+                    if tool_def and tool_def.handler:
+                        tools[omni_name] = tool_def.handler
+            except Exception as exc:
+                logger.warning("Failed to load OMNI_TOOLS: %s", exc)
 
         # Profile-driven restriction: when allowed_tools is set, use the
         # intersection (fall back to the full set on an empty result, to

@@ -103,7 +103,7 @@ class ShadowWorkspaceManager:
                     [self.git_bin, "branch", "-D", branch_name],
                     cwd=str(self.base_repo_path),
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     check=False,
                     timeout=15,
                 )
@@ -308,7 +308,7 @@ class ShadowWorkspaceManager:
                     [self.git_bin, "worktree", "remove", "--force", str(shadow.shadow_path)],
                     cwd=str(self.base_repo_path),
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     check=False,
                     timeout=30,
                 )
@@ -317,7 +317,7 @@ class ShadowWorkspaceManager:
                         [self.git_bin, "branch", "-D", shadow.branch_name],
                         cwd=str(self.base_repo_path),
                         capture_output=True,
-                        text=True,
+                        text=True, encoding="utf-8", errors="replace",
                         check=False,
                         timeout=15,
                     )

@@ -147,74 +147,53 @@ export function Header({
       </div>
 
       {/* 2. Center Cluster: Sleek Command Palette Trigger (Raycast Style) */}
+      {/* 2. Center Cluster: Sleek Command Palette Trigger */}
       <div className="header-center-cluster">
-        <button 
-          className="command-palette-trigger-bar" 
+        <button
+          className="command-palette-trigger-bar calm-search-bar"
           onClick={onOpenCommandPalette}
-          title="Open Command Palette (Ctrl+K)"
+          title="Ask, search, or run @screen (Ctrl+K / Alt+Shift+Space)"
         >
           <Search size={13} className="search-icon-dim" />
-          <span className="palette-placeholder">Search commands, files, models...</span>
+          <span className="palette-placeholder">Search or jump to anything…</span>
           <kbd className="kbd-shortcut">Ctrl+K</kbd>
         </button>
       </div>
 
-      {/* 3. Right Cluster: Terminal, TTS Speaker, Theme, Artifacts, Profile */}
-      <div className="header-right-cluster">
-        {/* Terminal Toggle Button */}
+      {/* 3. Right Cluster: Minimal icon-only controls */}
+      <div className="header-right-cluster calm-header-actions">
         <button
           className={`layout-toggle-btn ${showTerminal ? "active" : ""}`}
           onClick={onToggleTerminal}
-          title="Toggle terminal (Alt+T)"
+          title="Terminal (Alt+T)"
         >
           <Terminal size={14} />
-          <span className="btn-label-text">Terminal</span>
         </button>
 
-        {/* Global Speaker / TTS Audio Button */}
+        <button
+          className={`layout-toggle-btn ${showArtifacts ? "active" : ""}`}
+          onClick={onToggleArtifacts}
+          title="Artifacts panel (Alt+A)"
+        >
+          <PanelRight size={14} />
+        </button>
+
         <button
           className={`layout-toggle-btn ${ttsEnabled ? "active" : ""}`}
           onClick={onToggleTts}
-          title={ttsEnabled ? "Saleha reads its answers aloud (click to stop)" : "Read answers aloud"}
+          title={ttsEnabled ? "Stop reading aloud" : "Read answers aloud"}
         >
           {ttsEnabled ? <Volume2 size={14} className="text-ok" /> : <VolumeX size={14} />}
         </button>
 
-        {/* Working Theme Switcher */}
         <button
           className="layout-toggle-btn theme-quick-btn"
           onClick={onCycleTheme}
-          title={`Active Theme: ${currentTheme.toUpperCase()} (Click to Cycle Themes)`}
+          title={`Theme: ${currentTheme} (click to switch)`}
         >
           {getThemeIcon()}
         </button>
 
-        {/* Floating HUD Button */}
-        <button 
-          className={`hud-mode-btn ${hudMode ? "active" : ""}`}
-          onClick={onToggleHudMode}
-          title="Quick-question box"
-        >
-          <Maximize2 size={13} />
-          <span>HUD</span>
-        </button>
-
-        {/* Artifacts Canvas Toggle */}
-        <button 
-          className={`layout-toggle-btn ${showArtifacts ? "active" : ""}`}
-          onClick={onToggleArtifacts}
-          title="Toggle Artifacts & Live Preview Canvas (Alt+A)"
-        >
-          <PanelRight size={14} />
-          <span className="btn-label-text">Artifacts</span>
-        </button>
-
-        {/* Companion Mascot */}
-        <div className="companion-wrapper" title="Saleha Autonomous Companion">
-          <CompanionPet status={status} />
-        </div>
-
-        {/* User Profile & Remote Cloud Server Login Button */}
         <button
           className="user-profile-header-btn"
           onClick={onOpenUserProfile}

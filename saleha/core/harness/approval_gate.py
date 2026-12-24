@@ -69,6 +69,7 @@ _ACTION_ALIASES = {
     "bash": "shell_exec",
     "execute_code": "run_code",
     "python_exec": "run_code",
+    "aiep_exec": "run_code",
     "git_reset": "git_reset_hard",
     "git_pull_force": "git_reset_hard",
     "http_request": "network_request",

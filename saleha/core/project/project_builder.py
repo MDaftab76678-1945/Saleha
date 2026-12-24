@@ -279,7 +279,7 @@ Respond ONLY in this JSON format, no other text:
                 [python_cmd, entry_filename],
                 cwd=project_dir,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=10,
                 input="",
             )

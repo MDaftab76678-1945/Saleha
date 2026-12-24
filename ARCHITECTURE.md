@@ -21,8 +21,8 @@ regions.
 ## Top level
 
 <!-- saleha:generated:architecture-top-level -->
-    saleha/       1495   Python package -- the product
-    apps/          325   TypeScript clients (4 apps)
+    saleha/       1501   Python package -- the product
+    apps/          327   TypeScript clients (4 apps)
     rust/          264   Rust workspace, 46 members
     souls/          52   SoulSpec persona packages
     scripts/        55   Training, build and CI scripts
@@ -80,8 +80,8 @@ manifest.
 ## `saleha/` -- the Python package
 
 <!-- saleha:generated:architecture-saleha -->
-    tests/         609   The suite
-    core/          628   subpackages, the bulk of the system (generated count below)
+    tests/         612   The suite
+    core/          631   subpackages, the bulk of the system (generated count below)
     cli/            73   Click CLI, TUI, REPL, dashboards
     skills/         43   `agent_*.md` persona specs + a few .py skills
     specs/          43   Markdown specs PAIRED with skills/ (one per persona)
@@ -263,7 +263,7 @@ real reproduction) and `saleha/core/loop/self_loop.py`.
 
 <!-- saleha:generated:architecture-ts-packages -->
     apps/marketplace    238   Agent marketplace: browse, checkout, dashboard, evals
-    apps/desktop         52   Tauri shell; launches the Python backend as a sidecar
+    apps/desktop         54   Tauri shell; launches the Python backend as a sidecar
     apps/web             27   Next.js app, calls the Python backend over HTTP
     apps/landing          8   Astro marketing site
 

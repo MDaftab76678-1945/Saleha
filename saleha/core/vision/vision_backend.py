@@ -119,7 +119,15 @@ def generate_code_from_image(image_b64: str, layout_spec: str,
         "options": {"temperature": 0.2, "num_predict": 2500},
     }
     try:
-        resp = requests.post(f"{base_url}/api/generate", json=payload, timeout=timeout)
+        from saleha.core.platform.ollama_endpoint import loopback_proxies
+
+        gen_url = f"{base_url}/api/generate"
+        resp = requests.post(
+            gen_url,
+            json=payload,
+            timeout=timeout,
+            proxies=loopback_proxies(gen_url),
+        )
         resp.raise_for_status()
         content = resp.json().get("response", "").strip()
     except (requests.RequestException, ValueError):

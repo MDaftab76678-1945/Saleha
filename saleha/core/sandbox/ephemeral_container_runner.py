@@ -63,7 +63,7 @@ class EphemeralContainerRunner:
                     self.default_image,
                     "python", "-c", code_or_script,
                 ]
-                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_sec)
+                proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_sec)
                 stderr_lower = (proc.stderr or "").lower()
                 docker_infra_failure = proc.returncode != 0 and any(
                     err_msg in stderr_lower for err_msg in [

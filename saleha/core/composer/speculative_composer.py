@@ -356,7 +356,7 @@ class SpeculativeComposerEngine:
                     cwd=self.root_dir,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     timeout=timeout_s,
                 )
             except subprocess.TimeoutExpired:

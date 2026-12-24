@@ -1,16 +1,29 @@
 import React, { useEffect, useState } from "react";
 import {
   Moon, Sun, Server, CheckCircle2, AlertCircle, HardDrive, Cpu, Globe, Zap, RotateCw, Download, User, Users,
-  KeyRound, Palette, Database, Info, LogIn, Trash2, UserPlus, Save,
+  KeyRound, Palette, Database, Info, LogIn, Trash2, UserPlus, Save, ArrowLeft, Search, Blocks, Keyboard,
+  ShieldCheck, Camera, BrainCircuit, SlidersHorizontal,
 } from "lucide-react";
 import {
   AccountUser, changePassword, createUser, deleteUser, fetchCloudSettings, fetchMemoryEntries, fetchProviders, getApiBaseUrl, listUsers,
   pingEngine, probeLocalOllama, ProviderStatus, saveCloudSettings, saveProviderKey, setUserRole,
 } from "../../services/api";
-import { Account, accountName, isAdmin } from "../../services/account";
+import { Account, accountInitials, accountName, isAdmin } from "../../services/account";
+import { NavTab } from "../../types";
 
 type Theme = "dark" | "oled" | "cyber" | "light";
-type Section = "account" | "people" | "models" | "appearance" | "engine" | "data" | "about";
+type Section =
+  | "account"
+  | "usage"
+  | "people"
+  | "general"
+  | "appearance"
+  | "shortcuts"
+  | "data"
+  | "plugins"
+  | "models"
+  | "engine"
+  | "about";
 
 interface SettingsViewProps {
   account: Account | null;
@@ -21,6 +34,8 @@ interface SettingsViewProps {
   serverUrl: string;
   onUpdateServerUrl: (url: string, token: string) => void;
   managed: boolean;
+  onBackToApp?: () => void;
+  onNavigate?: (tab: NavTab) => void;
 }
 
 const MODEL_KEY = "saleha_desktop_model";
@@ -289,10 +304,44 @@ function ModelsSection({ admin }: { admin: boolean }) {
   );
 }
 
-/** Settings: account, people, models and keys, look, engine, data. */
+const PLUGIN_PREFS_KEY = "saleha_plugin_toggles_v1";
+
+function loadPluginPrefs(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(PLUGIN_PREFS_KEY);
+    if (raw) return JSON.parse(raw) as Record<string, boolean>;
+  } catch { /* ignore */ }
+  return {
+    appshot: true,
+    z3_gate: true,
+    crystal_core: true,
+    computer_approval: true,
+    workflow_dryrun: true,
+    mcp_isolation: true,
+  };
+}
+
+function estimateLocalStorageKB(): string {
+  try {
+    let bytes = 0;
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i) || "";
+      bytes += (k.length + (localStorage.getItem(k) || "").length) * 2;
+    }
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  } catch {
+    return "0 KB";
+  }
+}
+
+/** Full-window ChatGPT-style Settings shell: Account, App, Privacy, Plugins, Coding. */
 export function SettingsView(p: SettingsViewProps) {
   const admin = isAdmin(p.account);
-  const [section, setSection] = useState<Section>("account");
+  const [section, setSection] = useState<Section>("plugins");
+  const [navQuery, setNavQuery] = useState("");
+  const [pluginQuery, setPluginQuery] = useState("");
+  const [pluginTab, setPluginTab] = useState<"plugins" | "features" | "mcps">("plugins");
+  const [pluginPrefs, setPluginPrefs] = useState<Record<string, boolean>>(() => loadPluginPrefs());
   const [backendUrl, setBackendUrl] = useState(getApiBaseUrl() || p.serverUrl);
   const [isPinging, setIsPinging] = useState(false);
   const [pingResult, setPingResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -303,15 +352,68 @@ export function SettingsView(p: SettingsViewProps) {
     setTimeout(() => setNotice(null), 3500);
   };
 
-  const sections: Array<[Section, string, React.ReactNode, boolean]> = [
-    ["account", "Account", <User size={15} />, true],
-    ["people", "People", <Users size={15} />, admin],
-    ["models", "Models & keys", <Cpu size={15} />, true],
-    ["appearance", "Appearance", <Palette size={15} />, true],
-    ["engine", "Engine", <Server size={15} />, true],
-    ["data", "Your data", <Database size={15} />, true],
-    ["about", "About", <Info size={15} />, true],
+  const togglePlugin = (id: string, label: string) => {
+    setPluginPrefs((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      try { localStorage.setItem(PLUGIN_PREFS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      flash(`${label}: ${next[id] ? "enabled" : "disabled"}.`);
+      return next;
+    });
+  };
+
+  const navGroups: { group: string; items: { id: Section; label: string; icon: React.ReactNode; show: boolean }[] }[] = [
+    {
+      group: "Account",
+      items: [
+        { id: "account", label: "Account", icon: <User size={15} />, show: true },
+        { id: "usage", label: "Usage & billing", icon: <Zap size={15} />, show: true },
+        { id: "people", label: "People", icon: <Users size={15} />, show: admin },
+      ],
+    },
+    {
+      group: "App",
+      items: [
+        { id: "general", label: "General", icon: <SlidersHorizontal size={15} />, show: true },
+        { id: "appearance", label: "Appearance", icon: <Palette size={15} />, show: true },
+        { id: "shortcuts", label: "Keyboard shortcuts", icon: <Keyboard size={15} />, show: true },
+      ],
+    },
+    {
+      group: "Data & Privacy",
+      items: [
+        { id: "data", label: "Device storage", icon: <Database size={15} />, show: true },
+      ],
+    },
+    {
+      group: "Integrations",
+      items: [
+        { id: "plugins", label: "Plugins", icon: <Blocks size={15} />, show: true },
+      ],
+    },
+    {
+      group: "Coding",
+      items: [
+        { id: "models", label: "Model Providers", icon: <Cpu size={15} />, show: true },
+        { id: "engine", label: "Connections", icon: <Server size={15} />, show: true },
+        { id: "about", label: "About", icon: <Info size={15} />, show: true },
+      ],
+    },
   ];
+
+  const pluginCatalog: { id: string; tab: "plugins" | "features" | "mcps"; name: string; desc: string; icon: React.ReactNode; accent: string }[] = [
+    { id: "z3_gate", tab: "plugins", name: "Z3 Formal Gate", desc: "Mathematical division and AST invariant verification", icon: <ShieldCheck size={18} />, accent: "emerald" },
+    { id: "crystal_core", tab: "plugins", name: "Crystal Core", desc: "0-token reuse for verified parametric solutions", icon: <Zap size={18} />, accent: "cyan" },
+    { id: "appshot", tab: "features", name: "Appshots (@screen)", desc: "Local active-window snapshot capture (0 cloud bytes)", icon: <Camera size={18} />, accent: "amber" },
+    { id: "computer_approval", tab: "features", name: "Computer Use Approvals", desc: "Ask before every click, type, or shell command", icon: <ShieldCheck size={18} />, accent: "purple" },
+    { id: "workflow_dryrun", tab: "features", name: "Workflow Dry-Run", desc: "Simulate pipeline steps safely before running", icon: <BrainCircuit size={18} />, accent: "blue" },
+    { id: "mcp_isolation", tab: "mcps", name: "Isolated MCP Runtime", desc: "Run npx stdio servers outside pnpm workspace", icon: <Blocks size={18} />, accent: "rose" },
+  ];
+
+  const filteredPlugins = pluginCatalog.filter((it) => {
+    if (it.tab !== pluginTab && pluginTab !== "plugins") return false;
+    const q = pluginQuery.trim().toLowerCase();
+    return !q || it.name.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q);
+  });
 
   const themes: Array<[Theme, string, React.ReactNode]> = [
     ["dark", "Dark", <Moon size={15} />],
@@ -320,36 +422,142 @@ export function SettingsView(p: SettingsViewProps) {
     ["light", "Light", <Sun size={15} />],
   ];
 
+  const qNav = navQuery.trim().toLowerCase();
+
   return (
-    <div className="view-page-container">
-      <div className="view-header">
-        <div>
-          <h2 className="view-title">Settings</h2>
-          <p className="view-subtitle">Signed in as {accountName(p.account)}{admin ? " (admin)" : ""} on {getApiBaseUrl()}.</p>
+    <div className="stg-shell">
+      <aside className="stg-sidebar">
+        <button type="button" className="stg-back-btn" onClick={() => p.onBackToApp?.()}>
+          <ArrowLeft size={15} />
+          <span>Back to app</span>
+        </button>
+
+        <div className="stg-search">
+          <Search size={14} />
+          <input
+            type="text"
+            placeholder="Search"
+            value={navQuery}
+            onChange={(e) => setNavQuery(e.target.value)}
+          />
         </div>
-      </div>
 
-      <div className="settings-layout">
-        <nav className="settings-nav">
-          {sections.filter(([, , , show]) => show).map(([id, label, icon]) => (
-            <button key={id} className={`settings-nav-btn ${section === id ? "active" : ""}`} onClick={() => setSection(id)}>
-              {icon}<span>{label}</span>
-            </button>
-          ))}
-        </nav>
+        <button type="button" className="stg-profile-card" onClick={() => setSection("account")}>
+          <div className="stg-avatar">{accountInitials(p.account)}</div>
+          <div className="stg-profile-meta">
+            <strong>{accountName(p.account)}</strong>
+            <span>{p.account?.mode === "user" ? `@${p.account.user.username}` : "Local owner"}</span>
+          </div>
+        </button>
 
-        <div className="settings-cards-list">
-          <Notice n={notice} />
+        <div className="stg-nav-scroll">
+          {navGroups.map((g) => {
+            const visible = g.items.filter((i) => i.show && (!qNav || i.label.toLowerCase().includes(qNav)));
+            if (!visible.length) return null;
+            return (
+              <div key={g.group} className="stg-group">
+                <div className="stg-group-label">{g.group}</div>
+                {visible.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`stg-nav-item ${section === item.id ? "active" : ""}`}
+                    onClick={() => setSection(item.id)}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </aside>
 
-          {section === "account" && (
+      <div className="stg-content">
+        <Notice n={notice} />
+
+        {section === "plugins" && (
+          <div className="stg-pane">
+            <div className="stg-pane-head">
+              <div>
+                <h1>Plugins</h1>
+                <p>Manage plugins, safety gates, and MCPs.</p>
+              </div>
+              <div className="stg-head-actions">
+                <button type="button" className="action-btn-secondary" onClick={() => p.onNavigate?.("mcp")}>
+                  Browse MCPs
+                </button>
+                <button type="button" className="action-btn-primary" onClick={() => p.onNavigate?.("labs")}>
+                  Workflows
+                </button>
+              </div>
+            </div>
+
+            <div className="stg-plugin-bar">
+              <div className="stg-plugin-tabs">
+                <button type="button" className={`lib-pill ${pluginTab === "plugins" ? "active" : ""}`} onClick={() => setPluginTab("plugins")}>
+                  Plugins <span>{pluginCatalog.length}</span>
+                </button>
+                <button type="button" className={`lib-pill ${pluginTab === "features" ? "active" : ""}`} onClick={() => setPluginTab("features")}>
+                  OS Features <span>{pluginCatalog.filter((x) => x.tab === "features").length}</span>
+                </button>
+                <button type="button" className={`lib-pill ${pluginTab === "mcps" ? "active" : ""}`} onClick={() => setPluginTab("mcps")}>
+                  MCPs <span>{pluginCatalog.filter((x) => x.tab === "mcps").length}</span>
+                </button>
+              </div>
+              <div className="lib-search-box">
+                <Search size={13} />
+                <input
+                  type="text"
+                  placeholder="Search plugins"
+                  value={pluginQuery}
+                  onChange={(e) => setPluginQuery(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="stg-plugin-list">
+              {filteredPlugins.map((pl) => {
+                const on = pluginPrefs[pl.id] !== false;
+                return (
+                  <div key={pl.id} className="stg-plugin-row">
+                    <div className={`stg-plugin-icon acc-${pl.accent}`}>{pl.icon}</div>
+                    <div className="stg-plugin-info">
+                      <strong>{pl.name}</strong>
+                      <span>{pl.desc}</span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={on}
+                      className={`stg-switch ${on ? "on" : ""}`}
+                      onClick={() => togglePlugin(pl.id, pl.name)}
+                    >
+                      <span className="stg-switch-knob" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {section === "account" && (
+          <div className="stg-pane">
+            <div className="stg-pane-head">
+              <div>
+                <h1>Account</h1>
+                <p>Manage your local profile and sign-in session.</p>
+              </div>
+            </div>
             <div className="section-card">
-              <h3 className="section-title">Account</h3>
               {p.account?.mode === "user" ? (
                 <>
                   <div className="account-summary">
-                    <div className="people-avatar big">{(p.account.user.display_name || p.account.user.username).slice(0, 2).toUpperCase()}</div>
+                    <div className="people-avatar big">{accountInitials(p.account)}</div>
                     <div>
-                      <strong>{p.account.user.display_name || p.account.user.username}</strong>
+                      <strong>{accountName(p.account)}</strong>
                       <div className="text-dim">@{p.account.user.username} · {p.account.user.role === "admin" ? "Admin" : "Member"}{p.account.user.email ? ` · ${p.account.user.email}` : ""}</div>
                     </div>
                   </div>
@@ -361,22 +569,92 @@ export function SettingsView(p: SettingsViewProps) {
                 <>
                   <p className="section-desc">
                     {p.account?.mode === "owner"
-                      ? "You are using owner access: this app started the engine, so it has full control without an account. Sign in to use your own account (for example on a shared Saleha server)."
+                      ? "Owner access active: this desktop app started the local engine with full control and zero cloud login."
                       : "Not signed in."}
                   </p>
                   <button className="action-btn-primary" onClick={p.onOpenSignIn}><LogIn size={14} /> Sign in or create an account</button>
                 </>
               )}
             </div>
-          )}
+          </div>
+        )}
 
-          {section === "people" && admin && <PeopleSection me={p.account} />}
-          {section === "models" && <ModelsSection admin={admin} />}
-
-          {section === "appearance" && (
+        {section === "usage" && (
+          <div className="stg-pane">
+            <div className="stg-pane-head">
+              <div>
+                <h1>Usage &amp; billing</h1>
+                <p>Local-first execution means zero per-token API charges.</p>
+              </div>
+            </div>
             <div className="section-card">
-              <h3 className="section-title">Appearance</h3>
-              <p className="section-desc">Applies right away and is remembered.</p>
+              <div className="stg-stat-grid">
+                <div className="stg-stat"><span>Local API Cost</span><strong>$0.00</strong></div>
+                <div className="stg-stat"><span>Cloud Egress</span><strong>0 bytes</strong></div>
+                <div className="stg-stat"><span>Device Storage</span><strong>{estimateLocalStorageKB()}</strong></div>
+              </div>
+              <p className="section-desc" style={{ marginTop: 12 }}>Cloud charges apply only if you explicitly enable and configure a cloud provider key under Model Providers.</p>
+            </div>
+          </div>
+        )}
+
+        {section === "general" && (
+          <div className="stg-pane">
+            <div className="stg-pane-head">
+              <div>
+                <h1>General</h1>
+                <p>Core desktop behavior and local engine status.</p>
+              </div>
+            </div>
+            <div className="section-card">
+              <p className="section-desc">Active engine: <code>{getApiBaseUrl()}</code></p>
+              <p className="section-desc">Mode: {p.managed ? "Managed desktop sidecar / dev .venv backend" : "Browser connected to local server"}</p>
+            </div>
+          </div>
+        )}
+
+        {section === "shortcuts" && (
+          <div className="stg-pane">
+            <div className="stg-pane-head">
+              <div>
+                <h1>Keyboard shortcuts</h1>
+                <p>System-wide and in-app shortcuts.</p>
+              </div>
+            </div>
+            <div className="section-card">
+              <div className="stg-shortcut-list">
+                {[
+                  ["Alt+Shift+Space", "Global summon overlay anywhere in Windows"],
+                  ["Alt+Shift+G", "Local window snapshot (@screen Appshot)"],
+                  ["Ctrl+K", "Open universal command palette"],
+                  ["Ctrl+N", "Start a new chat"],
+                  ["Alt+B", "Toggle files & chats drawer"],
+                  ["Alt+A", "Toggle artifacts preview"],
+                  ["Alt+T", "Toggle terminal drawer"],
+                  ["Alt+Left / Right", "Navigate back / forward"],
+                ].map(([keys, desc]) => (
+                  <div key={keys} className="stg-shortcut-row">
+                    <span>{desc}</span>
+                    <kbd className="kbd-shortcut">{keys}</kbd>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {section === "people" && admin && <div className="stg-pane"><PeopleSection me={p.account} /></div>}
+        {section === "models" && <div className="stg-pane"><ModelsSection admin={admin} /></div>}
+
+        {section === "appearance" && (
+          <div className="stg-pane">
+            <div className="stg-pane-head">
+              <div>
+                <h1>Appearance</h1>
+                <p>Choose your surface theme — saved locally.</p>
+              </div>
+            </div>
+            <div className="section-card">
               <div className="theme-toggle-row">
                 {themes.map(([id, label, icon]) => (
                   <button key={id} className={`theme-chip ${p.currentTheme === id ? "active" : ""}`} onClick={() => p.onThemeChange(id)}>
@@ -385,20 +663,22 @@ export function SettingsView(p: SettingsViewProps) {
                 ))}
               </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {section === "engine" && (
+        {section === "engine" && (
+          <div className="stg-pane">
+            <div className="stg-pane-head">
+              <div>
+                <h1>Connections</h1>
+                <p>{p.managed ? "Desktop app starts its own local engine automatically." : "Connected to `saleha serve`."}</p>
+              </div>
+            </div>
             <div className="section-card">
-              <h3 className="section-title">Engine</h3>
-              <p className="section-desc">
-                {p.managed
-                  ? "The desktop app starts its own Saleha engine. Point it at your Saleha server instead to work there; you will sign in on that server."
-                  : "This window talks to `saleha serve` or a Saleha server."}
-              </p>
               <label className="form-label">Engine address</label>
               <div className="directory-input-group">
                 <Globe size={14} className="input-icon-dim text-cyan" />
-                <input type="text" className="styled-directory-input" value={backendUrl} onChange={(e) => setBackendUrl(e.target.value)} placeholder="https://saleha.example.com" />
+                <input type="text" className="styled-directory-input" value={backendUrl} onChange={(e) => setBackendUrl(e.target.value)} placeholder="http://127.0.0.1:8000" />
                 <button type="button" className="directory-open-btn" disabled={isPinging}
                   onClick={async () => { setIsPinging(true); setPingResult(await pingEngine(backendUrl)); setIsPinging(false); }}>
                   {isPinging ? <RotateCw size={12} className="spinning" /> : <Zap size={12} />}<span>Test</span>
@@ -415,12 +695,18 @@ export function SettingsView(p: SettingsViewProps) {
                 </button>
               </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {section === "data" && (
+        {section === "data" && (
+          <div className="stg-pane">
+            <div className="stg-pane-head">
+              <div>
+                <h1>Device storage</h1>
+                <p>Everything stays on your device ({estimateLocalStorageKB()} used in app storage).</p>
+              </div>
+            </div>
             <div className="section-card">
-              <h3 className="section-title">Your data</h3>
-              <p className="section-desc">Chats are kept in this app. Memory entries live in the engine's store.</p>
               <div className="danger-zone-actions">
                 <button className="action-btn-secondary" onClick={() => {
                   const sessions = JSON.parse(localStorage.getItem("saleha_desktop_sessions") || "[]");
@@ -436,16 +722,23 @@ export function SettingsView(p: SettingsViewProps) {
                 }}><Download size={14} /> Export memory (JSON)</button>
               </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {section === "about" && (
-            <div className="section-card">
-              <h3 className="section-title">About</h3>
-              <p className="section-desc">Saleha desktop. Engine: {getApiBaseUrl()}.</p>
-              <p className="section-desc">Keyboard: Ctrl+K commands · Ctrl+N new chat · Alt+B files · Alt+A artifacts · Alt+T terminal · Alt+←/→ back/forward.</p>
+        {section === "about" && (
+          <div className="stg-pane">
+            <div className="stg-pane-head">
+              <div>
+                <h1>About Saleha</h1>
+                <p>Local-first autonomous software engineering desktop.</p>
+              </div>
             </div>
-          )}
-        </div>
+            <div className="section-card">
+              <p className="section-desc">Engine: <code>{getApiBaseUrl()}</code></p>
+              <p className="section-desc">License: MIT · Privacy: 0 cloud bytes by default</p>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

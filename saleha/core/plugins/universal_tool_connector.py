@@ -378,7 +378,7 @@ class UniversalHackProofToolGateway:
                 proc = subprocess.run(
                     safe_cmd,
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     timeout=tool.security_policy.max_timeout_s,
                     shell=False,  # strictly false to avoid shell injection
                 )
@@ -398,7 +398,7 @@ class UniversalHackProofToolGateway:
                     tool.cli_command,
                     input=json.dumps(req) + "\n",
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     timeout=tool.security_policy.max_timeout_s,
                     shell=False,
                 )

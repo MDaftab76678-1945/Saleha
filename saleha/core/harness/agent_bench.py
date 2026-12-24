@@ -114,7 +114,7 @@ class AgentBenchReport:
             "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
         ]
         for o in self.outcomes:
-            s_icon = "✅ PASS" if o.solved else "❌ FAIL"
+            s_icon = "PASS" if o.solved else "FAIL"
             c_icon = "Yes" if o.agent_claimed else "No"
             det = o.detail.replace("|", "/").replace("\n", " ")[:80]
             lines.append(f"| `{o.task_id}` | {s_icon} | {c_icon} | {o.steps} | {o.seconds}s | {o.rollbacks_executed} | {o.observations_folded} | {det} |")
@@ -125,7 +125,7 @@ class AgentBenchReport:
                 "",
             ])
             for r in self.refused:
-                lines.append(f"- ⚠️ {r}")
+                lines.append(f"- [WARN] {r}")
         lines.append("")
         return "\n".join(lines)
 

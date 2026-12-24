@@ -248,7 +248,7 @@ def _run_py_check(code: str, harness: str) -> Tuple[bool, float]:
     proc = subprocess.run(
         [sys.executable, "-I", "-c", code + "\n" + harness],
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         shell=False,
         timeout=5,
     )

@@ -89,7 +89,7 @@ def verify_and_apply_module_rewrite(
                 cmd,
                 cwd=str(sandbox_root),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=timeout_s,
             )
         except subprocess.TimeoutExpired:
@@ -210,7 +210,7 @@ def verify_and_apply_multi_file_rewrite(
                 cmd,
                 cwd=str(sandbox_root),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=timeout_s,
             )
         except subprocess.TimeoutExpired:

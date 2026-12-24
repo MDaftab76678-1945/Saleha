@@ -186,7 +186,7 @@ class ProjectScaffolder:
         probe = subprocess.run(
             [sys.executable, "-c",
              "import fastapi, httpx, pytest"],
-            capture_output=True, text=True, timeout=60,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
         )
         if probe.returncode != 0:
             missing = (probe.stderr.strip().splitlines() or ["fastapi/httpx/pytest"])[-1]
@@ -204,7 +204,7 @@ class ProjectScaffolder:
         try:
             proc = subprocess.run(
                 [sys.executable, "-m", "pytest", "test_main.py", "-q", "-p", "no:cacheprovider"],
-                cwd=project_dir, capture_output=True, text=True, timeout=120, env=env,
+                cwd=project_dir, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, env=env,
             )
         except subprocess.TimeoutExpired:
             return (True, False, "pytest timed out after 120s")
@@ -226,7 +226,7 @@ class ProjectScaffolder:
         try:
             inst = subprocess.run(
                 [npm, "install", "--no-audit", "--no-fund"],
-                cwd=project_dir, capture_output=True, text=True, timeout=300,
+                cwd=project_dir, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
             )
         except FileNotFoundError:
             return (False, None, "npm could not be launched; tsc check skipped")
@@ -239,7 +239,7 @@ class ProjectScaffolder:
         try:
             proc = subprocess.run(
                 [npx, "--no-install", "tsc", "--noEmit"],
-                cwd=project_dir, capture_output=True, text=True, timeout=180,
+                cwd=project_dir, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,
             )
         except subprocess.TimeoutExpired:
             return (True, False, "tsc timed out after 180s")
@@ -252,7 +252,7 @@ class ProjectScaffolder:
             return (False, None, f"{cmd[0]} not on PATH; {label} check skipped")
         try:
             proc = subprocess.run(
-                cmd, cwd=project_dir, capture_output=True, text=True, timeout=180,
+                cmd, cwd=project_dir, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,
             )
         except FileNotFoundError:
             return (False, None, f"{cmd[0]} could not be launched; {label} check skipped")

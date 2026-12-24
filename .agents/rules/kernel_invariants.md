@@ -1,24 +1,10 @@
 ---
-trigger: always_on
-description: Autonomous master kernel invariants, state transition rules, and flight recorder requirements.
+trigger: model_decision
+description: Closed-loop verification rules when modifying the autonomous kernel.
 ---
 
-# Autonomous Master Kernel Invariants
+# Kernel Change Rules
 
-This rule governs the central orchestrator kernel of Saleha's autonomous operating system.
-
-## 1. Closed-Loop Execution Requirement
-
-- The autonomous kernel MUST NOT execute open-loop modifications. Every mutation must undergo:
-  1. Pre-execution CPG slicing & blast-radius evaluation.
-  2. Sandbox validation with concrete exit codes.
-  3. Formal SMT or Mutation testing before committing changes.
-
-## 2. Flight Recorder Logging
-
-- Every stage transition (Dispatch, Slicing, Consensus, Sandbox, Mutation) MUST append an immutable audit record to the flight recorder stream.
-- Replay tokens must be preserved to guarantee deterministic time-travel verification.
-
-## 3. Fail-Closed Security Policy
-
-- If any stage (AST security, SMT verifier, or Mutation gate) reports non-compliance, the kernel must abort the cycle, restore working directory state, and log the failure diagnosis.
+- Run blast-radius inspection and real sandbox/test verification before committing kernel mutations.
+- Abort and revert only the loop's own scratch changes on verification failure; never revert unrelated user edits.
+- Record real execution outcomes (never fabricated status) in logs/audit output.

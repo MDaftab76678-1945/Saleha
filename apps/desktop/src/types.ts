@@ -1,7 +1,9 @@
 // Saleha Desktop: Comprehensive Types (Saleha Swarm & Sovereign OS)
 
 export type NavTab = 
-  | "chat" 
+  | "chat"
+  | "library"
+  | "labs"
   | "swarm"
   | "office"
   | "kanban" 

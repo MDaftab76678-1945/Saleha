@@ -3,7 +3,7 @@
 
 Scans modified or target Python files using Saleha's AST QualityGuard to catch
 undefined names, missing imports, syntax errors, and anti-patterns BEFORE commit.
-Also checks that the audit ledger and CLAUDE.md have not drifted apart.
+Also checks that the audit ledger and AGENTS.md have not drifted apart.
 Exits with 0 if all clean, 1 if any critical/major defect is detected.
 
 `--self-test` proves every doc-check class fires on synthetic fixtures.
@@ -367,8 +367,25 @@ def _scan_and_report(files_to_check: List[str], guard: QualityGuard) -> bool:
     """
     has_failure = False
     for fpath in files_to_check:
-        report = guard.check_file(fpath)
         rel_path = os.path.relpath(fpath, REPO_ROOT)
+        # An empty non-__init__ .py file used to parse cleanly as an empty AST
+        # module and print "[PASS] (Score: 100.0/100)". Flag it explicitly.
+        if os.path.basename(fpath) != "__init__.py":
+            try:
+                raw = Path(fpath).read_text(encoding="utf-8", errors="replace")
+            except OSError as exc:
+                has_failure = True
+                print(f"\n[FAIL] {rel_path} [IO-READ] could not read file: {exc}")
+                continue
+            if not raw.strip():
+                has_failure = True
+                print(
+                    f"\n[FAIL] {rel_path} [EMPTY-FILE] "
+                    f"Python file is empty (0 non-whitespace characters)."
+                )
+                continue
+
+        report = guard.check_file(fpath)
         if report.passed:
             print(f"  [PASS] {rel_path} (Score: {report.quality_score}/100)")
             continue

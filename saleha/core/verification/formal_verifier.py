@@ -7,7 +7,7 @@ Two genuinely different things live here and must not be confused:
    patterns (literal division by zero, unguarded `while True`, presence of
    assert statements) and reports what it actually found. For a real,
    solver-backed proof that a *guarded* division is safe, see
-   ``saleha.core.formal_smt_verifier``, which asks Z3 rather than pattern-matching.
+   ``saleha.core.verification.formal_smt_verifier``, which asks Z3 rather than pattern-matching.
 
 2. ``synthesize_proof_for_function`` is text generation, not verification. It
    emits Lean 4 syntax shaped like a proof, but no Lean toolchain is ever

@@ -123,7 +123,7 @@ def run_algorithm_tournament(
                     [sys.executable, "run_bench.py"],
                     cwd=str(root),
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     timeout=timeout_s,
                     check=False,
                 )

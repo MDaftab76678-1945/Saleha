@@ -17,6 +17,7 @@
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022"],
+    "types": ["node"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "resolveJsonModule": true,
@@ -27,20 +28,19 @@
     "skipLibCheck": true,
     "strict": false,
     "noEmit": true,
-    "baseUrl": ".",
     "paths": {
-      "@saleha/core": ["packages/core/src/index.ts"],
-      "@saleha/core/*": ["packages/core/src/*"],
-      "@saleha/ui": ["packages/ui/src/index.ts"],
-      "@saleha/ui/*": ["packages/ui/src/*"],
-      "@saleha/db": ["packages/db/src/index.ts"],
-      "@saleha/db/*": ["packages/db/src/*"],
-      "@saleha/auth": ["packages/auth/src/index.ts"],
-      "@saleha/auth/*": ["packages/auth/src/*"],
-      "@saleha/api": ["packages/api/src/index.ts"],
-      "@saleha/api/*": ["packages/api/src/*"],
-      "@saleha/manifest": ["packages/manifest/src/index.ts"],
-      "@saleha/manifest/*": ["packages/manifest/src/*"]
+      "@saleha/core": ["./packages/core/src/index.ts"],
+      "@saleha/core/*": ["./packages/core/src/*"],
+      "@saleha/ui": ["./packages/ui/src/index.ts"],
+      "@saleha/ui/*": ["./packages/ui/src/*"],
+      "@saleha/db": ["./packages/db/src/index.ts"],
+      "@saleha/db/*": ["./packages/db/src/*"],
+      "@saleha/auth": ["./packages/auth/src/index.ts"],
+      "@saleha/auth/*": ["./packages/auth/src/*"],
+      "@saleha/api": ["./packages/api/src/index.ts"],
+      "@saleha/api/*": ["./packages/api/src/*"],
+      "@saleha/manifest": ["./packages/manifest/src/index.ts"],
+      "@saleha/manifest/*": ["./packages/manifest/src/*"]
     }
   },
   "exclude": ["node_modules", "dist", ".next", ".astro"]

@@ -624,13 +624,15 @@ class LoRATuner:
         try:
             import requests
 
-            from saleha.core.platform.ollama_endpoint import ollama_base_url
+            from saleha.core.platform.ollama_endpoint import loopback_proxies, ollama_base_url
+            url = f"{ollama_base_url()}/api/generate"
             resp = requests.post(
-                f"{ollama_base_url()}/api/generate",
+                url,
                 json={"model": model_name,
                       "prompt": "Write a Python function that adds two numbers.",
                       "stream": False, "options": {"temperature": 0.0}},
                 timeout=60,
+                proxies=loopback_proxies(url),
             )
             text = resp.json().get("response", "")
             return not self._is_degenerate(text)

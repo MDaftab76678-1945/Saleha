@@ -12,16 +12,16 @@
   "dependencies": {
     "@saleha/core": "*",
     "@saleha/ui": "*",
-    "next": "16.3.6",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "lucide-react": "^1.48.0",
     "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0",
-    "typescript": "^5.7.0"
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^6.0.3"
   }
 }

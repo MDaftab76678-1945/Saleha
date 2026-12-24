@@ -9,7 +9,7 @@
 | Command | Description | Options |
 |---|---|---|
 | `saleha active-infer` | Karl Friston's Active Inference Free Energy Minimization Loop. | `<FILE_PATH>` `--test-cmd` `TEST_CMD` |
-| `saleha agent` | Autonomous agent that thinks, uses tools, and investigates a repo. | `<GOAL>` `--dir` `ROOT_DIR` `--model/-m` `MODEL` `--max-steps` `MAX_STEPS` `--write` `--timeout` `TIMEOUT` `--json` `--repo-graph` `--subagents` `--background-subagents` `--context-brain` `--policy` `POLICY` `--audit-log` `AUDIT_LOG` `--scope` `SCOPES` `--shell` `--aiep-native` |
+| `saleha agent` | Autonomous agent that thinks, uses tools, and investigates a repo. | `<GOAL>` `--dir` `ROOT_DIR` `--model/-m` `MODEL` `--max-steps` `MAX_STEPS` `--write` `--timeout` `TIMEOUT` `--json` `--repo-graph` `--subagents` `--background-subagents` `--context-brain` `--policy` `POLICY` `--audit-log` `AUDIT_LOG` `--scope` `SCOPES` `--shell` `--aiep-native` `--lean` `--verify-cmd` `VERIFY_CMD` `--octopus-arms` `OCTOPUS_ARMS` `--dpo-out` `DPO_OUT` `--auto-start-ollama` |
 | `saleha agent-bench` | Run Saleha's physical repository benchmark (16 tasks with double-gate hidden tests). | `--model/-m` `MODEL` `--suite` `SUITE` `--octopus` `--limit/-l` `LIMIT` `--max-steps` `MAX_STEPS` `--timeout` `TIMEOUT` `--fast-path` `--save-report` `--json` |
 | `saleha agents` | Show dynamic agent profiles loaded from saleha/skills/. | `--json` |
 | `saleha ask` | Ask Saleha a normal question without starting the interactive shell. | `<QUESTION>` `--model/-m` `MODEL` `--json` |

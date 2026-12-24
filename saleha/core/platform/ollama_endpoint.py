@@ -12,7 +12,7 @@ hard-coded localhost. They all use this module now.
 from __future__ import annotations
 
 import os
-from typing import Optional
+from typing import Dict, Optional
 from urllib.parse import urlsplit, urlunsplit
 
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
@@ -20,6 +20,15 @@ _DEFAULT_PORT = 11434
 # Addresses a server binds to but a client cannot usefully connect to, plus
 # `localhost`, which can cost a slow IPv6 lookup first on Windows.
 _LOOPBACK_ALIASES = {"0.0.0.0", "::", "localhost", ""}
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def loopback_proxies(url: str) -> Optional[Dict[str, Optional[str]]]:
+    """Return requests proxies dict bypassing HTTP(S)_PROXY for loopback URLs."""
+    host = (urlsplit(url).hostname or "").lower()
+    if host in _LOOPBACK_HOSTS:
+        return {"http": None, "https": None}
+    return None
 
 
 def normalize_ollama_url(raw: Optional[str]) -> str:

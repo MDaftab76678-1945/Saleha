@@ -286,6 +286,23 @@ const JSON_LD = {
     /* reveal */
     .reveal { opacity: 0; transform: translateY(16px); transition: opacity .7s ease, transform .7s ease; }
     .reveal.in { opacity: 1; transform: none; }
+    .mode-switcher { margin-top: 40px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+    .mode-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px; border-bottom: 1px solid var(--line); background: #f5f3ed; }
+    .mode-tab { border: 1px solid var(--line-2); background: #fff; color: var(--ink-2); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+    .mode-tab.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .mode-panel { display: none; padding: 24px; }
+    .mode-panel.active { display: grid; grid-template-columns: 1fr 1.2fr; gap: 24px; align-items: center; }
+    .mode-panel h3 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.02em; }
+    .mode-panel p { margin: 0; font-size: 15.5px; color: var(--ink-2); }
+    .mode-panel pre { margin: 0; padding: 18px; border-radius: 14px; background: var(--term); color: var(--term-ink); font-size: 12.5px; line-height: 1.65; overflow-x: auto; }
+    .cmp-wrap { margin-top: 32px; overflow-x: auto; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
+    .cmp-table { width: 100%; border-collapse: collapse; font-size: 14.5px; text-align: left; }
+    .cmp-table th, .cmp-table td { padding: 14px 18px; border-bottom: 1px solid var(--line); }
+    .cmp-table th { font-size: 12.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: #f5f3ed; }
+    .cmp-table tr:last-child td { border-bottom: 0; }
+    .cmp-yes { color: var(--ok); font-weight: 600; }
+    .cmp-no { color: var(--bad); font-weight: 500; }
+    @media (max-width: 820px) { .mode-panel.active { grid-template-columns: 1fr; } }
     @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } .term .l { animation: none; opacity: 1; } }
 
     @media (max-width: 1000px) {
@@ -340,7 +357,8 @@ const JSON_LD = {
         <h1>Fixes you can <em>prove.</em></h1>
         <p class="sub">Saleha finds why your tests fail and fixes it. It keeps a change only when your tests prove it — otherwise your code stays exactly as it was.</p>
         <div class="hero-cta">
-          <a class="btn btn-ink btn-lg" href="#get-started">Get started</a>
+          <a class="btn btn-ink btn-lg" id="os-download-btn" href={`${REPO}/releases/latest`}>Download desktop app</a>
+          <a class="btn btn-soft btn-lg" href="#get-started">Install via pip</a>
           <a class="btn btn-soft btn-lg" href="#how">See how it works</a>
         </div>
       </div>
@@ -475,6 +493,109 @@ $ saleha fix --no-model</pre></div>
             <div class="demo"><img src="/app-home.png" alt="Saleha Studio home" width="2560" height="1600" loading="lazy" /></div>
           </div>
         </div>
+
+        <div class="mode-switcher reveal" aria-label="Interactive capability preview">
+          <div class="mode-tabs" role="tablist">
+            <button class="mode-tab active" type="button" role="tab" aria-selected="true" data-mode="summon">Universal Summon</button>
+            <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="proof">Deep Proof (Z3)</button>
+            <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="swarm">Multi-Agent Swarm</button>
+            <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="privacy">Zero Cloud Receipt</button>
+          </div>
+          <div class="mode-panel active" data-panel="summon">
+            <div>
+              <h3>Summon anywhere, keep it local.</h3>
+              <p>Press <span class="mono">Alt+Shift+Space</span> to summon Saleha over any app, <span class="mono">Alt+Shift+G</span> for a local window snapshot (<span class="mono">@screen</span>), and pick Instant, Balanced, or Deep Proof reasoning.</p>
+            </div>
+            <pre class="mono">Hotkey:   Alt+Shift+Space  (global tray app)
+Appshot:  Alt+Shift+G      (@screen, local JPEG)
+Modes:    Instant | Balanced | Deep Proof
+Context:  @screen  @files  $verify  $swarm
+Uploaded: 0 bytes to cloud</pre>
+          </div>
+          <div class="mode-panel" data-panel="proof">
+            <div>
+              <h3>Math before prose.</h3>
+              <p>Instead of asking a model to guess whether code is safe, Deep Proof runs AST inspection and Z3 SMT solving before keeping a patch.</p>
+            </div>
+            <pre class="mono">$ saleha rsi showcase
+Stage 1  Rust kernel  aor-ck  8/8 checks pass
+Stage 2  AST + Z3     70 files, 0 flags, 0 tokens
+Stage 3  Crystal      tier-A 0-token reuse verified
+Stage 4  Integrity    tamper + Merkle + rollback OK</pre>
+          </div>
+          <div class="mode-panel" data-panel="swarm">
+            <div>
+              <h3>{AGENT_COUNT} specialists, one coordinator.</h3>
+              <p>Split complex work across isolated roles — planner, coder, security auditor, and independent test verifier — without losing your git tree.</p>
+            </div>
+            <pre class="mono">planner   -&gt; decomposes failing subsystem
+coder     -&gt; proposes minimal AST-safe diff
+auditor   -&gt; checks AST security + blast radius
+verifier  -&gt; runs pytest + mutation check
+verdict   -&gt; kept only on exit code 0</pre>
+          </div>
+          <div class="mode-panel" data-panel="privacy">
+            <div>
+              <h3>Private by architecture, not promise.</h3>
+              <p>Your repository, screenshots, and memory stay on your machine using local Ollama models and SQLite WAL storage.</p>
+            </div>
+            <pre class="mono">Model:      qwen2.5-coder:3b (local Ollama)
+API bill:   $0.00 / task
+Cloud sent: 0 bytes
+License:    MIT (inspect every line)</pre>
+          </div>
+        </div>
+
+        <div class="cmp-wrap reveal">
+          <table class="cmp-table" aria-label="Comparison with cloud desktop assistants">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>Saleha Desktop</th>
+                <th>ChatGPT Desktop</th>
+                <th>Gemini Desktop</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Runs 100% locally ($0 / token)</td>
+                <td class="cmp-yes">Yes (Ollama)</td>
+                <td class="cmp-no">Cloud subscription</td>
+                <td class="cmp-no">Cloud subscription</td>
+              </tr>
+              <tr>
+                <td>System-wide summon + tray</td>
+                <td class="cmp-yes">Alt+Shift+Space</td>
+                <td class="cmp-yes">Win+Alt+P / Opt+Space</td>
+                <td class="cmp-yes">Alt+Space / Opt+Space</td>
+              </tr>
+              <tr>
+                <td>Window snapshot context</td>
+                <td class="cmp-yes">Local-only (@screen)</td>
+                <td>Cloud-processed</td>
+                <td>Cloud-processed</td>
+              </tr>
+              <tr>
+                <td>Reasoning mode switcher</td>
+                <td class="cmp-yes">Instant / Balanced / Deep Proof</td>
+                <td class="cmp-yes">Instant / Thinking</td>
+                <td class="cmp-yes">Chat / Task</td>
+              </tr>
+              <tr>
+                <td>Formal Z3 / test proof receipt</td>
+                <td class="cmp-yes">Built-in (PROVEN / reverted)</td>
+                <td class="cmp-no">Not enforced</td>
+                <td class="cmp-no">Not enforced</td>
+              </tr>
+              <tr>
+                <td>Open source (MIT)</td>
+                <td class="cmp-yes">Yes</td>
+                <td class="cmp-no">Proprietary</td>
+                <td class="cmp-no">Proprietary</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -575,6 +696,28 @@ $ saleha fix --no-model</pre></div>
         try { await navigator.clipboard.writeText(btn.dataset.copy ?? ""); btn.textContent = "Copied"; }
         catch { btn.textContent = "Select and copy"; }
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
+      });
+    });
+
+    const dlBtn = document.getElementById("os-download-btn");
+    if (dlBtn) {
+      const ua = navigator.userAgent.toLowerCase();
+      if (ua.includes("win")) dlBtn.textContent = "Download for Windows";
+      else if (ua.includes("mac")) dlBtn.textContent = "Download for macOS";
+      else if (ua.includes("linux")) dlBtn.textContent = "Download for Linux";
+    }
+
+    const tabs = document.querySelectorAll<HTMLButtonElement>(".mode-tab");
+    const panels = document.querySelectorAll<HTMLElement>(".mode-panel");
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const mode = tab.dataset.mode;
+        tabs.forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle("active", active);
+          t.setAttribute("aria-selected", String(active));
+        });
+        panels.forEach((p) => p.classList.toggle("active", p.dataset.panel === mode));
       });
     });
   </script>

@@ -3,12 +3,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Sidebar } from "./components/Sidebar";
 import { Header } from "./components/Header";
-import { CommandPalette } from "./components/CommandPalette";
+import { CommandPalette, ReasoningMode } from "./components/CommandPalette";
 import { HUDOverlay } from "./components/HUDOverlay";
 import { WorkspaceModal, rememberWorkspace } from "./components/WorkspaceModal";
 import { UserProfileModal } from "./components/UserProfileModal";
 import { TerminalDrawer } from "./components/TerminalDrawer";
 import { ChatView } from "./components/views/ChatView";
+import { LibraryView } from "./components/views/LibraryView";
+import { LabsView } from "./components/views/LabsView";
 import { SwarmView } from "./components/views/SwarmView";
 import { KanbanView } from "./components/views/KanbanView";
 import { PersonasView } from "./components/views/PersonasView";
@@ -31,7 +33,7 @@ import "./real-data.css";
 
 type Theme = "dark" | "oled" | "cyber" | "light";
 const THEMES: Theme[] = ["dark", "oled", "cyber", "light"];
-const TABS: NavTab[] = ["chat", "swarm", "office", "kanban", "personas", "capabilities", "mcp", "toolbox", "gateways", "verification", "memory_graph", "scheduler", "models", "settings"];
+const TABS: NavTab[] = ["chat", "library", "labs", "swarm", "office", "kanban", "personas", "capabilities", "mcp", "toolbox", "gateways", "verification", "memory_graph", "scheduler", "models", "settings"];
 
 function readStored(key: string, fallback: string): string {
   try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
@@ -120,9 +122,21 @@ export function DesktopApp() {
   const [isUserProfileModalOpen, setIsUserProfileModalOpen] = useState(false);
   const [showTerminal, setShowTerminal] = useState(false);
   const [showFileTree, setShowFileTree] = useState(false);
-  const [showArtifacts, setShowArtifacts] = useState(true);
+  const [showArtifacts, setShowArtifacts] = useState(false);
   const [hudMode, setHudMode] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [appshotTrigger, setAppshotTrigger] = useState(0);
+  const [backendError, setBackendError] = useState<string>("");
+  const [summonHotkeyLabel, setSummonHotkeyLabel] = useState("Alt+Shift+Space");
+  const [reasoningMode, setReasoningMode] = useState<ReasoningMode>(() => {
+    const saved = readStored("saleha_reasoning_mode", "deep_proof");
+    return saved === "instant" || saved === "balanced" || saved === "deep_proof" ? saved : "deep_proof";
+  });
+  const handleReasoningModeChange = useCallback((mode: ReasoningMode) => {
+    setReasoningMode(mode);
+    writeStored("saleha_reasoning_mode", mode);
+    window.dispatchEvent(new CustomEvent("saleha:reasoning-mode", { detail: { mode } }));
+  }, []);
   const [newChatSignal, setNewChatSignal] = useState(0);
 
   const startNewChat = useCallback(() => {
@@ -251,11 +265,15 @@ export function DesktopApp() {
       try {
         const status = await invoke<{ is_running: boolean; base_url: string; token: string }>("start_backend");
         if (cancelled) return;
+        setBackendError("");
         launchToken.current = status.token;
         setApiConnection(status.base_url, status.token);
         pollHealth();
       } catch (err) {
-        if (!cancelled) await syncStatus();
+        if (!cancelled) {
+          setBackendError(String(err || "Failed to start local Saleha backend."));
+          await syncStatus();
+        }
       }
     })();
 
@@ -267,6 +285,29 @@ export function DesktopApp() {
         })
       : Promise.resolve(() => {});
 
+    const unlistenSummon = managed
+      ? listen("global-summon", () => {
+          if (!cancelled) setPaletteOpen(true);
+        })
+      : Promise.resolve(() => {});
+
+    const unlistenAppshot = managed
+      ? listen("global-appshot", () => {
+          if (!cancelled) {
+            setPaletteOpen(true);
+            setAppshotTrigger((n) => n + 1);
+          }
+        })
+      : Promise.resolve(() => {});
+
+    if (managed) {
+      invoke<{ summon_hotkey: string }>("get_native_capabilities")
+        .then((caps) => {
+          if (!cancelled && caps?.summon_hotkey) setSummonHotkeyLabel(caps.summon_hotkey);
+        })
+        .catch(() => {});
+    }
+
     const telemetryInterval = setInterval(syncStatus, 8000);
 
     return () => {
@@ -274,6 +315,8 @@ export function DesktopApp() {
       if (pollId) clearInterval(pollId);
       clearInterval(telemetryInterval);
       unlistenPromise.then((unlisten) => unlisten());
+      unlistenSummon.then((unlisten) => unlisten());
+      unlistenAppshot.then((unlisten) => unlisten());
     };
   }, [managed, resolveAccount]);
 
@@ -282,6 +325,8 @@ export function DesktopApp() {
     const handleGlobalKeys = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && k === "k") { e.preventDefault(); setPaletteOpen((p) => !p); }
+      else if (e.altKey && e.shiftKey && k === " ") { e.preventDefault(); setPaletteOpen(true); }
+      else if (e.altKey && e.shiftKey && k === "g") { e.preventDefault(); setPaletteOpen(true); setAppshotTrigger((n) => n + 1); }
       else if ((e.ctrlKey || e.metaKey) && k === "n") { e.preventDefault(); startNewChat(); }
       else if (e.altKey && k === "b") { e.preventDefault(); setShowFileTree((p) => !p); }
       else if (e.altKey && k === "a") { e.preventDefault(); setShowArtifacts((p) => !p); }
@@ -296,7 +341,7 @@ export function DesktopApp() {
   const openWorkspace = useRef(() => setIsWorkspaceModalOpen(true)).current;
 
   return (
-    <div className="desktop-app-container">
+    <div className={`desktop-app-container ${activeTab === "settings" ? "settings-fullscreen" : ""}`}>
       {hudMode && <HUDOverlay onClose={() => setHudMode(false)} />}
 
       <WorkspaceModal
@@ -342,12 +387,26 @@ export function DesktopApp() {
           setPaletteOpen(false);
         }}
         onToggleArtifacts={() => setShowArtifacts((prev) => !prev)}
+        onToggleFileTree={() => setShowFileTree((prev) => !prev)}
+        reasoningMode={reasoningMode}
+        onChangeReasoningMode={handleReasoningModeChange}
+        appshotTrigger={appshotTrigger}
+        summonHotkeyLabel={summonHotkeyLabel}
       />
 
-      <Sidebar activeTab={activeTab} onSelectTab={navigateToTab} status={backendStatus} />
+      {activeTab !== "settings" && (
+        <Sidebar
+          activeTab={activeTab}
+          onSelectTab={navigateToTab}
+          status={backendStatus}
+          workspacePath={workspacePath}
+          onSelectWorkspace={handleSelectWorkspace}
+          onOpenWorkspaceModal={openWorkspace}
+        />
+      )}
 
       <div className="desktop-main-column">
-        <Header
+        {activeTab !== "settings" && <Header
           status={backendStatus}
           workspacePath={workspacePath}
           currentBranch={currentBranch}
@@ -373,9 +432,15 @@ export function DesktopApp() {
           onToggleHudMode={() => setHudMode((prev) => !prev)}
           onOpenCommandPalette={() => setPaletteOpen(true)}
           onNewChat={startNewChat}
-        />
+        />}
 
         <main className="desktop-main-workspace">
+          {backendError && (
+            <div className="backend-error-banner" role="alert">
+              <span><strong>Backend unavailable:</strong> {backendError}</span>
+              <button type="button" onClick={() => setBackendError("")}>Dismiss</button>
+            </div>
+          )}
           {activeTab === "chat" && (
             <ChatView
               showFileTree={showFileTree}
@@ -386,6 +451,28 @@ export function DesktopApp() {
               ttsEnabled={ttsEnabled}
               onOpenWorkspaceModal={openWorkspace}
               newChatSignal={newChatSignal}
+              backendStatus={backendStatus}
+              reasoningMode={reasoningMode}
+              onChangeReasoningMode={handleReasoningModeChange}
+              onNavigate={navigateToTab}
+              onTriggerAppshot={() => {
+                setPaletteOpen(true);
+                setAppshotTrigger((n) => n + 1);
+              }}
+              summonHotkeyLabel={summonHotkeyLabel}
+            />
+          )}
+          {activeTab === "library" && (
+            <LibraryView workspacePath={workspacePath} onOpenWorkspaceModal={openWorkspace} />
+          )}
+          {activeTab === "labs" && (
+            <LabsView
+              workspacePath={workspacePath}
+              onNavigate={navigateToTab}
+              onTriggerAppshot={() => {
+                setPaletteOpen(true);
+                setAppshotTrigger((n) => n + 1);
+              }}
             />
           )}
           {(activeTab === "swarm" || activeTab === "office") && <SwarmView />}
@@ -409,6 +496,8 @@ export function DesktopApp() {
               serverUrl={serverUrl}
               onUpdateServerUrl={handleUpdateServerUrl}
               managed={managed}
+              onBackToApp={() => (canGoBack ? handleGoBack() : navigateToTab("chat"))}
+              onNavigate={navigateToTab}
             />
           )}
         </main>

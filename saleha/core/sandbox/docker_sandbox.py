@@ -204,7 +204,7 @@ class DockerSandboxRunner:
                 proc = subprocess.run(
                     cmd,
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     timeout=timeout
                 )
                 if proc.returncode != 0 and self.fallback_runner and language == "python":

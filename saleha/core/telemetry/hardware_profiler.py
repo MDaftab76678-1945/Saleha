@@ -61,7 +61,7 @@ def _maybe_gpu() -> Optional[Dict[str, Any]]:
         r = subprocess.run(
             ["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used",
              "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
         )
         if r.returncode != 0 or not r.stdout.strip():
             return None

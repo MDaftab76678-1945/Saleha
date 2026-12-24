@@ -13,7 +13,9 @@ import json
 import subprocess
 import tempfile
 import textwrap
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -136,8 +138,22 @@ class LocalOnlyControlTests(unittest.TestCase):
             resp = cloud.generate(model="m", prompt="p")
             self.assertFalse(resp.success)
             self.assertIn("SALEHA_LOCAL_ONLY", resp.error_message)
-            local = mp.OpenAICompatibleProvider(base_url="http://127.0.0.1:1234/v1")
-            self.assertTrue(local.is_available())
+            class _ModelsHandler(BaseHTTPRequestHandler):
+                def do_GET(self) -> None:
+                    self.send_response(200)
+                    self.end_headers()
+
+            with ThreadingHTTPServer(("127.0.0.1", 0), _ModelsHandler) as server:
+                server_thread = threading.Thread(
+                    target=server.serve_forever, daemon=True)
+                server_thread.start()
+                try:
+                    local = mp.OpenAICompatibleProvider(
+                        base_url=f"http://127.0.0.1:{server.server_port}/v1")
+                    self.assertTrue(local.is_available())
+                finally:
+                    server.shutdown()
+                    server_thread.join()
             # A hostname that merely contains "localhost" is not local.
             self.assertFalse(mp.OpenAICompatibleProvider(base_url="https://localhost.evil.com/v1")._is_local())
 

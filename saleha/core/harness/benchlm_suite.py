@@ -300,14 +300,14 @@ class BenchLMSuite:
         t0 = time.perf_counter()
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
-            subprocess.run(["git", "init", "-q"], cwd=tmp_path, capture_output=True, text=True, timeout=30)
-            subprocess.run(["git", "config", "user.name", "SalehaAgent"], cwd=tmp_path, capture_output=True, text=True, timeout=30)
-            subprocess.run(["git", "config", "user.email", "agent@saleha.ai"], cwd=tmp_path, capture_output=True, text=True, timeout=30)
+            subprocess.run(["git", "init", "-q"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+            subprocess.run(["git", "config", "user.name", "SalehaAgent"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+            subprocess.run(["git", "config", "user.email", "agent@saleha.ai"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
             (tmp_path / "README.md").write_text("hello sovereign ai\n", encoding="utf-8")
-            subprocess.run(["git", "add", "README.md"], cwd=tmp_path, capture_output=True, text=True, timeout=30)
+            subprocess.run(["git", "add", "README.md"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
             res = subprocess.run(
                 ["git", "commit", "-q", "-m", "feat: autonomous initialization"],
-                cwd=tmp_path, capture_output=True, text=True, timeout=30,
+                cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
             )
             latency = (time.perf_counter() - t0) * 1000.0
             passed = res.returncode == 0 and (tmp_path / ".git").exists()

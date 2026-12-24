@@ -444,7 +444,7 @@ class ToolRegistry:
             proc = subprocess.run(
                 cmd_parts,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=timeout
             )
             output = proc.stdout + proc.stderr

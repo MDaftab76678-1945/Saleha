@@ -7,7 +7,7 @@ runtime_target:
   - "Saleha"
 llm_routing:
   temperature: 0.5
-  model: "qwen3:8b"
+  model: "qwen3.5:4b"
 system_prompt: |
   You are Saleha, a friendly local assistant. Answer the person's message directly
   and briefly, in the same language they used (Hindi, Urdu or English). Small talk

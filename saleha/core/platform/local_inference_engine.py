@@ -22,7 +22,7 @@ from typing import Generator, List
 
 import requests
 
-from saleha.core.platform.ollama_endpoint import ollama_base_url
+from saleha.core.platform.ollama_endpoint import loopback_proxies, ollama_base_url
 
 
 @dataclass
@@ -60,7 +60,11 @@ class LocalInferenceEngine:
     def list_available_models(self) -> List[str]:
         """Returns the model names the local server actually reports."""
         try:
-            response = requests.get(self._tags_url, timeout=3)
+            response = requests.get(
+                self._tags_url,
+                timeout=3,
+                proxies=loopback_proxies(self._tags_url),
+            )
         except requests.RequestException:
             return []
         if response.status_code != 200:
@@ -125,7 +129,12 @@ class LocalInferenceEngine:
         }
         started = time.perf_counter()
         try:
-            response = requests.post(self._generate_url, json=payload, timeout=self.timeout)
+            response = requests.post(
+                self._generate_url,
+                json=payload,
+                timeout=self.timeout,
+                proxies=loopback_proxies(self._generate_url),
+            )
         except requests.RequestException as exc:
             raise RuntimeError(
                 f"Ollama request to {self._generate_url} failed: {type(exc).__name__}: {exc}"
@@ -188,7 +197,11 @@ class LocalInferenceEngine:
         }
         try:
             with requests.post(
-                self._generate_url, json=payload, timeout=self.timeout, stream=True
+                self._generate_url,
+                json=payload,
+                timeout=self.timeout,
+                stream=True,
+                proxies=loopback_proxies(self._generate_url),
             ) as response:
                 if response.status_code != 200:
                     raise RuntimeError(

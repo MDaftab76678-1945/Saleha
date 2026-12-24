@@ -113,7 +113,7 @@ def launch_qlora_training(
         ),
     ]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s)
     except subprocess.TimeoutExpired:
         return QLoRALaunchResult(True, False, None, "training_timeout", out_dir)
 

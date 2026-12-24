@@ -287,7 +287,7 @@ def _verify_in_subprocess(
         proc = subprocess.run(
             [sys.executable, str(p)],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=10,
             check=False,
         )

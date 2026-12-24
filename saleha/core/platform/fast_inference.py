@@ -272,8 +272,14 @@ class FastInference:
         import requests
 
         try:
-            resp = requests.post(self.generate_url, json=body,
-                                 timeout=(CONNECT_TIMEOUT, read_timeout))
+            from saleha.core.platform.ollama_endpoint import loopback_proxies
+
+            resp = requests.post(
+                self.generate_url,
+                json=body,
+                timeout=(CONNECT_TIMEOUT, read_timeout),
+                proxies=loopback_proxies(self.generate_url),
+            )
         except requests.exceptions.ConnectTimeout:
             return Exchange(ResultKind.UNREACHABLE, AttemptOutcome(Health.UNHEALTHY, retryable=True),
                             f"no connection to {self.base_url} within {CONNECT_TIMEOUT:g}s")

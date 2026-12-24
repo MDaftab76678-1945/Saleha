@@ -20,8 +20,16 @@ import {
   Target,
   Monitor,
   ClipboardList,
+  Camera,
+  Lock,
+  ArrowUp,
+  Zap,
+  Scale,
+  Shield,
+  BrainCircuit,
 } from "lucide-react";
-import { ChatMessage, ToolCallExecution, Artifact, ChatSession } from "../../types";
+import { BackendStatus, ChatMessage, ToolCallExecution, Artifact, ChatSession, NavTab } from "../../types";
+import type { ReasoningMode } from "../CommandPalette";
 import { ProjectExplorer } from "../ProjectExplorer";
 import { SessionsDrawer } from "../SessionsDrawer";
 import { ArtifactsCanvas } from "../ArtifactsCanvas";
@@ -98,6 +106,12 @@ interface ChatViewProps {
   onOpenWorkspaceModal: () => void;
   /** Bumped by the header's "New Session" button. */
   newChatSignal: number;
+  backendStatus?: BackendStatus | null;
+  reasoningMode?: ReasoningMode;
+  onChangeReasoningMode?: (mode: ReasoningMode) => void;
+  onNavigate?: (tab: NavTab) => void;
+  onTriggerAppshot?: () => void;
+  summonHotkeyLabel?: string;
 }
 
 export function ChatView({
@@ -109,6 +123,12 @@ export function ChatView({
   ttsEnabled,
   onOpenWorkspaceModal,
   newChatSignal,
+  backendStatus = null,
+  reasoningMode = "deep_proof",
+  onChangeReasoningMode,
+  onNavigate,
+  onTriggerAppshot,
+  summonHotkeyLabel = "Alt+Shift+Space",
 }: ChatViewProps) {
   const [selectedModel, setSelectedModelState] = useState<string>(() => localStorage.getItem(MODEL_KEY) || "");
   const [sessions, setSessions] = useState<ChatSession[]>(() => {
@@ -145,6 +165,8 @@ export function ChatView({
   } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
+  const [modesOpen, setModesOpen] = useState(false);
   // The in-flight agent call: the Stop button aborts it, the chat unblocks at
   // once. (The engine may still finish in the background; nothing is lost.)
   const abortRef = useRef<AbortController | null>(null);
@@ -152,7 +174,7 @@ export function ChatView({
   // Speed modes: presets over the model picker. Fast is the small local coder,
   // Auto lets Saleha pick per task, Thinking is the reasoning model.
   const FAST_MODEL = "qwen2.5-coder:3b";
-  const THINK_MODEL = "deepseek-r1:7b";
+  const THINK_MODEL = "qwen3.5:9b";
   // Market pick for code tool-calling on a single GPU (~96% well-formed calls).
   const CODER_MODEL = "qwen3-coder:30b";
   const jobRef = useRef<string>("");
@@ -168,11 +190,34 @@ export function ChatView({
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0];
   const messages = activeSession?.messages || [];
 
-  useEffect(() => { saveJSON(SESSIONS_KEY, sessions.slice(0, 100)); }, [sessions]);
+  useEffect(() => {
+    saveJSON(SESSIONS_KEY, sessions.slice(0, 100));
+    window.dispatchEvent(new Event("saleha:sessions-updated"));
+  }, [sessions]);
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const id = (e as CustomEvent<{ id?: string }>).detail?.id;
+      if (id && sessions.some((s) => s.id === id)) {
+        setActiveSessionId(id);
+      }
+    };
+    window.addEventListener("saleha:open-session", onOpen);
+    return () => window.removeEventListener("saleha:open-session", onOpen);
+  }, [sessions]);
   useEffect(() => { localStorage.setItem(ACTIVE_KEY, activeSessionId); }, [activeSessionId]);
   useEffect(() => { saveJSON(ARTIFACTS_KEY, artifacts.slice(0, 30)); }, [artifacts]);
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length, isProcessing, activeSessionId]);
-  useEffect(() => { probeLocalOllama().then((o) => setLocalModels(o.models.map((m) => m.name))); }, []);
+  useEffect(() => {
+    probeLocalOllama().then((o) => {
+      const models = o.models.map((m) => m.name);
+      setLocalModels(models);
+      setSelectedModelState((current) => {
+        if (!current || models.length === 0 || models.includes(current)) return current;
+        localStorage.removeItem(MODEL_KEY);
+        return "";
+      });
+    });
+  }, []);
 
   // Compare with the last value seen, not "first run": React StrictMode runs
   // effects twice on mount, and a first-run flag made every app start add an
@@ -638,21 +683,83 @@ export function ChatView({
       <div className="chat-center-pane">
         <div className="chat-messages-scroll">
           {messages.length === 0 && !isProcessing && (
-            <div className="chat-empty-state">
-              <div className="chat-empty-icon"><Sparkles size={22} /></div>
-              <h2 className="chat-empty-title">What should Saleha work on?</h2>
-              <p className="chat-empty-text">
-                Ask the software engineer agent for code or an explanation. Its code is checked by program before you see it.
-                Start a line with <code>!</code> to run a command, or type <code>/help</code>.
+            <div className="flagship-home">
+              <div className="flagship-mark" aria-hidden="true">S</div>
+              <h1 className="flagship-title">What are we proving today?</h1>
+              <p className="flagship-sub">
+                Local-first AI engineering studio. Every code patch is checked before you trust it.
               </p>
-              <div className="chat-empty-starters">
-                {[
-                  "Write a Python function that validates an email address, with tests",
-                  "Explain what a race condition is, with a small example",
-                  "/help",
-                ].map((s) => (
-                  <button key={s} className="chat-starter-chip" onClick={() => setInput(s)}>{s}</button>
-                ))}
+
+              <div className="flagship-telemetry" aria-label="Live system telemetry">
+                <span className={`ft-pill ${backendStatus?.isHealthy ? "ok" : "warn"}`}>
+                  <span className={`pulse-dot ${backendStatus?.isHealthy ? "online" : "offline"}`} />
+                  {backendStatus?.isHealthy ? "Engine live" : "Connecting"}
+                </span>
+                <span className="ft-pill">
+                  <Cpu size={12} />
+                  {backendStatus?.ollamaRunning
+                    ? `${backendStatus.ollamaModel || "Ollama"} · ${backendStatus.gpuAvailable ? "GPU" : "CPU"}`
+                    : "Ollama offline"}
+                </span>
+                <span className="ft-pill ok">
+                  <Lock size={12} />
+                  0 cloud bytes
+                </span>
+                <span className="ft-pill mono">{summonHotkeyLabel}</span>
+              </div>
+
+              <div className="flagship-grid">
+                <button
+                  type="button"
+                  className="flagship-card"
+                  onClick={() => {
+                    setPlanMode(true);
+                    setInput("Find the failing root cause in this project, propose the smallest fix, and prove it with tests.");
+                    composerInputRef.current?.focus();
+                  }}
+                >
+                  <div className="fc-icon ok"><ShieldCheck size={16} /></div>
+                  <div className="fc-body">
+                    <strong>Fix &amp; prove a bug</strong>
+                    <span>Plan first, minimal diff, verified receipt</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="flagship-card"
+                  onClick={() => onNavigate?.("verification")}
+                >
+                  <div className="fc-icon cyan"><Shield size={16} /></div>
+                  <div className="fc-body">
+                    <strong>Z3 formal check</strong>
+                    <span>Prove division safety and AST invariants</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="flagship-card"
+                  onClick={() => onTriggerAppshot?.()}
+                >
+                  <div className="fc-icon amber"><Camera size={16} /></div>
+                  <div className="fc-body">
+                    <strong>Capture window (@screen)</strong>
+                    <span>Local snapshot, zero bytes uploaded</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="flagship-card"
+                  onClick={() => onNavigate?.("swarm")}
+                >
+                  <div className="fc-icon purple"><BrainCircuit size={16} /></div>
+                  <div className="fc-body">
+                    <strong>Launch agent team</strong>
+                    <span>{backendStatus?.agentProfilesCount ? `${backendStatus.agentProfilesCount} specialists ready` : "Multi-agent coordinator"}</span>
+                  </div>
+                </button>
               </div>
             </div>
           )}
@@ -830,10 +937,11 @@ export function ChatView({
             </div>
           )}
 
-          <div className="composer-input-wrapper">
+          <div className="composer-input-wrapper flagship-composer">
             <textarea
-              className="composer-textarea"
-              placeholder="Ask Saleha…   (! runs a command, / for commands, Enter to send, Shift+Enter for a new line)"
+              ref={composerInputRef}
+              className="composer-textarea flagship-textarea"
+              placeholder="Ask Saleha anything, !command, or /verify..."
               rows={2}
               value={input}
               onChange={handleInputChange}
@@ -845,71 +953,86 @@ export function ChatView({
               }}
             />
 
-            <div className="composer-toolbar-row">
+            {modesOpen && (
+              <div className="composer-modes-drawer">
+                <button
+                  type="button"
+                  className={`composer-drawer-chip ${goalMode ? "active ok" : ""}`}
+                  onClick={() => setGoalMode((g) => !g)}
+                >
+                  <Target size={12} />
+                  <span>Goal (12 steps)</span>
+                </button>
+                <button
+                  type="button"
+                  className={`composer-drawer-chip ${planMode ? "active purple" : ""}`}
+                  onClick={() => setPlanMode((g) => !g)}
+                >
+                  <ClipboardList size={12} />
+                  <span>Plan before run</span>
+                </button>
+                <button
+                  type="button"
+                  className={`composer-drawer-chip ${computerMode ? "active amber" : ""}`}
+                  onClick={() => setComputerMode((g) => !g)}
+                >
+                  <Monitor size={12} />
+                  <span>Computer Use</span>
+                </button>
+                {([
+                  ["fast", "Fast 3B", FAST_MODEL],
+                  ["auto", "Auto", ""],
+                  ["coder", "Coder 30B", CODER_MODEL],
+                  ["think", "Thinking", THINK_MODEL],
+                ] as const).map(([key, label, model]) => {
+                  const available = !model || !localModels.length || localModels.includes(model);
+                  if (!available) return null;
+                  const active = (selectedModel || "") === model;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`composer-drawer-chip ${active ? "active cyan" : ""}`}
+                      onClick={() => setSelectedModel(model)}
+                    >
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="composer-toolbar-row flagship-toolbar">
               <div className="composer-toolbar-left">
-                <div className="composer-control-pill" title="Model">
-                  <Cpu size={13} className="text-accent" />
+                <div className="composer-control-pill calm-select-pill" title="Active local model">
+                  <Cpu size={12} />
                   <select className="composer-select" value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)}>
-                    <option value="">Auto (Saleha picks)</option>
+                    <option value="">Auto model</option>
                     {localModels.map((m) => <option key={m} value={m}>{m}</option>)}
                     {selectedModel && !localModels.includes(selectedModel) && <option value={selectedModel}>{selectedModel}</option>}
                   </select>
                 </div>
 
-                <div className="composer-control-pill" title="Speed: fast answers, Saleha's pick, or step-by-step thinking">
-                  {([
-                    ["fast", "Fast", FAST_MODEL],
-                    ["auto", "Auto", ""],
-                    ["coder", "Coder", CODER_MODEL],
-                    ["think", "Thinking", THINK_MODEL],
-                  ] as const).map(([key, label, model]) => {
-                    const available = !model || !localModels.length || localModels.includes(model);
-                    const active = (selectedModel || "") === model;
-                    if (!available) return null;
-                    return (
-                      <button
-                        key={key}
-                        className="composer-mode-btn"
-                        style={active ? { background: "rgba(56,189,248,0.18)", color: "#7dd3fc" } : undefined}
-                        onClick={() => setSelectedModel(model)}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-
                 <button
-                  className="composer-control-pill"
-                  style={goalMode ? { background: "rgba(52,211,153,0.16)", color: "#6ee7b7" } : undefined}
-                  title="Goal mode: the agent keeps working until done (up to 12 steps)"
-                  onClick={() => setGoalMode((g) => !g)}
+                  type="button"
+                  className={`composer-icon-btn ${modesOpen || goalMode || planMode || computerMode ? "active" : ""}`}
+                  onClick={() => setModesOpen((o) => !o)}
+                  title="Agent modes: Goal, Plan, Computer Use, Speed presets"
                 >
-                  <Target size={13} />
-                  <span>Goal{goalMode ? " on" : ""}</span>
+                  <ClipboardList size={14} />
                 </button>
 
                 <button
-                  className="composer-control-pill"
-                  style={computerMode ? { background: "rgba(251,191,36,0.16)", color: "#fcd34d" } : undefined}
-                  title="Computer Use: the agent may click and type on your desktop. Every click/type asks you first."
-                  onClick={() => setComputerMode((g) => !g)}
+                  type="button"
+                  className="composer-icon-btn"
+                  title="Capture local window context (@screen / Alt+Shift+G)"
+                  onClick={() => onTriggerAppshot?.()}
                 >
-                  <Monitor size={13} />
-                  <span>Computer{computerMode ? " on" : ""}</span>
+                  <Camera size={14} />
                 </button>
 
                 <button
-                  className="composer-control-pill"
-                  style={planMode ? { background: "rgba(167,139,250,0.16)", color: "#c4b5fd" } : undefined}
-                  title="Plan mode: the agent writes numbered steps first. Nothing runs until you approve."
-                  onClick={() => setPlanMode((g) => !g)}
-                >
-                  <ClipboardList size={13} />
-                  <span>Plan{planMode ? " on" : ""}</span>
-                </button>
-
-                <button
+                  type="button"
                   className="composer-icon-btn"
                   title={workspacePath ? "Attach a file from the open folder" : "Open a folder first to attach files"}
                   onClick={() => {
@@ -921,30 +1044,53 @@ export function ChatView({
                   <Paperclip size={14} />
                 </button>
 
-                <button className="composer-icon-btn" title="Dictate with your microphone" onClick={() => setVoiceOpen(true)}>
+                <button
+                  type="button"
+                  className="composer-icon-btn"
+                  title="Dictate with your microphone"
+                  onClick={() => setVoiceOpen(true)}
+                >
                   <Mic size={14} />
                 </button>
               </div>
 
               <div className="composer-toolbar-right">
+                <button
+                  type="button"
+                  className={`flagship-proof-cycle mode-${reasoningMode}`}
+                  onClick={() => {
+                    const next: ReasoningMode =
+                      reasoningMode === "instant" ? "balanced" : reasoningMode === "balanced" ? "deep_proof" : "instant";
+                    onChangeReasoningMode?.(next);
+                  }}
+                  title="Click to cycle reasoning mode (Instant / Balanced / Deep Proof)"
+                >
+                  {reasoningMode === "instant" && <Zap size={12} />}
+                  {reasoningMode === "balanced" && <Scale size={12} />}
+                  {reasoningMode === "deep_proof" && <Shield size={12} />}
+                  <span>
+                    {reasoningMode === "instant" ? "Instant" : reasoningMode === "balanced" ? "Balanced" : "Deep Proof"}
+                  </span>
+                </button>
+
                 {isProcessing ? (
                   <button
-                    className="composer-send-btn ready"
-                    style={{ background: "rgba(248,113,113,0.16)", borderColor: "rgba(248,113,113,0.5)", color: "#fca5a5" }}
+                    type="button"
+                    className="flagship-send-btn stop"
                     onClick={stopLive}
-                    title="Stop this answer (cancels it on the engine too)"
+                    title="Stop this answer"
                   >
-                    <Square size={14} />
-                    <span>Stop</span>
+                    <Square size={13} />
                   </button>
                 ) : (
                   <button
-                    className={`composer-send-btn ${input.trim() ? "ready" : ""}`}
+                    type="button"
+                    className={`flagship-send-btn ${input.trim() ? "ready" : ""}`}
                     onClick={handleSendMessage}
                     disabled={!input.trim() || isProcessing}
+                    title="Send (Enter)"
                   >
-                    <Send size={14} />
-                    <span>Send</span>
+                    <ArrowUp size={15} />
                   </button>
                 )}
               </div>
@@ -952,7 +1098,7 @@ export function ChatView({
           </div>
         </div>
 
-        <FlightRecorder />
+        {(messages.length > 0 || isProcessing) && <FlightRecorder />}
       </div>
 
       {showArtifacts && (

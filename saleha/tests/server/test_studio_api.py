@@ -36,6 +36,14 @@ def _buggy_repo(root: str) -> None:
 
 
 class AgentsPayloadTests(unittest.TestCase):
+    def test_simple_chat_routes_to_an_installed_working_model(self) -> None:
+        from saleha.core.platform.agent_profile_loader import profile_registry
+
+        profile = profile_registry.get("agent_simple_chat")
+        self.assertIsNotNone(profile)
+        assert profile is not None
+        self.assertEqual(profile.llm_routing.get("model"), "qwen3.5:4b")
+
     def test_every_agent_has_an_id_a_name_and_a_description(self) -> None:
         """The old endpoint read persona/specialties/tools, which AgentProfile does not
         have, so every agent arrived with empty fields."""

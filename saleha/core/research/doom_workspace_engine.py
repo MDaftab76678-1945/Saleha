@@ -236,7 +236,7 @@ class DoomWorkspaceEngine:
                 ["git", "commit", "-m", message],
                 cwd=str(self.workspace_dir),
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=False,
                 timeout=600,
             )
@@ -246,7 +246,7 @@ class DoomWorkspaceEngine:
                     ["git", "rev-parse", "--short", "HEAD"],
                     cwd=str(self.workspace_dir),
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     check=False,
                     timeout=600,
                 )

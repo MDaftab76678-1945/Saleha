@@ -230,16 +230,119 @@ def run(goal: Optional[str], model: str, profile: Optional[str], max_attempts: i
 @click.option('--aiep-native', 'enable_aiep_native', is_flag=True,
               help='Give the agent run_aiep_native_task: run one task lifecycle through '
                    'the compiled aiep-server Rust runtime over localhost HTTP.')
+@click.option('--lean', 'lean_mode', is_flag=True,
+              help='Use the minimal 5-tool shell-first coding loop with Ollama/local/cloud fallback.')
+@click.option('--verify-cmd', 'verify_cmd', default=None,
+              help='Shell command whose exit code 0 gates finish() in --lean or --octopus-arms mode.')
+@click.option('--octopus-arms', 'octopus_arms', default=0, type=int,
+              help='Run N diverse isolated parallel arms (requires --verify-cmd; implies --lean).')
+@click.option('--dpo-out', 'dpo_out', default=None,
+              help='JSONL path for SHA-256 deduplicated (chosen, rejected) DPO pairs from Octopus.')
+@click.option('--auto-start-ollama', 'auto_start_ollama', is_flag=True,
+              help='Auto-start installed ollama serve when running --lean and Ollama is stopped.')
 def agent(goal: str, root_dir: str, model: str, max_steps: int, write: bool,
           timeout: int, as_json: bool, repo_graph: bool, subagents: bool,
           background_subagents: bool = False, context_brain: bool = False,
           policy: Optional[str] = None, audit_log: Optional[str] = None,
           scopes: tuple[str, ...] = (), enable_shell: bool = False,
-          enable_aiep_native: bool = False) -> None:
+          enable_aiep_native: bool = False, lean_mode: bool = False,
+          verify_cmd: Optional[str] = None, octopus_arms: int = 0,
+          dpo_out: Optional[str] = None, auto_start_ollama: bool = False) -> None:
     """Autonomous agent that thinks, uses tools, and investigates a repo.
 
     Example: saleha agent "find all API endpoints missing auth checks" --dir ./src
     """
+    if lean_mode or octopus_arms > 0:
+        from saleha.core.loop.minimal_coding_loop import MinimalCodingLoop
+        from saleha.core.loop.octopus_minimal import (
+            OctopusMinimalRunner,
+            default_diverse_arms,
+        )
+        from saleha.core.platform.runtime_bootstrap import (
+            ProviderLoopAdapter,
+            build_resilient_provider,
+        )
+
+        target_model = 'qwen2.5-coder:3b' if model == 'auto' else model
+        provider = build_resilient_provider(auto_start_ollama=auto_start_ollama)
+
+        def _make_adapter() -> ProviderLoopAdapter:
+            return ProviderLoopAdapter(provider, model=target_model)
+
+        if octopus_arms > 0:
+            if not verify_cmd:
+                raise click.UsageError('--octopus-arms requires --verify-cmd for grounded judging.')
+            arms = default_diverse_arms(_make_adapter, max_steps=max_steps)[: max(1, octopus_arms)]
+            runner = OctopusMinimalRunner(root_dir, timeout_sec=float(timeout))
+            o_res = runner.run(
+                goal,
+                verify_cmd,
+                arms,
+                apply_winner=write,
+                dpo_path=dpo_out,
+            )
+            payload = {
+                'success': o_res.solved,
+                'verification': 'tests passed' if o_res.solved else 'NOT verified',
+                'winner': o_res.winner_name,
+                'diff_lines': o_res.winner_diff_lines,
+                'applied_files': o_res.applied_files,
+                'dpo_pair_written': o_res.dpo_pair_written,
+                'seconds': o_res.seconds,
+            }
+            if as_json:
+                click.echo(json.dumps(payload, ensure_ascii=True))
+            else:
+                border = 'green' if o_res.solved else 'red'
+                console.print(Panel(
+                    f"Winner: {o_res.winner_name or 'none'}\n"
+                    f"Diff lines: {o_res.winner_diff_lines}\n"
+                    f"Applied: {', '.join(o_res.applied_files) or 'none'}\n"
+                    f"DPO written: {o_res.dpo_pair_written}\n"
+                    f"Time: {o_res.seconds}s",
+                    title=f'Octopus Minimal ({len(arms)} arms)',
+                    border_style=border,
+                ))
+            if not o_res.solved:
+                raise SystemExit(1)
+            return
+
+        loop_lean = MinimalCodingLoop(
+            _make_adapter(),
+            root_dir,
+            max_steps=max_steps,
+            verify_command=verify_cmd,
+            allow_write=write,
+            allow_shell=bool(enable_shell or verify_cmd),
+            timeout_sec=float(timeout),
+        )
+        l_res = loop_lean.run(goal)
+        payload = {
+            'success': l_res.verified if verify_cmd else l_res.finished,
+            'verified': l_res.verified,
+            'finished': l_res.finished,
+            'summary': l_res.summary,
+            'stop_reason': l_res.stop_reason,
+            'files_changed': l_res.files_changed,
+            'verify_exit_code': l_res.verify_exit_code,
+            'seconds': l_res.seconds,
+        }
+        if as_json:
+            click.echo(json.dumps(payload, ensure_ascii=True))
+        else:
+            border = 'green' if payload['success'] else 'red'
+            console.print(Panel(
+                f"Summary: {l_res.summary or l_res.stop_reason}\n"
+                f"Verified: {l_res.verified} (exit_code={l_res.verify_exit_code})\n"
+                f"Changed: {', '.join(l_res.files_changed) or 'none'}\n"
+                f"Time: {l_res.seconds}s",
+                title='Saleha Lean Coding Loop',
+                border_style=border,
+            ))
+        if not payload['success']:
+            raise SystemExit(1)
+        return
+
     # The calls go through _cmds (so tests can patch them), but the dependency
     # is real: these imports keep it visible to static import graphs
     # (repo_graph's importer lookup relies on them).

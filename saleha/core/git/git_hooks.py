@@ -78,7 +78,7 @@ class GitHookManager:
                 ["git", "diff", "--cached", "--name-only"],
                 cwd=self.repo_dir,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=False,
                 timeout=60
             )

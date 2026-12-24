@@ -45,6 +45,9 @@ from saleha.core.platform.circuit_breaker import (
     parse_retry_after,
     shared_breaker,
 )
+from saleha.core.platform.ollama_endpoint import (
+    loopback_proxies as _loopback_proxies,
+)
 from saleha.core.platform.ollama_endpoint import ollama_base_url
 from saleha.core.platform.path_utils import get_saleha_home
 
@@ -306,7 +309,12 @@ class OllamaProvider(ModelProvider):
         health, detail = Health.UNKNOWN, "call did not finish"
         start_time = time.time()
         try:
-            response = requests.post(self.generate_url, json=payload, timeout=self.timeout)
+            response = requests.post(
+                self.generate_url,
+                json=payload,
+                timeout=self.timeout,
+                proxies=_loopback_proxies(self.generate_url),
+            )
             response.raise_for_status()
             result = response.json()
             health, detail = Health.HEALTHY, ""
@@ -391,7 +399,11 @@ class OllamaProvider(ModelProvider):
             return False
         health, detail = Health.UNKNOWN, ""
         try:
-            resp = requests.get(self.tags_url, timeout=1.5)
+            resp = requests.get(
+                self.tags_url,
+                timeout=1.5,
+                proxies=_loopback_proxies(self.tags_url),
+            )
             if resp.status_code != 200:
                 health, detail = Health.UNHEALTHY, f"GET /api/tags returned HTTP {resp.status_code}"
             return resp.status_code == 200
@@ -447,8 +459,13 @@ class OllamaProvider(ModelProvider):
         accumulated = []
         tokens_used = 0
         try:
-            with requests.post(self.generate_url, json=payload, timeout=self.timeout,
-                                stream=True) as response:
+            with requests.post(
+                self.generate_url,
+                json=payload,
+                timeout=self.timeout,
+                stream=True,
+                proxies=_loopback_proxies(self.generate_url),
+            ) as response:
                 response.raise_for_status()
                 for line in response.iter_lines(decode_unicode=True):
                     if not line:
@@ -566,7 +583,13 @@ class OpenAICompatibleProvider(ModelProvider):
         start_time = time.time()
         try:
             url = f"{self.base_url}/chat/completions"
-            resp = requests.post(url, json=payload, headers=headers, timeout=self.timeout)
+            resp = requests.post(
+                url,
+                json=payload,
+                headers=headers,
+                timeout=self.timeout,
+                proxies=_loopback_proxies(url),
+            )
             resp.raise_for_status()
             data = resp.json()
             choices = data.get("choices", [])
@@ -615,7 +638,16 @@ class OpenAICompatibleProvider(ModelProvider):
 
     def is_available(self) -> bool:
         if self._is_local():
-            return True
+            import urllib.error
+            import urllib.request
+
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            try:
+                req = urllib.request.Request(f"{self.base_url}/models", method="GET")
+                with opener.open(req, timeout=0.3) as resp:
+                    return resp.status == 200
+            except (urllib.error.URLError, OSError, ValueError):
+                return False
         return bool(self._live_key()) and not local_only()
 
 
@@ -1199,6 +1231,7 @@ class FallbackChainProvider(ModelProvider):
         # today's keys and settings, so a key saved in Settings works at once
         # without restarting the engine.
         self.providers = providers if providers is not None else [OllamaProvider()]
+        self._auto_local_fallback = providers is None
         self.confirm_cloud_fn = confirm_cloud_fn
         self.require_cloud_confirm = require_cloud_confirm
 
@@ -1284,6 +1317,30 @@ class FallbackChainProvider(ModelProvider):
                 errors.append(f"{getattr(p, 'provider_name', 'unknown')}: {res.error_message}")
             else:
                 errors.append(_unavailable(p))
+        # Ollama failed or is down: probe live local OpenAI-compatible servers
+        # (llama.cpp / vLLM / LM Studio) before falling through to cloud.
+        if self._auto_local_fallback:
+            from saleha.core.platform.runtime_bootstrap import discover_local_openai_servers
+
+            for srv in discover_local_openai_servers(timeout=0.3):
+                local_p = OpenAICompatibleProvider(
+                    base_url=srv.base_url,
+                    api_key="local",
+                    provider_name=srv.name,
+                    default_model=srv.models[0],
+                )
+                local_res = local_p.generate(
+                    model=srv.models[0],
+                    prompt=prompt,
+                    options=options,
+                    response_format=response_format,
+                    disable_reasoning=disable_reasoning,
+                )
+                if local_res.success:
+                    if not local_res.model_used:
+                        local_res.model_used = srv.models[0]
+                    return local_res
+                errors.append(f"{srv.name}: {local_res.error_message}")
         # Local models failed: try the free tiers of the user's own keys, in
         # priority order. The router remembers which endpoint+model returned
         # 429/402 and for how long, so the next call skips that quota instead

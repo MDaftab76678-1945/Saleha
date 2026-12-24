@@ -104,7 +104,7 @@ class NoFalseAlarmTests(unittest.TestCase):
         """
         The strongest false-positive check available: real code.
 
-        Four files are expected to match and are excluded by name, not by
+        These files are expected to match and are excluded by name, not by
         weakening the patterns:
 
           untrusted_content.py    -- contains the patterns themselves.
@@ -120,6 +120,8 @@ class NoFalseAlarmTests(unittest.TestCase):
                                      source by necessity.
           digital_immune_system.py -- defines the Digital Immune System's
                                      jailbreak-detection signature.
+          minimal_coding_loop.py -- its required tool_call prompt format
+                                    includes a fenced tool-call example.
 
         These are a real limitation, not a test convenience: any file
         that *discusses* prompt injection will trip this scanner. The scanner
@@ -130,7 +132,7 @@ class NoFalseAlarmTests(unittest.TestCase):
         import os
         expected = {"untrusted_content.py", "agentic_loop.py",
                     "tool_calling.py", "structured_reasoner.py",
-                    "digital_immune_system.py"}
+                    "digital_immune_system.py", "minimal_coding_loop.py"}
         flagged = []
         core = os.path.join("saleha", "core")
         # Modules live in category subfolders, so walk them all.
@@ -375,6 +377,14 @@ class ApprovalGateCoverageTests(unittest.TestCase):
         for action in ("file_write", "file_patch", "file_delete",
                        "shell_exec", "git_commit"):
             self.assertIn(action, DANGEROUS_ACTIONS)
+
+    def test_aiep_native_execution_alias_is_registered_and_gated(self) -> None:
+        from saleha.core.harness.approval_gate import (
+            ApprovalGate,
+            canonical_action,
+        )
+        self.assertEqual(canonical_action("aiep_exec"), "run_code")
+        self.assertTrue(ApprovalGate(mode="dangerous").requires_approval("aiep_exec"))
 
     def test_read_only_actions_are_not_gated(self) -> None:
         """Gating reads would make `dangerous` mode unusable."""

@@ -173,7 +173,7 @@ class GitShadowWorkspace:
                 env=env,
                 check=True,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=60,
             )
             tree_sha = res_tree.stdout.strip()
@@ -185,7 +185,7 @@ class GitShadowWorkspace:
                 env=env,
                 check=True,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=60,
             )
             commit_sha = res_commit.stdout.strip()
@@ -216,7 +216,7 @@ class GitShadowWorkspace:
                 ["git", "ls-tree", "-r", "--name-only", tree_sha],
                 cwd=self.root_dir,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=True,
                 timeout=60,
             )
@@ -241,7 +241,7 @@ class GitShadowWorkspace:
                 ["git", "diff-index", "--name-only", tree_sha],
                 cwd=self.root_dir,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=True,
                 timeout=60,
             )

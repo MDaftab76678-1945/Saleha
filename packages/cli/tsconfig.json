@@ -9,8 +9,6 @@
     "The base config sets noEmit, so there is no output layout to keep inside",
     "rootDir anyway; typecheck is the only script that runs here."
   ],
-  "compilerOptions": {
-    "baseUrl": "../.."
-  },
+  "compilerOptions": {},
   "include": ["src/**/*.ts"]
 }

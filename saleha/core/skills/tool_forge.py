@@ -125,7 +125,7 @@ def _run(cmd: list, cwd: str = REPO_ROOT) -> subprocess.CompletedProcess:
     """Executes command with UTF-8 encoding support."""
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=120, env=env)
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, env=env)
 
 
 def _clean_code_fence(code: str) -> str:
@@ -448,7 +448,7 @@ class ToolForge:
                     [sys.executable, "-m", "pytest", tmp_test_path, "-q", "--no-header", "-p", "no:cacheprovider"],
                     cwd=REPO_ROOT,
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     timeout=60,
                     env=env,
                 )
@@ -473,7 +473,7 @@ class ToolForge:
                             [sys.executable, "-m", "pytest", tmp_test_path, "-q", "--no-header", "-p", "no:cacheprovider"],
                             cwd=REPO_ROOT,
                             capture_output=True,
-                            text=True,
+                            text=True, encoding="utf-8", errors="replace",
                             timeout=60,
                             env=env,
                         )

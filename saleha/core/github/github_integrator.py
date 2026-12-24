@@ -37,7 +37,7 @@ class GitHubIntegrator:
                 ["git", "remote", "get-url", "origin"],
                 cwd=self.cwd,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=True,
                 timeout=30
             )
@@ -64,7 +64,7 @@ class GitHubIntegrator:
                 ["git", "push", "-u", "origin", branch_name],
                 cwd=self.cwd,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 timeout=30
             )
             if res.returncode == 0:
@@ -84,7 +84,7 @@ class GitHubIntegrator:
                      "--title", title, "--body", body],
                     cwd=self.cwd,
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     timeout=30
                 )
                 if res.returncode == 0:

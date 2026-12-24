@@ -77,6 +77,8 @@ def docker_available(force_refresh: bool = False) -> bool:
                 ["docker", "info", "--format", "{{.ServerVersion}}"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=10,
             )
             available = (result.returncode == 0)
@@ -97,6 +99,8 @@ def image_present(image: str) -> bool:
             ["docker", "images", "-q", image],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=15,
         )
         return result.returncode == 0 and bool(result.stdout.strip())
@@ -125,6 +129,8 @@ def ensure_image(image: Optional[str] = None, auto_pull: bool = True) -> Tuple[b
             ["docker", "pull", chosen],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=300,
         )
         if result.returncode == 0:

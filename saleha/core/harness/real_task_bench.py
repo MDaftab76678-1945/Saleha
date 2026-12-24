@@ -620,7 +620,7 @@ def scored_swebench_availability() -> Tuple[bool, str]:
 
     try:
         proc = subprocess.run(["docker", "info"], capture_output=True,
-                              text=True, timeout=5)
+                              text=True, encoding="utf-8", errors="replace", timeout=5)
         if proc.returncode != 0:
             from saleha.core.platform.ide_environment import ide_inspector
             info = ide_inspector.inspect_docker()

@@ -121,7 +121,7 @@ class IssueResolver:
             res = subprocess.run(
                 ["gh", "issue", "view", str(issue_num), "--json",
                  "number,title,body,author,labels,comments,url"],
-                cwd=self.cwd, capture_output=True, text=True, timeout=10,
+                cwd=self.cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
             )
             if res.returncode == 0:
                 data = json.loads(res.stdout)
@@ -173,14 +173,14 @@ class IssueResolver:
             branch_name = f"fix/{suffix}"
         created = subprocess.run(
             ["git", "checkout", "-b", branch_name],
-            cwd=self.cwd, capture_output=True, text=True, timeout=60,
+            cwd=self.cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
         )
         if created.returncode == 0:
             return branch_name, ""
 
         existing = subprocess.run(
             ["git", "checkout", branch_name],
-            cwd=self.cwd, capture_output=True, text=True, timeout=60,
+            cwd=self.cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
         )
         if existing.returncode == 0:
             return branch_name, ""

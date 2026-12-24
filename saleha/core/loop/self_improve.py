@@ -68,7 +68,7 @@ class SelfImproveResult:
 def _run(cmd: list, cwd: str = REPO_ROOT) -> subprocess.CompletedProcess:
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=120, env=env)
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, env=env)
 
 
 def _tested_on_auto_branch() -> set:
@@ -830,6 +830,8 @@ def run_self_improvement_cycle(
             cwd=REPO_ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=120,
             env=env,
         )
@@ -860,6 +862,8 @@ def run_self_improvement_cycle(
                 cwd=REPO_ROOT,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=120,
                 env=env_ast,
             )
