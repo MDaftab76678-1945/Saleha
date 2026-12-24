@@ -464,13 +464,22 @@ impl Runtime {
             let now = utc_now();
             for task in restored.tasks.values_mut() {
                 if task.active_lease.is_some() || matches!(task.status, aiep_core::TaskStatus::Scheduled | aiep_core::TaskStatus::Running | aiep_core::TaskStatus::Verifying) {
+                    let restart_reason = "worker lease invalidated during runtime restart; task requires a fresh scheduling attempt";
                     task.active_lease = None;
                     task.assigned_agent = None;
+                    if let Some(attempt) = task.attempts.last_mut() {
+                        if matches!(attempt.status, AttemptStatus::Scheduled | AttemptStatus::Running | AttemptStatus::Verifying) {
+                            attempt.status = AttemptStatus::Failed;
+                            attempt.ended_at = Some(now);
+                            attempt.lease_id = None;
+                            attempt.error = Some(restart_reason.into());
+                        }
+                    }
                     if !task.status.is_terminal() {
                         task.status = aiep_core::TaskStatus::RetryPending;
                         if task.history.last() != Some(&aiep_core::TaskStatus::RetryPending) { task.history.push(aiep_core::TaskStatus::RetryPending); }
                     }
-                    task.last_error = Some("worker lease invalidated during runtime restart; task requires a fresh scheduling attempt".into());
+                    task.last_error = Some(restart_reason.into());
                     task.updated_at = now;
                 }
             }
