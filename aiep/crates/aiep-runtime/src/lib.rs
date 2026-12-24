@@ -618,11 +618,22 @@ impl Runtime {
         evidence_refs: Vec<EvidenceId>,
         audit: Option<AuditRecord>,
     ) -> AiepResult<()> {
-        // Take the gate before reading state and hold it through the database
-        // commit. Every subsequent emitter therefore snapshots at least the
-        // state committed by the previous emitter; stale snapshots cannot
-        // overtake newer ones in PostgreSQL.
         let _persistence_guard = self.persistence_gate.lock().await;
+        self.emit_internal_guarded(event_type, correlation_id, payload, evidence_refs, audit)
+            .await
+    }
+
+    /// Persist an event and snapshot while the caller already owns the
+    /// persistence gate. Mutating callers must acquire that gate before
+    /// changing RuntimeState, then keep it until this method returns.
+    async fn emit_internal_guarded(
+        &self,
+        event_type: EventType,
+        correlation_id: Uuid,
+        payload: Value,
+        evidence_refs: Vec<EvidenceId>,
+        audit: Option<AuditRecord>,
+    ) -> AiepResult<()> {
         self.ensure_writable()?;
         let event = SystemEvent::new(event_type, "aiep-runtime", correlation_id, payload)
             .with_evidence(evidence_refs);
@@ -660,6 +671,9 @@ impl Runtime {
     // -----------------------------------------------------------------------
 
     pub async fn create_task(&self, spec: TaskSpec) -> AiepResult<TaskRecord> {
+        // Serialize the mutation with its durable event + snapshot commit.
+        let _persistence_guard = self.persistence_gate.lock().await;
+        self.ensure_writable()?;
         spec.validate()?;
         let record = TaskRecord::new(spec);
         {
@@ -682,8 +696,14 @@ impl Runtime {
             "dependencies": record.spec.dependencies,
             "required_capabilities": record.spec.required_capabilities,
         });
-        self.emit(EventType::TaskCreated, record.spec.id, payload, Vec::new())
-            .await?;
+        self.emit_internal_guarded(
+            EventType::TaskCreated,
+            record.spec.id,
+            payload,
+            Vec::new(),
+            None,
+        )
+        .await?;
         Ok(record)
     }
 
@@ -693,6 +713,9 @@ impl Runtime {
         to: TaskStatus,
         detail: Value,
     ) -> AiepResult<TaskRecord> {
+        // The gate must precede the state write lock so another operation
+        // cannot snapshot this transition before its event is committed.
+        let _persistence_guard = self.persistence_gate.lock().await;
         let (record, from) = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -717,8 +740,14 @@ impl Runtime {
             }),
             detail,
         );
-        self.emit(event_type_for_transition(to), task_id, payload, Vec::new())
-            .await?;
+        self.emit_internal_guarded(
+            event_type_for_transition(to),
+            task_id,
+            payload,
+            Vec::new(),
+            None,
+        )
+        .await?;
         Ok(record)
     }
 
@@ -737,6 +766,8 @@ impl Runtime {
         task_id: TaskId,
         authorization: Authorization,
     ) -> AiepResult<TaskRecord> {
+        // Authorization state and its audit record are one serialized commit.
+        let _persistence_guard = self.persistence_gate.lock().await;
         authorization.validate()?;
         let record = {
             self.ensure_writable()?;
@@ -759,7 +790,7 @@ impl Runtime {
             format!("task:{task_id}"),
             json!({"reason": authorization.reason}),
         );
-        self.emit_internal(
+        self.emit_internal_guarded(
             EventType::TaskAuthorized,
             task_id,
             json!({
