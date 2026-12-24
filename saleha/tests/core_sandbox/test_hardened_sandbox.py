@@ -22,6 +22,19 @@ class HardenedSandboxTests(unittest.TestCase):
         else:
             os.environ["SALEHA_SANDBOX"] = self.previous_mode
 
+    def test_unavailable_docker_does_not_fall_back_to_host(self):
+        previous = os.environ.pop("SALEHA_SANDBOX", None)
+        try:
+            sandbox = HardenedSandboxEngine(prefer_docker=True)
+            res = sandbox.execute_code("print(1)", timeout=2)
+            self.assertFalse(res.success)
+            self.assertEqual(res.sandbox_tier, "none")
+        finally:
+            if previous is None:
+                os.environ.pop("SALEHA_SANDBOX", None)
+            else:
+                os.environ["SALEHA_SANDBOX"] = previous
+
     def test_execute_simple_python_code_success(self):
         code = "print('Hello from hardened sandbox!')\nx = 10 * 5\nprint(f'Result: {x}')"
         res = self.sandbox.execute_code(code, timeout=5)
