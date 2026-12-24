@@ -19,9 +19,9 @@ use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::fs::OpenOptions;
 #[cfg(unix)]
 use std::fs::File;
+use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -436,7 +436,9 @@ impl Runtime {
                 (path, None)
             }
             _ => {
-                let temp = tempfile::Builder::new().prefix("aiep-artifacts-").tempdir()?;
+                let temp = tempfile::Builder::new()
+                    .prefix("aiep-artifacts-")
+                    .tempdir()?;
                 (temp.path().to_path_buf(), Some(temp))
             }
         };
@@ -539,9 +541,7 @@ impl Runtime {
                     leases: HashMap::new(),
                 })
                 .map_err(|error| {
-                    AiepError::Ledger(format!(
-                        "could not encode recovered runtime state: {error}"
-                    ))
+                    AiepError::Ledger(format!("could not encode recovered runtime state: {error}"))
                 })?
             };
             runtime.ledger.save_runtime_snapshot(&reconciled).await?;
@@ -604,7 +604,10 @@ impl Runtime {
             serde_json::to_value(RuntimeSnapshot {
                 tasks: state.tasks.clone(),
                 leases: state.leases.clone(),
-            }).map_err(|error| AiepError::Ledger(format!("could not encode runtime snapshot: {error}")))?
+            })
+            .map_err(|error| {
+                AiepError::Ledger(format!("could not encode runtime snapshot: {error}"))
+            })?
         };
         self.ledger.append_with_snapshot(&event, &snapshot).await
     }
@@ -1354,7 +1357,10 @@ impl Runtime {
         // attempts cannot overwrite one another's staging bytes.
         let temporary = destination.with_extension(format!("{}.tmp", Uuid::new_v4()));
         let write_result = (|| -> AiepResult<()> {
-            let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temporary)?;
             file.write_all(&bytes)?;
             file.sync_all()?;
             std::fs::rename(&temporary, &destination)?;
@@ -1382,27 +1388,42 @@ impl Runtime {
     /// Fail an execution only while it owns the current lease and attempt.
     /// Late workers from an expired/retried attempt become harmless no-ops.
     async fn fail_running_attempt(
-        &self, task_id: TaskId, lease_id: LeaseId, attempt_id: AttemptId, error: &str,
+        &self,
+        task_id: TaskId,
+        lease_id: LeaseId,
+        attempt_id: AttemptId,
+        error: &str,
     ) -> AiepResult<TaskRecord> {
         let record = {
             let mut state = self.state.write().await;
-            let RuntimeState { tasks, agents, leases, cancellations } = &mut *state;
-            let record = tasks.get_mut(&task_id)
+            let RuntimeState {
+                tasks,
+                agents,
+                leases,
+                cancellations,
+            } = &mut *state;
+            let record = tasks
+                .get_mut(&task_id)
                 .ok_or_else(|| AiepError::NotFound(format!("task {task_id}")))?;
             let owns_current_attempt = record.status == TaskStatus::Running
                 && record.active_lease == Some(lease_id)
                 && record.attempts.last().map(|attempt| attempt.id) == Some(attempt_id)
-                && leases.get(&lease_id)
+                && leases
+                    .get(&lease_id)
                     .map(|lease| lease.is_active() && !lease.is_expired(utc_now()))
                     .unwrap_or(false);
-            if !owns_current_attempt { return Ok(record.clone()); }
+            if !owns_current_attempt {
+                return Ok(record.clone());
+            }
             let next = transition(record.status, TaskStatus::Failed)?;
             record.status = next;
             record.history.push(next);
             record.last_error = Some(error.to_string());
             record.updated_at = utc_now();
             record.active_lease = None;
-            if let Some(lease) = leases.get_mut(&lease_id) { lease.released_at = Some(utc_now()); }
+            if let Some(lease) = leases.get_mut(&lease_id) {
+                lease.released_at = Some(utc_now());
+            }
             if let Some(attempt) = record.attempts.last_mut() {
                 attempt.status = AttemptStatus::Failed;
                 attempt.ended_at = Some(utc_now());
@@ -1410,19 +1431,25 @@ impl Runtime {
             }
             if let Some(agent_id) = record.assigned_agent {
                 if let Some(agent) = agents.get_mut(&agent_id) {
-                    if agent.state == AgentState::Busy { agent.state = AgentState::Ready; }
+                    if agent.state == AgentState::Busy {
+                        agent.state = AgentState::Ready;
+                    }
                 }
             }
-            if let Some(token) = cancellations.get(&task_id) { token.cancel(); }
+            if let Some(token) = cancellations.get(&task_id) {
+                token.cancel();
+            }
             record.clone()
         };
         self.emit(
-            EventType::TaskFailed, task_id,
+            EventType::TaskFailed,
+            task_id,
             json!({"task_id": task_id, "from": TaskStatus::Running.as_str(),
                 "to": TaskStatus::Failed.as_str(), "lease_id": lease_id,
                 "attempt_id": attempt_id, "error": error}),
             Vec::new(),
-        ).await?;
+        )
+        .await?;
         Ok(record)
     }
 
@@ -1539,7 +1566,9 @@ impl Runtime {
             Ok(workspace) => Arc::new(workspace),
             Err(error) => {
                 let message = error.to_string();
-                let _ = self.fail_running_attempt(task_id, lease_id, attempt_id, &message).await;
+                let _ = self
+                    .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                    .await;
                 return Err(error);
             }
         };
@@ -1645,20 +1674,32 @@ impl Runtime {
         // output or persisting artifacts/evidence.
         {
             let state = self.state.read().await;
-            let current = state.tasks.get(&task_id)
+            let current = state
+                .tasks
+                .get(&task_id)
                 .ok_or_else(|| AiepError::NotFound(format!("task {task_id}")))?;
             let owns_current_attempt = current.status == TaskStatus::Running
                 && current.active_lease == Some(lease_id)
                 && current.attempts.last().map(|attempt| attempt.id) == Some(attempt_id)
-                && state.leases.get(&lease_id)
+                && state
+                    .leases
+                    .get(&lease_id)
                     .map(|lease| lease.is_active() && !lease.is_expired(utc_now()))
                     .unwrap_or(false);
             if !owns_current_attempt {
                 drop(state);
-                let _ = self.emit(EventType::AgentStopped, agent_id,
-                    json!({"agent_id": agent_id, "task_id": task_id,
-                        "attempt_id": attempt_id, "stale_lease": true}), Vec::new()).await;
-                return Err(AiepError::Agent("stale execution lease; output discarded".into()));
+                let _ = self
+                    .emit(
+                        EventType::AgentStopped,
+                        agent_id,
+                        json!({"agent_id": agent_id, "task_id": task_id,
+                        "attempt_id": attempt_id, "stale_lease": true}),
+                        Vec::new(),
+                    )
+                    .await;
+                return Err(AiepError::Agent(
+                    "stale execution lease; output discarded".into(),
+                ));
             }
         }
 
@@ -1668,7 +1709,9 @@ impl Runtime {
                 let message = output
                     .detail
                     .unwrap_or_else(|| "agent reported failure".into());
-                let _ = self.fail_running_attempt(task_id, lease_id, attempt_id, &message).await;
+                let _ = self
+                    .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                    .await;
                 let _ = self
                     .emit(
                         EventType::AgentStopped,
@@ -1681,7 +1724,9 @@ impl Runtime {
             }
             Err(error) => {
                 let message = error.to_string();
-                let _ = self.fail_running_attempt(task_id, lease_id, attempt_id, &message).await;
+                let _ = self
+                    .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                    .await;
                 let _ = self
                     .emit(
                         EventType::AgentStopped,
@@ -1701,7 +1746,9 @@ impl Runtime {
                 Ok(persisted) => persisted_artifacts.push(persisted),
                 Err(error) => {
                     let message = format!("artifact persistence failed: {error}");
-                    let _ = self.fail_running_attempt(task_id, lease_id, attempt_id, &message).await;
+                    let _ = self
+                        .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                        .await;
                     let _ = self
                         .emit(
                             EventType::AgentStopped,
@@ -1719,7 +1766,9 @@ impl Runtime {
         for record in &output.evidence {
             if let Err(error) = self.ledger.append_evidence(record).await {
                 let message = format!("evidence persistence failed: {error}");
-                let _ = self.fail_running_attempt(task_id, lease_id, attempt_id, &message).await;
+                let _ = self
+                    .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                    .await;
                 let _ = self
                     .emit(
                         EventType::AgentStopped,
@@ -1754,7 +1803,9 @@ impl Runtime {
             });
             if let Err(error) = self.ledger.append_evidence(&record).await {
                 let message = format!("artifact evidence persistence failed: {error}");
-                let _ = self.fail_running_attempt(task_id, lease_id, attempt_id, &message).await;
+                let _ = self
+                    .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                    .await;
                 let _ = self
                     .emit(
                         EventType::AgentStopped,
@@ -1784,11 +1835,14 @@ impl Runtime {
             let owns_current_attempt = prior == TaskStatus::Running
                 && record.active_lease == Some(lease_id)
                 && record.attempts.last().map(|attempt| attempt.id) == Some(attempt_id)
-                && leases.get(&lease_id)
+                && leases
+                    .get(&lease_id)
                     .map(|lease| lease.is_active() && !lease.is_expired(utc_now()))
                     .unwrap_or(false);
             if !owns_current_attempt {
-                return Err(AiepError::Agent("execution lease was fenced before verification".into()));
+                return Err(AiepError::Agent(
+                    "execution lease was fenced before verification".into(),
+                ));
             }
             let next = transition(prior, TaskStatus::Verifying)?;
             record.status = next;
@@ -2175,7 +2229,8 @@ mod fencing_tests {
             ledger.clone(),
             Arc::new(HarnessCore::new()),
             Arc::new(IndependentVerifier::new(ledger.clone())),
-        ).unwrap();
+        )
+        .unwrap();
 
         let task_id = new_id();
         let agent_id = new_id();
@@ -2204,28 +2259,37 @@ mod fencing_tests {
         {
             let mut state = runtime.state.write().await;
             state.tasks.insert(task_id, task);
-            state.leases.insert(current_lease_id, Lease {
-                id: current_lease_id,
-                task_id,
-                agent_id,
-                issued_at: now,
-                expires_at: now + ChronoDuration::seconds(60),
-                released_at: None,
-            });
+            state.leases.insert(
+                current_lease_id,
+                Lease {
+                    id: current_lease_id,
+                    task_id,
+                    agent_id,
+                    issued_at: now,
+                    expires_at: now + ChronoDuration::seconds(60),
+                    released_at: None,
+                },
+            );
         }
 
-        runtime.fail_running_attempt(
-            task_id,
-            old_lease_id,
-            old_attempt_id,
-            "late failure from previous worker",
-        ).await.unwrap();
+        runtime
+            .fail_running_attempt(
+                task_id,
+                old_lease_id,
+                old_attempt_id,
+                "late failure from previous worker",
+            )
+            .await
+            .unwrap();
 
         let current = runtime.get_task(task_id).await.unwrap();
         assert_eq!(current.status, TaskStatus::Running);
         assert_eq!(current.active_lease, Some(current_lease_id));
         assert_eq!(current.attempts.last().unwrap().id, current_attempt_id);
-        assert_eq!(current.attempts.last().unwrap().status, AttemptStatus::Running);
+        assert_eq!(
+            current.attempts.last().unwrap().status,
+            AttemptStatus::Running
+        );
         assert!(ledger.list_all().await.unwrap().is_empty());
     }
 }
