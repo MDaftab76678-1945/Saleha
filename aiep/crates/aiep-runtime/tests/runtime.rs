@@ -166,6 +166,35 @@ async fn setup() -> (
 }
 
 #[tokio::test]
+async fn scheduler_releases_state_lock_before_persisting_event() {
+    let (_ledger, _harness, _verifier, runtime) = setup().await;
+    let capability = new_id();
+    let agent = Arc::new(WorkspaceAgent::new(vec![capability]));
+    register_ready(
+        &runtime,
+        agent,
+        PermissionSet::new([Permission::WriteWorkspace, Permission::ReadArtifact]),
+    )
+    .await;
+    let spec = authorized_task(&runtime, task_with(vec![capability], 100)).await;
+
+    let scheduled = tokio::time::timeout(
+        Duration::from_secs(2),
+        runtime.schedule_task(spec.id),
+    )
+    .await
+    .expect("scheduling must not deadlock while persisting its event")
+    .unwrap()
+    .expect("eligible task should be scheduled");
+
+    assert_eq!(scheduled.task_id, spec.id);
+    assert_eq!(
+        runtime.get_task(spec.id).await.unwrap().status,
+        TaskStatus::Scheduled
+    );
+}
+
+#[tokio::test]
 async fn restart_recovers_tasks_and_invalidates_previous_process_leases() {
     let (ledger, harness, verifier, runtime) = setup().await;
     let capability = new_id();
