@@ -26,7 +26,7 @@ class DockerSandboxTests(unittest.TestCase):
             )
             runner = DockerSandboxRunner(fallback_to_venv=True)
             res = runner.run_code("console.log('js');", language="javascript")
-            self.assertTrue(res.success)
+            self.assertFalse(res.success)
             self.assertTrue(res.blocked)
             mock_poly.assert_not_called()
 
