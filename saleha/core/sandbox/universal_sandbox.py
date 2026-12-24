@@ -22,6 +22,7 @@ import time
 from typing import Any, Dict, List, Optional, Set
 
 from saleha.core.sandbox.bounded_run import kill_tree
+from saleha.core.sandbox.execution_policy import get_sandbox_mode
 from saleha.core.sandbox.environment_sanitizer import sanitize_environment
 from saleha.core.sandbox.windows_job_sandbox import (
     IS_WINDOWS,
@@ -65,6 +66,15 @@ class UniversalSandbox:
             else None
         )
 
+    @staticmethod
+    def _host_execution_denied() -> SandboxRunResult:
+        return SandboxRunResult(
+            passed=False, output="",
+            error="host process execution is disabled; set SALEHA_SANDBOX=local only for trusted development code",
+            exit_code=-1, execution_time_ms=0.0,
+            memory_limit_hit=False, timed_out=False, peak_memory_bytes=0,
+        )
+
     @property
     def platform_backend(self) -> str:
         """Identifies the active isolation backend."""
@@ -84,6 +94,8 @@ class UniversalSandbox:
     ) -> SandboxRunResult:
         """Executes a Python code string in an isolated ephemeral sandbox."""
         effective_timeout = timeout_sec or self.timeout_sec
+        if get_sandbox_mode() != "local":
+            return self._host_execution_denied()
 
         if IS_WINDOWS and self._windows_sandbox:
             if memory_limit_mb and memory_limit_mb != self.memory_limit_mb:
@@ -130,6 +142,8 @@ class UniversalSandbox:
         """Executes an arbitrary command in the platform-hardened sandbox."""
         effective_timeout = timeout_sec or self.timeout_sec
         effective_mem = memory_limit_mb or self.memory_limit_mb
+        if get_sandbox_mode() != "local":
+            return self._host_execution_denied()
 
         if IS_WINDOWS:
             sb = (
