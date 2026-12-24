@@ -599,30 +599,6 @@ impl Runtime {
         Ok(())
     }
 
-    async fn emit(
-        &self,
-        event_type: EventType,
-        correlation_id: Uuid,
-        payload: Value,
-        evidence_refs: Vec<EvidenceId>,
-    ) -> AiepResult<()> {
-        self.emit_internal(event_type, correlation_id, payload, evidence_refs, None)
-            .await
-    }
-
-    async fn emit_internal(
-        &self,
-        event_type: EventType,
-        correlation_id: Uuid,
-        payload: Value,
-        evidence_refs: Vec<EvidenceId>,
-        audit: Option<AuditRecord>,
-    ) -> AiepResult<()> {
-        let _persistence_guard = self.persistence_gate.lock().await;
-        self.emit_internal_guarded(event_type, correlation_id, payload, evidence_refs, audit)
-            .await
-    }
-
     /// Persist an event and snapshot while the caller already owns the
     /// persistence gate. Mutating callers must acquire that gate before
     /// changing RuntimeState, then keep it until this method returns.
