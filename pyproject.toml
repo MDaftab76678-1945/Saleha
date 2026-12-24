@@ -56,6 +56,8 @@ dependencies = [
     "requests>=2.31.0",
     "psutil>=5.9.0",
     "PyYAML>=6.0.0",
+    # Required by saleha.core.research.slh_lab.prime_distribution at import/runtime.
+    "mpmath>=1.3.0",
     # Cross-file repository graph (saleha.core.graph.repo_graph / `saleha impact`),
     # persisted under <repo>/.saleha/. Code extraction is fully local -- no API
     # key, nothing leaves the machine.
