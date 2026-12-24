@@ -1109,6 +1109,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn event_snapshot_and_audit_commit_as_one_memory_ledger_operation() {
+        let ledger = InMemoryLedger::new();
+        let correlation = new_id();
+        let event = SystemEvent::new(
+            EventType::TaskAuthorized,
+            "aiep-runtime",
+            correlation,
+            json!({"task_id": new_id()}),
+        );
+        let audit = AuditRecord::new(
+            "operator",
+            "task.authorize",
+            "task:test",
+            json!({"reason": "approved"}),
+        );
+        let snapshot = json!({"tasks": {"task:test": "AUTHORIZED"}});
+
+        ledger
+            .append_with_snapshot_and_audit(&event, &snapshot, &audit)
+            .await
+            .unwrap();
+
+        assert_eq!(ledger.get(event.id).await.unwrap(), Some(event.clone()));
+        assert_eq!(ledger.list_audit().await.unwrap(), vec![audit.clone()]);
+        assert_eq!(ledger.load_runtime_snapshot().await.unwrap(), Some(snapshot.clone()));
+        let pending = ledger.pending_outbox(10).await.unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].event_id, event.id);
+
+        // A duplicate audit identifier must reject the whole operation: the
+        // second event and snapshot must not become visible independently.
+        let rejected_event = SystemEvent::new(
+            EventType::TaskAuthorized,
+            "aiep-runtime",
+            correlation,
+            json!({"task_id": new_id()}),
+        );
+        assert!(ledger
+            .append_with_snapshot_and_audit(
+                &rejected_event,
+                &json!({"tasks": {"replacement": true}}),
+                &audit,
+            )
+            .await
+            .is_err());
+        assert_eq!(ledger.get(rejected_event.id).await.unwrap(), None);
+        assert_eq!(ledger.list_audit().await.unwrap(), vec![audit]);
+        assert_eq!(ledger.load_runtime_snapshot().await.unwrap(), Some(snapshot));
+        assert_eq!(ledger.pending_outbox(10).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
     async fn invalid_or_duplicate_records_are_rejected() {
         let ledger = InMemoryLedger::new();
         let mut bad_event = SystemEvent::new(EventType::TaskCreated, "", new_id(), json!({}));
