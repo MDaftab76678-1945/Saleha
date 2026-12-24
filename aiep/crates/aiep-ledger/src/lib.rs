@@ -674,35 +674,73 @@ impl EventLedger for PostgresLedger {
     }
 
     async fn save_runtime_snapshot(&self, snapshot: &Value) -> AiepResult<()> {
-        sqlx::query("INSERT INTO runtime_snapshots (snapshot_key, snapshot, updated_at) VALUES ('primary', $1, NOW()) ON CONFLICT (snapshot_key) DO UPDATE SET snapshot = EXCLUDED.snapshot, updated_at = EXCLUDED.updated_at")
-            .bind(snapshot)
-            .execute(&self.pool)
-            .await
-            .map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO runtime_snapshots (snapshot_key, snapshot, updated_at) \
+             VALUES ('primary', $1, NOW()) ON CONFLICT (snapshot_key) \
+             DO UPDATE SET snapshot = EXCLUDED.snapshot, updated_at = EXCLUDED.updated_at",
+        )
+        .bind(snapshot)
+        .execute(&self.pool)
+        .await
+        .map_err(ledger_err)?;
         Ok(())
     }
+
     async fn load_runtime_snapshot(&self) -> AiepResult<Option<Value>> {
-        let row = sqlx::query("SELECT snapshot FROM runtime_snapshots WHERE snapshot_key = 'primary'")
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(ledger_err)?;
-        row.map(|value| value.try_get("snapshot").map_err(ledger_err)).transpose()
+        let row = sqlx::query(
+            "SELECT snapshot FROM runtime_snapshots WHERE snapshot_key = 'primary'",
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(ledger_err)?;
+        row.map(|value| value.try_get("snapshot").map_err(ledger_err))
+            .transpose()
     }
-    async fn append_with_snapshot(&self, event: &SystemEvent, snapshot: &Value) -> AiepResult<()> {
+
+    async fn append_with_snapshot(
+        &self,
+        event: &SystemEvent,
+        snapshot: &Value,
+    ) -> AiepResult<()> {
         event.validate()?;
         let evidence_refs = serde_json::to_value(&event.evidence_refs).map_err(ledger_err)?;
         let mut transaction = self.pool.begin().await.map_err(ledger_err)?;
-        sqlx::query("INSERT INTO system_events (id, correlation_id, causation_id, producer_id, event_type, schema_version, occurred_at, payload, evidence_refs) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)")
-            .bind(event.id).bind(event.correlation_id).bind(event.causation_id).bind(&event.producer_id)
-            .bind(&event.event_type).bind(event.schema_version as i32).bind(event.occurred_at)
-            .bind(&event.payload).bind(evidence_refs).execute(&mut *transaction).await.map_err(ledger_err)?;
-        sqlx::query("INSERT INTO event_outbox (event_id, enqueued_at, attempts) VALUES ($1, $2, 0)")
-            .bind(event.id).bind(event.occurred_at).execute(&mut *transaction).await.map_err(ledger_err)?;
-        sqlx::query("INSERT INTO runtime_snapshots (snapshot_key, snapshot, updated_at) VALUES ('primary', $1, NOW()) ON CONFLICT (snapshot_key) DO UPDATE SET snapshot = EXCLUDED.snapshot, updated_at = EXCLUDED.updated_at")
-            .bind(snapshot)
-            .execute(&mut *transaction)
-            .await
-            .map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO system_events \
+             (id, correlation_id, causation_id, producer_id, event_type, schema_version, \
+              occurred_at, payload, evidence_refs) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        )
+        .bind(event.id)
+        .bind(event.correlation_id)
+        .bind(event.causation_id)
+        .bind(&event.producer_id)
+        .bind(&event.event_type)
+        .bind(event.schema_version as i32)
+        .bind(event.occurred_at)
+        .bind(&event.payload)
+        .bind(evidence_refs)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO event_outbox (event_id, enqueued_at, attempts) \
+             VALUES ($1, $2, 0)",
+        )
+        .bind(event.id)
+        .bind(event.occurred_at)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO runtime_snapshots (snapshot_key, snapshot, updated_at) \
+             VALUES ('primary', $1, NOW()) ON CONFLICT (snapshot_key) \
+             DO UPDATE SET snapshot = EXCLUDED.snapshot, updated_at = EXCLUDED.updated_at",
+        )
+        .bind(snapshot)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
         transaction.commit().await.map_err(ledger_err)?;
         Ok(())
     }
