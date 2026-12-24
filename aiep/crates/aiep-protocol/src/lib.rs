@@ -49,6 +49,8 @@ pub enum EventType {
     AgentStarted,
     #[serde(rename = "agent.stopped")]
     AgentStopped,
+    #[serde(rename = "agent.health_checked")]
+    AgentHealthChecked,
 
     #[serde(rename = "experiment.created")]
     ExperimentCreated,
@@ -95,6 +97,7 @@ impl EventType {
             EventType::AgentInitialized => "agent.initialized",
             EventType::AgentStarted => "agent.started",
             EventType::AgentStopped => "agent.stopped",
+            EventType::AgentHealthChecked => "agent.health_checked",
             EventType::ExperimentCreated => "experiment.created",
             EventType::ExperimentStarted => "experiment.started",
             EventType::ExperimentCompleted => "experiment.completed",
@@ -136,6 +139,7 @@ impl FromStr for EventType {
             "agent.initialized" => EventType::AgentInitialized,
             "agent.started" => EventType::AgentStarted,
             "agent.stopped" => EventType::AgentStopped,
+            "agent.health_checked" => EventType::AgentHealthChecked,
             "experiment.created" => EventType::ExperimentCreated,
             "experiment.started" => EventType::ExperimentStarted,
             "experiment.completed" => EventType::ExperimentCompleted,
