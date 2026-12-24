@@ -664,7 +664,9 @@ impl HarnessCore {
             }
             HarnessOperation::ExecuteTest { program, args } => {
                 if std::env::var("AIEP_ALLOW_TRUSTED_LOCAL_EXECUTION").ok().as_deref() != Some("1") {
-                    return Err(self.deny(AiepError::Unauthorized("unsandboxed host execution is disabled by default".into())));
+                    return Err(self.deny(AiepError::Unauthorized(
+                        "unsandboxed host execution is disabled by default".into(),
+                    )));
                 }
                 let timeout_ms = match ctx.deadline {
                     Some(deadline) => {
