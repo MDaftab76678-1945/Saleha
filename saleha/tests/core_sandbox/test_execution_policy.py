@@ -183,3 +183,14 @@ def test_execution_policy_fail_closed_decision() -> None:
         assert decision.sandbox_mode == "require-docker"
         assert decision.command is None
         assert "refused" in decision.reason
+
+
+def test_build_command_refuses_when_isolation_is_unavailable() -> None:
+    policy = ExecutionPolicy(mode="require-docker")
+    with patch.object(policy, "is_docker_available", return_value=False):
+        try:
+            policy.build_command("untrusted.py")
+        except RuntimeError as error:
+            assert "no isolated backend" in str(error)
+        else:
+            raise AssertionError("must not fall back to host subprocess")
