@@ -186,6 +186,10 @@ async fn restart_recovers_tasks_and_invalidates_previous_process_leases() {
     assert_eq!(restored.status, TaskStatus::RetryPending);
     assert!(restored.active_lease.is_none());
     assert!(restored.assigned_agent.is_none());
+    let interrupted = restored.attempts.last().expect("scheduled attempt must be persisted");
+    assert_eq!(interrupted.status, AttemptStatus::Failed);
+    assert!(interrupted.ended_at.is_some());
+    assert!(interrupted.lease_id.is_none());
     assert!(restored.last_error.as_deref().unwrap_or_default().contains("restart"));
     assert!(ledger.load_runtime_snapshot().await.unwrap().is_some());
 }
