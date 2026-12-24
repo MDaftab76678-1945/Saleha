@@ -451,7 +451,10 @@ async fn require_api_token(mut request: Request<Body>, next: Next) -> Response {
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
-    if !supplied.map(|value| constant_time_token_eq(value.as_bytes(), expected.as_bytes())).unwrap_or(false) {
+    if !supplied
+        .map(|value| constant_time_token_eq(value.as_bytes(), expected.as_bytes()))
+        .unwrap_or(false)
+    {
         return ApiError::new(
             StatusCode::UNAUTHORIZED,
             "unauthorized",
