@@ -2560,6 +2560,43 @@ mod fencing_tests {
     }
 
     #[tokio::test]
+    async fn lease_expiry_without_task_event_still_persists_released_lease_snapshot() {
+        let ledger = Arc::new(InMemoryLedger::new());
+        let runtime = Runtime::new(
+            ledger.clone(),
+            Arc::new(HarnessCore::new()),
+            Arc::new(IndependentVerifier::new(ledger.clone())),
+        )
+        .unwrap();
+        let now = utc_now();
+        let lease_id = new_id();
+        let task_id = new_id();
+
+        {
+            let mut state = runtime.state.write().await;
+            state.leases.insert(
+                lease_id,
+                Lease {
+                    id: lease_id,
+                    task_id,
+                    agent_id: new_id(),
+                    issued_at: now - ChronoDuration::seconds(120),
+                    expires_at: now - ChronoDuration::seconds(60),
+                    released_at: None,
+                },
+            );
+        }
+
+        assert_eq!(runtime.expire_leases(now).await.unwrap(), vec![lease_id]);
+        assert!(ledger.list_all().await.unwrap().is_empty());
+        let snapshot = ledger.load_runtime_snapshot().await.unwrap().unwrap();
+        assert!(snapshot["leases"]
+            .get(lease_id.to_string().as_str())
+            .unwrap()["released_at"]
+            .is_string());
+    }
+
+    #[tokio::test]
     async fn persistence_fault_fail_stops_new_task_mutations() {
         let ledger = Arc::new(InMemoryLedger::new());
         let runtime = Runtime::new(
