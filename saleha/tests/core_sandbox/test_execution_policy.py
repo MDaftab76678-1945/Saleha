@@ -81,14 +81,14 @@ def test_resolve_backend_modes_with_mock() -> None:
         # 1. Explicit trusted-local mode uses subprocess
         os.environ["SALEHA_SANDBOX"] = "local"
         backend, reason = resolve_backend()
-        assert backend == "none"
+        assert backend == "subprocess"
         assert "subprocess" in reason
 
         # 2. Docker mode when Docker is DOWN -> fail closed
         os.environ["SALEHA_SANDBOX"] = "docker"
         with patch("saleha.core.sandbox.execution_policy.docker_available", return_value=False):
             backend, reason = resolve_backend()
-            assert backend == "subprocess"
+            assert backend == "none"
             assert "never used as a fallback" in reason
 
         # 3. Docker mode when Docker is UP -> docker
