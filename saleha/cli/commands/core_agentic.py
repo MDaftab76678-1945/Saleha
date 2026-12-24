@@ -206,8 +206,32 @@ def run(goal: Optional[str], model: str, profile: Optional[str], max_attempts: i
               help='Give the agent find_importers (who imports a file), backed by the '
                    'saved cross-file graph in <dir>/.saleha/. Off by default: its effect on '
                    'small models has not been measured.')
+@click.option('--subagents', is_flag=True,
+              help='Give the agent spawn_subagents so it can delegate independent '
+                   'read-only tasks to parallel child agents. Off by default: costs extra '
+                   'model calls.')
+@click.option('--background-subagents', 'background_subagents', is_flag=True,
+              help='Also give the agent spawn_background/check_task/cancel_task/list_tasks '
+                   'so children keep running while the parent works. Enables --subagents.')
+@click.option('--context-brain', 'context_brain', is_flag=True,
+              help='Pre-load bounded repo-map context and remembered solutions into the '
+                   'prompt. Off by default: costs prompt tokens on small models.')
+@click.option('--policy', 'policy', default=None,
+              type=click.Choice(['readonly', 'standard', 'trusted']),
+              help='Tool policy profile applied before the run starts.')
+@click.option('--audit-log', 'audit_log', default=None,
+              help='Append every tool call and result as JSONL to this file.')
+@click.option('--scope', 'scopes', multiple=True,
+              help='Restrict file tools to this workspace-relative directory (repeatable).')
+@click.option('--shell', 'enable_shell', is_flag=True,
+              help='Give the agent run_command: policy-screened shell commands in the '
+                   'workspace (nested shells, inline code, destructive/network/git-write '
+                   'commands blocked; mutating commands need --write).')
 def agent(goal: str, root_dir: str, model: str, max_steps: int, write: bool,
-          timeout: int, as_json: bool, repo_graph: bool) -> None:
+          timeout: int, as_json: bool, repo_graph: bool, subagents: bool,
+          background_subagents: bool = False, context_brain: bool = False,
+          policy: Optional[str] = None, audit_log: Optional[str] = None,
+          scopes: tuple[str, ...] = (), enable_shell: bool = False) -> None:
     """Autonomous agent that thinks, uses tools, and investigates a repo.
 
     Example: saleha agent "find all API endpoints missing auth checks" --dir ./src
@@ -251,6 +275,12 @@ def agent(goal: str, root_dir: str, model: str, max_steps: int, write: bool,
     # that table, so only this panel was wrong.
     read_tools = 'list_dir, read_file, get_file_outline, find_symbols, search_repo, run_code'
     tool_line = read_tools + (', patch_file, write_file' if write else '')
+    if subagents or background_subagents:
+        tool_line += ', spawn_subagents'
+    if background_subagents:
+        tool_line += ', spawn_background, check_task, cancel_task, list_tasks'
+    if enable_shell:
+        tool_line += ', run_command (shell)'
     console.print(Panel.fit(f"[bold cyan] Goal:[/] {goal}\n[bold cyan] Root:[/] {os.path.abspath(root_dir)}\n[bold cyan] Tools:[/] {tool_line}\n[bold cyan] Max Steps:[/] {max_steps}\n[bold cyan]⏱ Timeout:[/] {timeout}s", title='[bold green] Saleha Autonomous Agent[/]', border_style='green'))
     # timeout_sec was never passed, so every run silently took AgentLoop's
     # 300s default however big --max-steps was. Measured: a qwen3:8b control
@@ -259,7 +289,15 @@ def agent(goal: str, root_dir: str, model: str, max_steps: int, write: bool,
     # steps, where the 3B model needed a rejection first). The experiment had
     # measured a hardcoded limit rather than the model -- and a user picking a
     # larger model hits exactly the same wall with no flag to raise it.
-    loop = _cmds.AgentLoop(agent=_cmds.BaseAgent(role='Agent', model=model), root_dir=root_dir, max_steps=max_steps, allow_write=write, timeout_sec=float(timeout), enable_repo_graph=repo_graph)
+    enable_subagents = bool(subagents or background_subagents)
+    loop = _cmds.AgentLoop(
+        agent=_cmds.BaseAgent(role='Agent', model=model), root_dir=root_dir,
+        max_steps=max_steps, allow_write=write, timeout_sec=float(timeout),
+        enable_repo_graph=repo_graph, enable_subagents=enable_subagents,
+        enable_background_tasks=background_subagents,
+        enable_context_brain=context_brain, policy_profile=policy,
+        enable_shell=enable_shell,
+        audit_log_path=audit_log, path_scopes=list(scopes) or None)
     result = loop.run(goal, on_event=lambda ev: None if as_json else console.print(f"[dim]step {ev.get('step')}[/] [cyan]{ev.get('action')}[/] -> {_cmds._one_line(ev.get('observation', ''))}"))
     if as_json:
         click.echo(json.dumps({'success': result.success, 'verification': result.verification, 'final_message': result.final_message, 'error': result.error, 'steps': [{'step': s.step, 'action': s.action, 'args': s.args_preview, 'observation': s.observation[:500]} for s in result.steps]}, ensure_ascii=True))

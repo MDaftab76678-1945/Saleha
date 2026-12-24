@@ -49,6 +49,8 @@ def test_rsi_rust_check_cli_json() -> None:
     assert res.exit_code == 0, res.output
     data = json.loads(res.output)
     assert all(data["aor_ck_parity"].values()) is True
+    assert data["native"]["all_surfaces_present"] is True
+    assert len(data["native"]["crates"]) >= 9
 
 
 def test_rsi_tracks_check_cli_json() -> None:

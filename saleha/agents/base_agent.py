@@ -9,8 +9,8 @@ model_provider.py without touching this file.
 import os
 import time
 import uuid
-from dataclasses import dataclass
-from typing import Any, Dict, Optional
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
 
 from saleha.core.platform.model_provider import MockProvider, ModelProvider, default_provider
 
@@ -27,6 +27,9 @@ class AgentResponse:
     # before the call. Silent truncation by the runtime is invisible; this is
     # not. A caller that cares about completeness can check it.
     context_trimmed_chars: int = 0
+    # Normalized native tool calls (see saleha.core.loop.native_tools) when
+    # the provider supports function calling and returned them.
+    tool_calls: List[Dict[str, Any]] = field(default_factory=list)
 
 
 class BaseAgent:
@@ -154,8 +157,15 @@ class BaseAgent:
             # guard: fall through with the original prompt.
             context_trimmed_chars = 0
 
+        options = self._options()
+        native_tools = kwargs.get("tools")
+        if native_tools:
+            options = dict(options or {})
+            options["tools"] = native_tools
+            if kwargs.get("tool_choice"):
+                options["tool_choice"] = kwargs["tool_choice"]
         provider_result = self.provider.generate(
-            model=selected_model, prompt=full_prompt, options=self._options(),
+            model=selected_model, prompt=full_prompt, options=options,
             disable_reasoning=disable_reasoning)
         response_time = provider_result.response_time or (time.time() - start_time)
 
@@ -189,6 +199,7 @@ class BaseAgent:
                 response_time=response_time,
                 tokens_used=tokens_used,
                 context_trimmed_chars=context_trimmed_chars,
+                tool_calls=list(getattr(provider_result, "tool_calls", []) or []),
             )
         else:
             return AgentResponse(

@@ -98,10 +98,15 @@ class _StdioConnection:
         exe = shutil.which(cfg.command) or cfg.command
         env = {**os.environ, **cfg.env}
         flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
+        # Run stdio MCP servers (especially `npx`/`npm`) from a clean isolated
+        # directory under ~/.saleha/mcp_runtime so npm's arborist never crashes
+        # trying to scan a parent pnpm monorepo's node_modules/.npmrc.
+        spawn_cwd = get_saleha_home() / "mcp_runtime"
+        spawn_cwd.mkdir(parents=True, exist_ok=True)
         try:
             self.proc = subprocess.Popen(
                 [exe, *cfg.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                env=env, creationflags=flags, bufsize=0,
+                env=env, cwd=str(spawn_cwd), creationflags=flags, bufsize=0,
             )
         except OSError as exc:
             raise MCPError(f"Could not start `{cfg.command}`: {exc}") from exc

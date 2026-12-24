@@ -35,7 +35,30 @@ def host_target_triple() -> str:
     raise RuntimeError("Could not determine host target triple from `rustc -vV`")
 
 
+def _preferred_python() -> str:
+    """Prefer the repository virtualenv Python so PyInstaller and deps resolve."""
+    candidates = [
+        os.path.join(ROOT_DIR, ".venv", "Scripts", "python.exe"),
+        os.path.join(ROOT_DIR, ".venv", "bin", "python"),
+    ]
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return sys.executable
+
+
 def main():
+    preferred = _preferred_python()
+    if (
+        os.path.abspath(preferred).lower() != os.path.abspath(sys.executable).lower()
+        and os.environ.get("SALEHA_SIDECAR_REEXEC") != "1"
+    ):
+        env = dict(os.environ)
+        env["SALEHA_SIDECAR_REEXEC"] = "1"
+        print(f"Re-launching sidecar build with repo venv: {preferred}")
+        rc = subprocess.call([preferred, os.path.abspath(__file__)], env=env)
+        sys.exit(rc)
+
     from build_standalone import build_binary
 
     build_binary(clean=False, use_nuitka=False)

@@ -14,7 +14,7 @@ def test_neural_help_lists_subcommands() -> None:
     runner = CliRunner()
     res = runner.invoke(cli, ["neural", "--help"])
     assert res.exit_code == 0, res.output
-    for name in ("profile", "cwm-export", "fold", "verify-repair", "cex", "cartridges", "continuum"):
+    for name in ("profile", "cwm-export", "fold", "verify-repair", "cex", "cartridges", "continuum", "arch"):
         assert name in res.output
 
 
@@ -116,3 +116,144 @@ def test_neural_continuum_runs_measured_step() -> None:
     assert "fast_prefix_hit_ratio" in payload
     assert "cross_entropy" in payload["surprise"]
     assert payload["medium_adapted"] in (True, False)
+
+
+def test_neural_arch_commands() -> None:
+    runner = CliRunner()
+    listed = runner.invoke(cli, ["neural", "arch", "list", "--json"])
+    assert listed.exit_code == 0, listed.output
+    presets = json.loads(listed.output)
+    assert {"gqa-nano", "mla-nano", "moe-nano"} <= set(presets)
+    assert presets["mla-nano"]["attention_type"] == "mla"
+    assert presets["moe-nano"]["is_moe"] is True
+    assert presets["gqa-nano"]["kv_cache_bytes_per_token_fp16"] > 0
+
+    inspected = runner.invoke(
+        cli, ["neural", "arch", "inspect", "--preset", "gqa-nano", "--json"])
+    assert inspected.exit_code == 0, inspected.output
+    info = json.loads(inspected.output)
+    assert info["preset"] == "gqa-nano"
+    assert info["parameters"] > 1000
+    assert info["kv_cache_bytes_per_token_fp16"] == info["config_report"]["kv_cache_bytes_per_token_fp16"]
+
+    pytest.importorskip("torch")
+    demo = runner.invoke(
+        cli, ["neural", "arch", "demo", "--preset", "mla-nano",
+              "--prompt", "1,2", "--tokens", "2", "--json"])
+    assert demo.exit_code == 0, demo.output
+    payload = json.loads(demo.output)
+    assert payload["logits_shape"] == [1, 2, 256]
+    assert len(payload["generated_ids"]) == 4
+    assert payload["generated_new"] == 2
+    assert payload["aux_loss"] is None
+    assert payload["attention_shape"] == [1, 4, 2, 2]
+
+    moe_demo = runner.invoke(
+        cli, ["neural", "arch", "demo", "--preset", "moe-nano",
+              "--prompt", "1", "--tokens", "1", "--json"])
+    assert moe_demo.exit_code == 0, moe_demo.output
+    assert json.loads(moe_demo.output)["aux_loss"] is not None
+
+    bad = runner.invoke(cli, ["neural", "arch", "inspect", "--preset", "nope"])
+    assert bad.exit_code == 2
+    bad_prompt = runner.invoke(
+        cli, ["neural", "arch", "demo", "--prompt", "9999"])
+    assert bad_prompt.exit_code == 2
+    bad_tokens = runner.invoke(
+        cli, ["neural", "arch", "demo", "--tokens", "-1"])
+    assert bad_tokens.exit_code == 2
+
+
+def test_neural_arch_train_and_generate(tmp_path) -> None:
+    pytest.importorskip("torch")
+    runner = CliRunner()
+    corpus = tmp_path / "corpus.txt"
+    corpus.write_text(
+        "def add(a, b):\\n    return a + b\\n\\n"
+        "def sub(a, b):\\n    return a - b\\n\\n"
+        "class Counter:\\n    def __init__(self):\\n        self.n = 0\\n\\n"
+        "    def bump(self):\\n        self.n += 1\\n        return self.n\\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "model.pt"
+    trained = runner.invoke(cli, [
+        "neural", "arch", "train", "--corpus", str(corpus), "--out", str(out),
+        "--steps", "2", "--seq-len", "4", "--batch-size", "2",
+        "--warmup-steps", "0", "--seed", "3", "--json",
+    ])
+    assert trained.exit_code == 0, trained.output
+    payload = json.loads(trained.output)
+    assert payload["preset"] == "gqa-tiny"
+    assert payload["steps"] == 2
+    assert payload["tokens_seen"] == 2 * 2 * 4
+    assert payload["final_loss"] is not None and payload["final_loss"] > 0
+    assert len(payload["history"]) == 2
+    assert out.is_file()
+    tok_path = tmp_path / "model.tokenizer.json"
+    assert tok_path.is_file()
+    assert payload["tokenizer"] == str(tok_path)
+
+    evaluated = runner.invoke(cli, [
+        "neural", "arch", "train", "--corpus", str(corpus),
+        "--out", str(tmp_path / "eval_model.pt"), "--eval-file", str(corpus),
+        "--steps", "1", "--seq-len", "4", "--batch-size", "2",
+        "--warmup-steps", "0", "--json",
+    ])
+    assert evaluated.exit_code == 0, evaluated.output
+    eval_payload = json.loads(evaluated.output)
+    assert eval_payload["eval"] is not None
+    assert eval_payload["eval"]["step"] == 1.0
+    assert eval_payload["eval"]["perplexity"] > 0
+
+    gen_args = [
+        "neural", "arch", "generate", "--checkpoint", str(out),
+        "--tokenizer", str(tok_path), "--prompt", "def add",
+        "--tokens", "3", "--seed", "4", "--json",
+    ]
+    first = runner.invoke(cli, gen_args)
+    assert first.exit_code == 0, first.output
+    first_payload = json.loads(first.output)
+    assert first_payload["prompt_ids"]
+    assert first_payload["all_ids"] == (
+        first_payload["prompt_ids"] + first_payload["new_ids"])
+    second = runner.invoke(cli, gen_args)
+    assert second.exit_code == 0, second.output
+    assert json.loads(second.output)["new_ids"] == first_payload["new_ids"]
+
+    plain = runner.invoke(cli, [
+        "neural", "arch", "generate", "--checkpoint", str(out),
+        "--tokenizer", str(tok_path), "--prompt", "def", "--tokens", "1",
+    ])
+    assert plain.exit_code == 0, plain.output
+
+    bad_preset = runner.invoke(cli, [
+        "neural", "arch", "train", "--corpus", str(corpus),
+        "--out", str(tmp_path / "x.pt"), "--preset", "nope", "--json",
+    ])
+    assert bad_preset.exit_code == 2
+    bad_steps = runner.invoke(cli, [
+        "neural", "arch", "train", "--corpus", str(corpus),
+        "--out", str(tmp_path / "x.pt"), "--steps", "0",
+    ])
+    assert bad_steps.exit_code == 2
+    bad_warmup = runner.invoke(cli, [
+        "neural", "arch", "train", "--corpus", str(corpus),
+        "--out", str(tmp_path / "x.pt"), "--seq-len", "4",
+        "--steps", "1", "--warmup-steps", "2",
+    ])
+    assert bad_warmup.exit_code == 2
+    bad_prompt = runner.invoke(cli, [
+        "neural", "arch", "generate", "--checkpoint", str(out),
+        "--tokenizer", str(tok_path), "--prompt", "", "--json",
+    ])
+    assert bad_prompt.exit_code == 2
+    bad_tokens = runner.invoke(cli, [
+        "neural", "arch", "generate", "--checkpoint", str(out),
+        "--tokenizer", str(tok_path), "--prompt", "def", "--tokens", "-1",
+    ])
+    assert bad_tokens.exit_code == 2
+    too_long = runner.invoke(cli, [
+        "neural", "arch", "generate", "--checkpoint", str(out),
+        "--tokenizer", str(tok_path), "--prompt", "def", "--tokens", "200",
+    ])
+    assert too_long.exit_code == 2

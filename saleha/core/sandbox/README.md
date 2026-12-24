@@ -21,6 +21,12 @@ Run a command under a timeout that holds for everything the command starts.
 
 - **Key Functions**: `kill_tree()`, `run_bounded()`
 
+### `command_runner.py`
+Policy-guarded workspace shell command runner: deterministic command screen (nested shells, inline code, destructive/system/network/git-write guards), sanitized environment, workspace-confined cwd, bounded process-tree timeout and secret redaction in output.
+
+- **Classes**: `CommandPolicy`, `CommandResult`, `PolicyDecision`
+- **Key Functions**: `evaluate_command()`, `execute_command()`, `redact_secrets()`
+
 ### `docker_sandbox.py`
 Saleha Core: Docker Micro-Container Isolation Sandbox
 

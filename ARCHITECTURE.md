@@ -21,7 +21,7 @@ regions.
 ## Top level
 
 <!-- saleha:generated:architecture-top-level -->
-    saleha/       1455   Python package -- the product
+    saleha/       1493   Python package -- the product
     apps/          325   TypeScript clients (4 apps)
     rust/          264   Rust workspace, 46 members
     souls/          52   SoulSpec persona packages
@@ -29,7 +29,7 @@ regions.
     .agents/        53   Agent rules, skills and the pre-commit gate
     packages/       38   Shared TypeScript libraries
     contracts/      43   Smart contracts -- CosmWasm + Solidity, see below
-    docs/           31   Reference docs and a generated doc site
+    docs/           32   Reference docs and a generated doc site
     .claude/         8   Claude Code rules (a pointer to AGENTS.md)
     templates/       8   `saleha new` project templates
     examples/        8   Runnable examples
@@ -40,6 +40,7 @@ regions.
     notebooks/       2   Jupyter notebooks
     saleha_projects/   10   Sample generated projects
     tools/           1   Standalone maintenance scripts
+    aiep/           25   Top-level directory
 <!-- /saleha:generated:architecture-top-level -->
 
 Root files worth knowing: `pyproject.toml` (Python package), `package.json` +
@@ -79,9 +80,9 @@ manifest.
 ## `saleha/` -- the Python package
 
 <!-- saleha:generated:architecture-saleha -->
-    tests/         593   The suite
-    core/          608   subpackages, the bulk of the system (generated count below)
-    cli/            69   Click CLI, TUI, REPL, dashboards
+    tests/         608   The suite
+    core/          627   subpackages, the bulk of the system (generated count below)
+    cli/            73   Click CLI, TUI, REPL, dashboards
     skills/         43   `agent_*.md` persona specs + a few .py skills
     specs/          43   Markdown specs PAIRED with skills/ (one per persona)
     server/         11   REST/SSE HTTP API
@@ -137,7 +138,7 @@ The consumers of `agent_profile_loader` are `core/workflow/dag_engine.py`,
 ## `saleha/core/` -- subpackages
 
 <!-- saleha:generated:core-subpackages -->
-42 subpackages under `saleha/core/` (counted from `git ls-files`).
+43 subpackages under `saleha/core/` (counted from `git ls-files`).
 <!-- /saleha:generated:core-subpackages -->
 
 Grouped by what they do. The generated table lists the public-name count
@@ -148,9 +149,10 @@ whose members are imported by module path -- normal, not a defect.
 | Package | Public names |
 |---|---|
 | `a2a/` | 14 |
-| `aft/` | 39 |
-| `aiep/` | 42 |
+| `aft/` | 45 |
+| `aiep/` | 46 |
 | `alignment/` | 14 |
+| `architecture/` | 14 |
 | `clone/` | 0 |
 | `cognitive/` | 46 |
 | `composer/` | 5 |
@@ -178,12 +180,12 @@ whose members are imported by module path -- normal, not a defect.
 | `research/` | 53 |
 | `review/` | 0 |
 | `rsi/` | 84 |
-| `sandbox/` | 4 |
-| `security/` | 8 |
+| `sandbox/` | 10 |
+| `security/` | 13 |
 | `skills/` | 5 |
 | `swarm/` | 58 |
 | `telemetry/` | 28 |
-| `training/` | 23 |
+| `training/` | 31 |
 | `ui/` | 5 |
 | `verification/` | 38 |
 | `vision/` | 3 |

@@ -41,7 +41,25 @@ from saleha.core.training.rlvr_dataset_ingester import (
     compile_golden_ratio_dataset,
 )
 
+from saleha.core.training.transformer_spec import (
+    PRESETS,
+    TransformerArchConfig,
+    cache_bytes_per_token,
+    config_report,
+    list_presets,
+    preset_config,
+)
+from saleha.core.training.transformer_tokenizer import BPETokenizer, train_bpe
+
 __all__ = [
+    "BPETokenizer",
+    "PRESETS",
+    "TransformerArchConfig",
+    "cache_bytes_per_token",
+    "config_report",
+    "list_presets",
+    "preset_config",
+    "train_bpe",
     "BilingualAnchorDatasetGenerator",
     "BilingualHygieneAuditor",
     "ClusterConfig",

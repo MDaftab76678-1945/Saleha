@@ -31,7 +31,7 @@ import sys
 import tempfile
 import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
 import requests
@@ -68,6 +68,10 @@ class ProviderResponse:
     # means "try another model", a 400 means "this request is wrong".
     status_code: Optional[int] = None
     retry_after: Optional[float] = None
+    # Native function/tool calls returned by OpenAI-compatible endpoints, in
+    # the normalized shape from saleha.core.loop.native_tools. Empty when
+    # the provider replies with plain text.
+    tool_calls: List[Dict[str, Any]] = field(default_factory=list)
 
 
 class ModelProvider(ABC):
@@ -553,6 +557,11 @@ class OpenAICompatibleProvider(ModelProvider):
             "messages": [{"role": "user", "content": prompt}],
             "temperature": (options or {}).get("temperature", 0.2),
         }
+        tools = (options or {}).get("tools")
+        if tools:
+            payload["tools"] = tools
+            if (options or {}).get("tool_choice"):
+                payload["tool_choice"] = options["tool_choice"]
 
         start_time = time.time()
         try:
@@ -561,7 +570,10 @@ class OpenAICompatibleProvider(ModelProvider):
             resp.raise_for_status()
             data = resp.json()
             choices = data.get("choices", [])
-            content = choices[0]["message"]["content"].strip() if choices else ""
+            message = choices[0].get("message", {}) if choices else {}
+            content = (message.get("content") or "").strip() if isinstance(message, dict) else ""
+            from saleha.core.loop.native_tools import normalize_openai_tool_calls
+            tool_calls = normalize_openai_tool_calls(message)
             tokens = data.get("usage", {}).get("total_tokens", 0)
             return ProviderResponse(
                 success=True,
@@ -569,6 +581,7 @@ class OpenAICompatibleProvider(ModelProvider):
                 response_time=time.time() - start_time,
                 tokens_used=tokens,
                 provider_name=self.provider_name,
+                tool_calls=tool_calls,
             )
         except requests.HTTPError as exc:
             # Keep the status and Retry-After: the free-tier router switches
@@ -981,6 +994,19 @@ class SalehaCloudProvider(ModelProvider):
         return super().unavailable_reason()
 
 
+LOCAL_TRANSFORMER_PREFIX = "saleha-nano"
+
+
+def local_transformer_provider_for(model: str) -> Optional[ModelProvider]:
+    """Provider for explicit ``saleha-nano[:checkpoint]`` local models."""
+    name = (model or "").strip()
+    if name == LOCAL_TRANSFORMER_PREFIX or name.startswith(f"{LOCAL_TRANSFORMER_PREFIX}:"):
+        from saleha.core.training.transformer_provider import LocalTransformerProvider
+
+        return LocalTransformerProvider()
+    return None
+
+
 def cloud_provider_for(model: str) -> Optional[ModelProvider]:
     """The provider a cloud model name belongs to, or None for local models."""
     name = model or ""
@@ -1219,6 +1245,14 @@ class FallbackChainProvider(ModelProvider):
         the same call instead of returning the error -- a manual model choice
         must not become a dead end for the rest of the day.
         """
+        local = local_transformer_provider_for(model)
+        if local is not None:
+            res = local.generate(model=model, prompt=prompt, options=options,
+                                 response_format=response_format,
+                                 disable_reasoning=disable_reasoning)
+            if not res.model_used:
+                res.model_used = model
+            return res
         cloud = cloud_provider_for(model)
         if cloud is not None:
             gated = self._gate_cloud_call(cloud, model, prompt)
@@ -1289,6 +1323,12 @@ class FallbackChainProvider(ModelProvider):
         # A cloud model name skips the local chain here exactly as it does
         # in generate() -- previously it fell into Ollama "model not found"
         # and only ever reached the user's own key clouds.
+        local = local_transformer_provider_for(model)
+        if local is not None:
+            res = self._stream_one(local, model, prompt, callback, options, on_thinking)
+            if not res.model_used:
+                res.model_used = model
+            return res
         cloud = cloud_provider_for(model)
         if cloud is not None:
             gated = self._gate_cloud_call(cloud, model, prompt)

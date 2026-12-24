@@ -1,0 +1,29 @@
+[package]
+name = "aiep-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "aiep-server"
+path = "src/main.rs"
+
+[dependencies]
+aiep-core.workspace = true
+aiep-protocol.workspace = true
+aiep-genome.workspace = true
+aiep-ledger.workspace = true
+aiep-harness.workspace = true
+aiep-verifier.workspace = true
+aiep-experiment.workspace = true
+aiep-runtime.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tower.workspace = true

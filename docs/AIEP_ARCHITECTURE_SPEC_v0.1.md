@@ -1,6 +1,6 @@
 # AIEP / IES v0.1 -- Adaptive Intelligence Engineering Platform Specification
 
-Status: Python vertical core implemented in `saleha/core/aiep/`; native Rust crate integration mapped to existing workspace crates below.
+Status: Python vertical core implemented in `saleha/core/aiep/`; standalone native Rust execution core implemented in `aiep/`; legacy workspace crate integration mapped to existing `rust/` crates below.
 
 ## 1. Six Planes & Twelve IES Layers Mapping
 
@@ -36,3 +36,29 @@ Each `EventEnvelope` stores `event_id`, `event_type`, `producer`, `correlation_i
 ```bash
 PYTHONIOENCODING=utf-8 python -m pytest saleha/tests/core_aiep/ -q
 ```
+
+## 6. Native Rust Workspace (`aiep/`)
+
+`aiep/` is a standalone Rust workspace implementing the AIEP execution core:
+`aiep-core`, `aiep-protocol`, `aiep-genome`, `aiep-ledger`, `aiep-harness`,
+`aiep-verifier`, `aiep-experiment`, `aiep-runtime`, and `aiep-server` (axum
+HTTP API). It is standalone: Python orchestration does not control it.
+
+Python-side inspection and test invocation go through
+`AIEPNativeWorkspaceBridge` (`saleha/core/aiep/rust_runtime_bridge.py`), also
+exposed by `saleha rsi rust-check --run-native-tests --json`. The bridge reads
+the physical `aiep/Cargo.toml` members, checks declared crates, HTTP routes,
+runtime symbols, and the migration file, and runs `cargo test --workspace`
+only when a Rust linker is physically present; otherwise it fails honestly.
+
+Verification:
+
+```bash
+cd aiep
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+The PostgreSQL ledger test is ignored unless `AIEP_TEST_DATABASE_URL` is set.
+See `aiep/README.md` for routes and lifecycle guarantees.

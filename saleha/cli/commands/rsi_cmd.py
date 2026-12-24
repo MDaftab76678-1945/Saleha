@@ -346,6 +346,131 @@ def rsi_ledger_cmd(as_json: bool) -> None:
     console.print(table)
 
 
+@rsi_group.command("architecture")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
+@click.option("--gaps", "show_gaps", is_flag=True, help="Show open architecture gaps")
+@click.option("--verify", "verify", is_flag=True, help="Exit non-zero when verification fails")
+def rsi_architecture_cmd(as_json: bool, show_gaps: bool, verify: bool) -> None:
+    """Verify the Master Architecture Register against physical repo files."""
+    from saleha.core.architecture.register import build_default_architecture_register
+
+    repo_root = Path(__file__).resolve().parents[3]
+    reg = build_default_architecture_register(repo_root)
+    verification = reg.verify()
+
+    if as_json:
+        click.echo(json.dumps(reg.to_dict(verification), indent=2))
+        if verify and not verification.ok:
+            raise SystemExit(1)
+        return
+
+    if show_gaps:
+        table = Table(title="Master Architecture Register: Open Gaps", safe_box=True)
+        table.add_column("Gap", style="cyan bold")
+        table.add_column("Layer", style="white")
+        table.add_column("Status", style="yellow")
+        table.add_column("Description", style="white")
+        table.add_column("Needed Evidence", style="green")
+        for gap in reg.gaps.values():
+            table.add_row(
+                gap.gap_id,
+                gap.layer_id,
+                gap.status.value,
+                gap.description,
+                gap.needed_evidence,
+            )
+        console.print(table)
+        if verify and not verification.ok:
+            raise SystemExit(1)
+        return
+
+    layers = Table(title="Master Architecture Register: Layers", safe_box=True)
+    layers.add_column("Layer", style="cyan bold")
+    layers.add_column("Name", style="white")
+    layers.add_column("Components", justify="right", style="green")
+    for layer in reg.layers.values():
+        layers.add_row(
+            layer.layer_id,
+            layer.name,
+            str(len(reg.components_for_layer(layer.layer_id))),
+        )
+    console.print(layers)
+
+    ideas = Table(title="AIEP-X Research Ideas", safe_box=True)
+    ideas.add_column("ID", style="cyan bold")
+    ideas.add_column("Idea", style="white")
+    ideas.add_column("Evidence", style="yellow")
+    for idea in reg.ideas.values():
+        ideas.add_row(idea.idea_id, idea.title, idea.evidence.value)
+    console.print(ideas)
+
+    checks = Table(title="Architecture Invariants", safe_box=True)
+    checks.add_column("Invariant", style="cyan bold")
+    checks.add_column("Title", style="white")
+    checks.add_column("Result", style="green")
+    for check in verification.invariant_checks:
+        checks.add_row(
+            check.invariant_id,
+            check.title,
+            "pass" if check.passed else "fail",
+        )
+    console.print(checks)
+    console.print(
+        f"Layers: {len(reg.layers)} | Components: {len(reg.components)} | "
+        f"Ideas: {len(reg.ideas)} | Harnesses: {len(reg.harnesses)} | "
+        f"Retained legacy names: {verification.retained_legacy_names} | "
+        f"Verification: {'ok' if verification.ok else 'failed'}"
+    )
+    for issue in verification.issues:
+        console.print(f"[red]Issue:[/] {issue}")
+    for missing in verification.missing_required_paths:
+        console.print(f"[red]Missing required path:[/] {missing}")
+    if verify and not verification.ok:
+        raise SystemExit(1)
+
+
+@rsi_group.command("foundation")
+@click.option("--corpus", "corpus_path", default=None, type=click.Path(exists=True, dir_okay=False), help="Training text file (default: AGENTS.md in repo root)")
+@click.option("--steps", default=24, type=click.IntRange(1, 500), help="Optimizer steps (default: 24)")
+@click.option("--seed", default=0, type=int, help="Deterministic seed (default: 0)")
+@click.option("--seq-len", default=16, type=click.IntRange(2, 64), help="Training window length (default: 16)")
+@click.option("--output-dir", default=None, type=click.Path(file_okay=False), help="Write tokenizer, checkpoint, and evidence JSON here")
+@click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
+def rsi_foundation_cmd(corpus_path: Optional[str], steps: int, seed: int, seq_len: int, output_dir: Optional[str], as_json: bool) -> None:
+    """Train and evaluate the AFT foundation reference spec, reporting measured evidence."""
+    from saleha.core.aft.foundation_model import (
+        default_aft_foundation_spec,
+        run_reproducible_training,
+    )
+
+    repo_root = Path(__file__).resolve().parents[3]
+    source = Path(corpus_path) if corpus_path else repo_root / "AGENTS.md"
+    text = source.read_text(encoding="utf-8")
+    evidence = run_reproducible_training(
+        text=text,
+        spec=default_aft_foundation_spec(),
+        steps=steps,
+        seed=seed,
+        seq_len=seq_len,
+        output_dir=output_dir,
+    )
+    payload = {"corpus": str(source), "evidence": evidence.to_dict()}
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+    else:
+        console.print(
+            f"AFT foundation evidence: params={evidence.parameters}, tokens={evidence.tokens_total}, "
+            f"baseline_eval_loss={evidence.baseline_eval_loss:.4f} -> "
+            f"final_eval_loss={evidence.final_eval_loss:.4f}, "
+            f"improved={'yes' if evidence.improved else 'no'}, elapsed={evidence.elapsed_s:.2f}s"
+        )
+        if evidence.report_path:
+            console.print(f"Report: {evidence.report_path}")
+            console.print(f"Checkpoint: {evidence.checkpoint_path}")
+    if not evidence.improved:
+        raise SystemExit(1)
+
+
 @rsi_group.command("firmware-scan")
 @click.option("--file", "-f", "target_file", default=None, type=click.Path(exists=True, dir_okay=False), help="Optional source/config file to scan; defaults to SEC-07 corpus")
 @click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
@@ -470,16 +595,28 @@ def rsi_aiep_run_cmd(
 
 @rsi_group.command("rust-check")
 @click.option("--run-tests", is_flag=True, help="Run cargo test -p aor-ck when linker is available")
+@click.option(
+    "--run-native-tests",
+    is_flag=True,
+    help="Run cargo test --workspace for the aiep/ workspace when linker is available",
+)
 @click.option("--json", "as_json", is_flag=True, help="Print machine-readable JSON output")
-def rsi_rust_check_cmd(run_tests: bool, as_json: bool) -> None:
-    """Inspect live Rust workspace crate parity and toolchain availability."""
-    from saleha.core.aiep.rust_runtime_bridge import AIEPRustWorkspaceBridge
+def rsi_rust_check_cmd(run_tests: bool, run_native_tests: bool, as_json: bool) -> None:
+    """Inspect live Rust workspaces: legacy crate parity and the native aiep/ workspace."""
+    from saleha.core.aiep.rust_runtime_bridge import (
+        AIEPNativeWorkspaceBridge,
+        AIEPRustWorkspaceBridge,
+    )
 
     repo_root = Path(__file__).resolve().parents[3]
     bridge = AIEPRustWorkspaceBridge(repo_root)
     probe = bridge.probe_toolchain()
     parity = bridge.verify_aor_ck_parity()
     test_res = bridge.run_crate_tests("aor-ck") if run_tests else None
+    native_bridge = AIEPNativeWorkspaceBridge(repo_root)
+    native_crates = native_bridge.inspect_crates()
+    native_surfaces = native_bridge.verify_native_surfaces()
+    native_test_res = native_bridge.run_workspace_tests() if run_native_tests else None
 
     payload = {
         "can_link": probe.can_link,
@@ -495,6 +632,21 @@ def rsi_rust_check_cmd(run_tests: bool, as_json: bool) -> None:
             if test_res is not None
             else None
         ),
+        "native": {
+            "crates": sorted(native_crates),
+            "surfaces": native_surfaces,
+            "all_surfaces_present": all(native_surfaces.values()) if native_surfaces else False,
+            "cargo_test": (
+                {
+                    "executed": native_test_res.executed,
+                    "passed": native_test_res.passed,
+                    "exit_code": native_test_res.exit_code,
+                    "reason": native_test_res.reason,
+                }
+                if native_test_res is not None
+                else None
+            ),
+        },
     }
     if as_json:
         click.echo(json.dumps(payload, indent=2))
@@ -503,6 +655,15 @@ def rsi_rust_check_cmd(run_tests: bool, as_json: bool) -> None:
     console.print(f"aor-ck parity: {sum(parity.values())}/{len(parity)} symbols found")
     if test_res is not None:
         console.print(f"cargo test -p aor-ck: executed={test_res.executed}, passed={test_res.passed} ({test_res.reason})")
+    console.print(
+        f"aiep/ native workspace: {len(native_crates)} crates, "
+        f"surfaces_present={sum(native_surfaces.values())}/{len(native_surfaces)}"
+    )
+    if native_test_res is not None:
+        console.print(
+            f"cargo test --workspace (aiep/): executed={native_test_res.executed}, "
+            f"passed={native_test_res.passed} ({native_test_res.reason})"
+        )
 
 
 @rsi_group.command("tracks-check")

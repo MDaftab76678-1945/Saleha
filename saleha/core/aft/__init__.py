@@ -6,6 +6,14 @@ from saleha.core.aft.aor_live_bridge import (
     BridgeTaskRecord,
     BridgeTransactionRecord,
 )
+from saleha.core.aft.foundation_model import (
+    AFTFoundationSpec,
+    AFTTrainingEvidence,
+    TrainingObjectiveSpec,
+    default_aft_foundation_spec,
+    run_reproducible_training,
+    scaled_aft_foundation_spec,
+)
 from saleha.core.aft.integrity_guards import (
     AgentBehaviorSample,
     AgentCapabilityProfile,
@@ -47,6 +55,12 @@ from saleha.core.aft.unified_engine import (
 )
 
 __all__ = [
+    "AFTFoundationSpec",
+    "AFTTrainingEvidence",
+    "TrainingObjectiveSpec",
+    "default_aft_foundation_spec",
+    "run_reproducible_training",
+    "scaled_aft_foundation_spec",
     "AORCKLiveBridge",
     "BridgeAgentRecord",
     "BridgeTaskRecord",

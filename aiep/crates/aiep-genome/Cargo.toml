@@ -1,0 +1,10 @@
+[package]
+name = "aiep-genome"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aiep-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true

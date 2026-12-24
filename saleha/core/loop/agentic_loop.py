@@ -11,6 +11,8 @@ Available tools (repo-sandboxed, read-only by default):
     read_file(path)           -- file content (truncated)
     search_repo(pattern)      -- regex search across code files
     run_code(code)            -- sandboxed execution (Docker policy applies)
+    run_command(command, cwd, timeout_sec) -- OPTIONAL (enable_shell=True):
+                               policy-screened shell command, workspace-confined
     write_file(path, content) -- OPTIONAL (allow_write=True + approval gate)
 
 Termination: the model emits ```json {"finish": "<summary>"}``` or
@@ -20,6 +22,8 @@ max_steps is exhausted. Every step is streamed via the on_event callback
 Security:
 - All paths are forced inside root_dir (traversal blocked)
 - run_code follows the CodeExecutor policy (SALEHA_SANDBOX)
+- run_command is screened by the command policy, runs in a sanitized
+  environment, and is gated by approval_gate as shell_exec
 - write_file is gated by approval_gate (SALEHA_APPROVAL=dangerous/always)
 """
 
@@ -30,12 +34,16 @@ import difflib
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import subprocess
 import sys
+import threading
 import time
+import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple, Union
 
 from saleha.agents.base_agent import AgentResponse
@@ -54,6 +62,8 @@ from saleha.core.loop.lenient_json import (
 )
 from saleha.core.platform.path_utils import get_saleha_home, safe_relpath
 from saleha.core.sandbox.bounded_run import run_bounded
+
+logger = logging.getLogger(__name__)
 
 
 class ThinkingAgent(Protocol):
@@ -631,11 +641,22 @@ Never invent tool outputs. One block per reply. Be efficient."""
         "run_code": '{"code": "<python source>"}',
         "run_tests": ('{} (no arguments -- discovers the project\'s test command; '
                       'optional "target": "<file or test id>" to narrow it)'),
+        "run_command": ('{"command": "<single-line shell command>", '
+                        '"cwd": "<optional workspace-relative dir>", '
+                        '"timeout_sec": <optional number, default 30>}'),
         "patch_file": '{"path": "<file>", "search": "<exact existing text>", "replace": "<new text>"}',
         "write_file": '{"path": "<file>", "content": "<full new content>"}',
         "forge_tool": ('{"name": "<snake_case_tool_name>", "description": "<what tool does>", '
                        '"parameters": {"type": "object", "properties": {...}}, '
                        '"auto_commit": <optional bool>}'),
+        "spawn_subagents": ('{"tasks": [{"task_id": "<short id>", "goal": "<self-contained task>", '
+                            '"allow_write": <optional bool>, "allowed_tools": <optional list>}]}'),
+        "spawn_background": ('{"tasks": [{"task_id": "<short id>", "goal": "<self-contained task>", '
+                             '"allow_write": <optional bool>, "allowed_tools": <optional list>}]} '
+                             '-- starts child task(s) without waiting; use check_task/list_tasks/cancel_task'),
+        "check_task": '{"task_id": "<id returned by spawn_background>"}',
+        "cancel_task": '{"task_id": "<id returned by spawn_background>"}',
+        "list_tasks": '{} (no arguments)',
         "scout_symbols": '{"query": "<symbol name or search phrase>"}',
         "find_importers": '{"path": "<source file whose dependants you want>"}',
         "rollback_to_checkpoint": '{"step": <optional int step number, 0 for clean baseline>}',
@@ -689,9 +710,50 @@ Never invent tool outputs. One block per reply. Be efficient."""
                  enable_sbfl_localization: bool = True,
                  enable_shadow_isolation: bool = False,
                  enable_test_time_compute: bool = True,
-                 enable_thinking: bool = False) -> None:
+                 enable_thinking: bool = False,
+                 enable_subagents: bool = False,
+                 subagent_agent_factory: Optional[Callable[[Any], Any]] = None,
+                 subagent_max_workers: int = 4,
+                 subagent_max_tasks: int = 8,
+                 subagent_session_dir: Optional[str] = None,
+                 enable_background_tasks: bool = False,
+                 enable_context_brain: bool = False,
+                 context_brain_budget: int = 4000,
+                 enable_shell: bool = False,
+                 path_scopes: Optional[List[str]] = None,
+                 audit_log_path: Optional[str] = None,
+                 audit_trail: Optional[Any] = None,
+                 policy_profile: Optional[str] = None,
+                 cancel_event: Optional[Any] = None) -> None:
+        if policy_profile:
+            from saleha.core.harness.policy_profiles import apply_profile, get_profile
+            narrowed_tools, narrowed_write = apply_profile(
+                get_profile(policy_profile), allowed_tools, allow_write)
+            allowed_tools = narrowed_tools
+            allow_write = narrowed_write
         self.agent = agent
+        self.enable_subagents = enable_subagents
+        self.subagent_agent_factory = subagent_agent_factory
+        self.subagent_max_workers = subagent_max_workers
+        self.subagent_max_tasks = subagent_max_tasks
+        self.subagent_session_dir = subagent_session_dir
+        self.enable_background_tasks = bool(enable_background_tasks and enable_subagents)
+        self.background_manager: Optional[Any] = None
+        self._background_run_id = (
+            f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}")
+        self.enable_context_brain = bool(enable_context_brain)
+        self.context_brain_budget = max(0, int(context_brain_budget))
+        self.enable_shell = bool(enable_shell)
+        self.cancel_event = cancel_event
+        if audit_trail is not None:
+            self.audit_trail = audit_trail
+        elif audit_log_path:
+            from saleha.core.harness.audit_trail import AuditTrail
+            self.audit_trail = AuditTrail(audit_log_path)
+        else:
+            self.audit_trail = None
         self.root_dir = os.path.abspath(root_dir)
+        self.path_scopes = self._normalize_path_scopes(path_scopes)
         self.enable_thinking = enable_thinking
         self.enable_prompt_cache_hierarchy = enable_prompt_cache_hierarchy
         self.enable_experiential_learning = enable_experiential_learning
@@ -906,6 +968,21 @@ Never invent tool outputs. One block per reply. Be efficient."""
     # ------------------------------------------------------------------
     # Path safety
     # ------------------------------------------------------------------
+    def _normalize_path_scopes(self, scopes: Optional[List[str]]) -> Optional[List[str]]:
+        """Absolute directories under root that file tools may touch (None = all)."""
+        if not scopes:
+            return None
+        normalized: List[str] = []
+        for raw in scopes:
+            if not isinstance(raw, str) or not raw.strip():
+                continue
+            candidate = os.path.abspath(os.path.join(self.root_dir, raw.strip()))
+            if candidate == self.root_dir or candidate.startswith(self.root_dir + os.sep):
+                normalized.append(candidate)
+            else:
+                logger.warning("ignoring path scope outside workspace root: %s", raw)
+        return normalized or None
+
     def _safe_path(self, rel: str) -> Optional[str]:
         if not rel:
             return None
@@ -913,7 +990,20 @@ Never invent tool outputs. One block per reply. Be efficient."""
         abs_p = os.path.abspath(os.path.join(self.root_dir, rel))
         if not abs_p.startswith(self.root_dir + os.sep):
             return None
+        scopes = getattr(self, "path_scopes", None)
+        if scopes and not any(
+                abs_p == scope or abs_p.startswith(scope + os.sep) for scope in scopes):
+            return None
         return abs_p
+
+    def _audit(self, event: str, **fields: Any) -> None:
+        trail = getattr(self, "audit_trail", None)
+        if trail is None:
+            return
+        try:
+            trail.record(event, **fields)
+        except Exception:
+            logger.warning("audit trail event %s failed", event, exc_info=True)
 
     # ------------------------------------------------------------------
     # Tools
@@ -1372,6 +1462,72 @@ Never invent tool outputs. One block per reply. Be efficient."""
             return folded.text
         body = summary or _truncate(output, 1500)
         return f"{head}\n{body}"
+
+    def _tool_run_command(self, command: str = "", cwd: str = "",
+                          timeout_sec: Any = 30.0) -> str:
+        """Run a policy-screened workspace shell command with bounded timeout."""
+        if not getattr(self, "enable_shell", False):
+            return "BLOCKED: shell tool disabled (enable_shell=True)"
+        if not isinstance(command, str):
+            return "invalid run_command args: command must be a string"
+        try:
+            timeout_value = float(timeout_sec)
+        except (TypeError, ValueError):
+            return "invalid run_command args: timeout_sec must be a positive number"
+        if timeout_value <= 0:
+            return "invalid run_command args: timeout_sec must be > 0"
+        from saleha.core.harness.approval_gate import approve
+        from saleha.core.sandbox.command_runner import (
+            CommandPolicy,
+            evaluate_command,
+            execute_command,
+        )
+
+        policy = CommandPolicy()
+        decision = evaluate_command(command, policy=policy)
+        if not decision.allowed:
+            return (
+                f"BLOCKED: command rejected by policy ({decision.risk}): "
+                f"{decision.reason}"
+            )
+        if not self.allow_write and decision.risk in ("mutating", "install"):
+            return (
+                f"BLOCKED: command risk '{decision.risk}' requires allow_write=True"
+            )
+        cwd_text = str(cwd or "").strip()
+        cwd_arg = ""
+        if cwd_text:
+            if os.path.isabs(cwd_text):
+                candidate = os.path.abspath(cwd_text)
+            else:
+                candidate = os.path.abspath(os.path.join(self.root_dir, cwd_text))
+            root_abs = os.path.abspath(self.root_dir)
+            root_norm = os.path.normcase(root_abs)
+            candidate_norm = os.path.normcase(candidate)
+            if not (candidate_norm == root_norm
+                    or candidate_norm.startswith(root_norm + os.sep)):
+                return f"cwd blocked: {cwd} is outside the workspace"
+            scopes = getattr(self, "path_scopes", None)
+            if scopes and not any(
+                    candidate_norm == os.path.normcase(scope)
+                    or candidate_norm.startswith(os.path.normcase(scope) + os.sep)
+                    for scope in scopes):
+                return f"cwd blocked: {cwd} is outside allowed scopes"
+            cwd_arg = candidate
+        description = f"run_command (risk={decision.risk}): {command[:300]}"
+        if not approve("shell_exec", description):
+            return "BLOCKED: human approval denied/required."
+        try:
+            result = execute_command(
+                command,
+                root_dir=self.root_dir,
+                cwd=cwd_arg,
+                timeout_sec=timeout_value,
+                policy=policy,
+            )
+        except (OSError, ValueError) as exc:
+            return f"run_command error: {exc}"
+        return result.observation()
 
     def _tool_rollback_to_checkpoint(self, step: Optional[int] = None) -> str:
         """Rollback workspace to a previous checkpoint or step 0 baseline to discard bad edits."""
@@ -1847,8 +2003,6 @@ Never invent tool outputs. One block per reply. Be efficient."""
             return f"path traversal blocked: {path}"
         if not os.path.isfile(abs_p):
             return f"file not found: {path}"
-        if not approve("file_patch", f"{path} (search {len(search)} chars -> replace {len(replace)} chars)"):
-            return "BLOCKED: human approval denied/required."
         try:
             # Read untranslated to learn the file's line ending, patch the
             # \n-normalised text, and write it back with the same ending.
@@ -1907,6 +2061,17 @@ Never invent tool outputs. One block per reply. Be efficient."""
                                 f"Python ({syn_err.__class__.__name__}: "
                                 f"{syn_err.msg} at line {syn_err.lineno}). "
                                 f"The search/replace text was not written to disk.")
+            diff_lines = list(difflib.unified_diff(
+                old_content.splitlines(), patched.splitlines(),
+                fromfile=f"a/{path}", tofile=f"b/{path}", lineterm=""))
+            diff_preview = "\n".join(diff_lines)
+            if len(diff_preview) > 800:
+                diff_preview = diff_preview[:797] + "..."
+            description = f"{path} ({len(diff_lines)} diff line(s))"
+            if diff_preview:
+                description += f"\n{diff_preview}"
+            if not approve("file_patch", description):
+                return "BLOCKED: human approval denied/required."
             _write_text(abs_p, patched, newline=file_newline)
             norm_rel = safe_relpath(abs_p, self.root_dir).replace("\\", "/")
             if hasattr(self, "lsp_engine"):
@@ -2652,6 +2817,262 @@ Never invent tool outputs. One block per reply. Be efficient."""
             )
         return f"Tool forge failed (status={forge_res.status}): {forge_res.detail}"
 
+    def _make_subagent_agent(self, spec: Any) -> Any:
+        """Build the agent a child loop uses (custom factory or the parent provider)."""
+        if self.subagent_agent_factory is not None:
+            return self.subagent_agent_factory(spec)
+        from saleha.agents.base_agent import BaseAgent
+        provider = getattr(self.agent, "provider", None)
+        if provider is None:
+            raise RuntimeError(
+                "parent agent exposes no provider; pass subagent_agent_factory")
+        parent_model = getattr(self.agent, "model_preference", "auto") or "auto"
+        return BaseAgent(
+            role=f"Subagent-{spec.task_id}",
+            model=parent_model,
+            provider=provider,
+        )
+
+    def _build_child_subagent_loop(self, spec: Any) -> Any:
+        """Construct an isolated child AgentLoop for one subagent task.
+
+        The child cannot spawn further subagents, cannot forge tools, and runs
+        without the parent's persistent cognitive side effects so parallel
+        children cannot race on shared checkpoint files.
+        """
+        return AgentLoop(
+            agent=self._make_subagent_agent(spec),
+            root_dir=spec.root_dir or self.root_dir,
+            max_steps=spec.max_steps,
+            allow_write=spec.allow_write,
+            allowed_tools=spec.allowed_tools,
+            timeout_sec=spec.timeout_sec,
+            enable_repo_graph=self.enable_repo_graph,
+            enable_subagents=False,
+            enable_thinking=self.enable_thinking,
+            enable_cognitive_substrate=False,
+            enable_test_time_compute=False,
+            enable_snn_encoding=False,
+            enable_ipc_telemetry=False,
+            enable_experiential_learning=False,
+            cancel_event=getattr(spec, "cancel_event", None),
+        )
+
+    def _parse_subagent_tasks(self, tool_name: str, tasks: Any
+                              ) -> Tuple[Optional[List[Any]], str]:
+        """Validate the raw ``tasks`` argument shape shared by spawn tools."""
+        if isinstance(tasks, str):
+            try:
+                tasks = json.loads(tasks)
+            except json.JSONDecodeError as exc:
+                return None, f"bad args for {tool_name}: tasks is not valid JSON ({exc})"
+        if isinstance(tasks, dict):
+            tasks = [tasks]
+        if not isinstance(tasks, list) or not tasks:
+            return None, f'bad args for {tool_name}: provide a non-empty "tasks" list'
+        return tasks, ""
+
+    def _subagent_budget_limits(self, requested: int) -> Tuple[Optional[int], int, float, str]:
+        """Shared caps for spawn tools: returns (max_tasks, default_steps, timeout, error)."""
+        max_tasks = max(1, int(self.subagent_max_tasks))
+        if requested > max_tasks:
+            return None, 0, 0.0, (
+                f"ERROR: too many tasks ({requested}); limit is {max_tasks}. "
+                f"Split the work into smaller batches.")
+        run_start = self._run_start_time if self._run_start_time is not None else time.time()
+        remaining = max(0.0, float(self.timeout_sec) - (time.time() - run_start))
+        if remaining <= 1.0:
+            return None, 0, 0.0, "ERROR: agent wall-clock budget exhausted; cannot start subagents."
+        default_steps = max(1, min(8, int(self.max_steps)))
+        default_timeout = max(1.0, min(120.0, remaining))
+        return max_tasks, default_steps, default_timeout, ""
+
+    def _get_background_manager(self) -> Any:
+        if self.background_manager is None:
+            from saleha.core.loop.background_tasks import BackgroundTaskManager
+            persistence_dir: Optional[Path] = None
+            if self.subagent_session_dir != "":
+                if self.subagent_session_dir is not None:
+                    persistence_dir = Path(self.subagent_session_dir) / "background"
+                else:
+                    persistence_dir = (get_saleha_home() / "background"
+                                       / self._background_run_id)
+            self.background_manager = BackgroundTaskManager(
+                self._build_child_subagent_loop,
+                max_workers=self.subagent_max_workers,
+                persistence_dir=persistence_dir,
+            )
+        return self.background_manager
+
+    def _tool_spawn_subagents(self, tasks: Any = None) -> str:
+        """Delegate independent investigations to bounded child agents in parallel."""
+        if not self.enable_subagents:
+            return "BLOCKED: subagent runtime disabled (enable_subagents=True)"
+        parsed, err = self._parse_subagent_tasks("spawn_subagents", tasks)
+        if err or parsed is None:
+            return err
+        _max_tasks, default_steps, default_timeout, budget_err = (
+            self._subagent_budget_limits(len(parsed)))
+        if budget_err:
+            return budget_err
+
+        from saleha.core.harness.approval_gate import approve
+        if not approve("subagent_spawn", f"{len(parsed)} subagent task(s)"):
+            return "BLOCKED: human approval denied/required."
+
+        from saleha.core.loop.subagent_runtime import (
+            SubagentOutcome,
+            SubagentRuntime,
+            build_specs,
+            format_outcomes,
+        )
+
+        parent_allowed = list(self.allowed_tools) if self.allowed_tools else None
+        indexed_specs, errors = build_specs(
+            parsed,
+            root_dir=self.root_dir,
+            parent_allow_write=self.allow_write,
+            parent_allowed_tools=parent_allowed,
+            default_max_steps=default_steps,
+            default_timeout_sec=default_timeout,
+        )
+        specs = [spec for _, spec in indexed_specs]
+
+        persistence_dir: Optional[Path] = None
+        if self.subagent_session_dir != "":
+            if self.subagent_session_dir is not None:
+                persistence_dir = Path(self.subagent_session_dir)
+            else:
+                run_id = f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
+                persistence_dir = get_saleha_home() / "subagents" / run_id
+
+        outcomes: List[SubagentOutcome] = []
+        if specs:
+            runtime = SubagentRuntime(
+                self._build_child_subagent_loop,
+                max_workers=self.subagent_max_workers,
+                max_subagents=int(self.subagent_max_tasks),
+                persistence_dir=persistence_dir,
+            )
+            outcomes = runtime.run_parallel(specs)
+
+        merged: List[Tuple[int, SubagentOutcome]] = []
+        for (index, _spec), outcome in zip(indexed_specs, outcomes, strict=True):
+            merged.append((index, outcome))
+        for index, message in errors:
+            merged.append((index, SubagentOutcome(
+                task_id=f"invalid-{index + 1}", goal="", success=False, error=message)))
+        merged.sort(key=lambda pair: pair[0])
+        return format_outcomes([outcome for _, outcome in merged])
+
+    def _tool_spawn_background(self, tasks: Any = None) -> str:
+        """Start bounded child agents without waiting for them to finish."""
+        if not self.enable_background_tasks:
+            return ("BLOCKED: background tasks disabled "
+                    "(enable_subagents=True, enable_background_tasks=True)")
+        parsed, err = self._parse_subagent_tasks("spawn_background", tasks)
+        if err or parsed is None:
+            return err
+        _max_tasks, default_steps, default_timeout, budget_err = (
+            self._subagent_budget_limits(len(parsed)))
+        if budget_err:
+            return budget_err
+
+        from saleha.core.harness.approval_gate import approve
+        if not approve("subagent_spawn", f"{len(parsed)} background subagent task(s)"):
+            return "BLOCKED: human approval denied/required."
+
+        from saleha.core.loop.background_tasks import format_task
+        from saleha.core.loop.subagent_runtime import build_specs
+
+        parent_allowed = list(self.allowed_tools) if self.allowed_tools else None
+        indexed_specs, errors = build_specs(
+            parsed,
+            root_dir=self.root_dir,
+            parent_allow_write=self.allow_write,
+            parent_allowed_tools=parent_allowed,
+            default_max_steps=default_steps,
+            default_timeout_sec=default_timeout,
+        )
+        manager = self._get_background_manager()
+        merged_lines: List[Tuple[int, str]] = []
+        for index, spec in indexed_specs:
+            try:
+                task = manager.submit(spec)
+            except ValueError as exc:
+                merged_lines.append((index, f"[invalid-{index + 1}] FAILED: {exc}"))
+            else:
+                merged_lines.append((index, format_task(task)))
+        for index, message in errors:
+            merged_lines.append((index, f"[invalid-{index + 1}] FAILED: {message}"))
+        merged_lines.sort(key=lambda pair: pair[0])
+        lines = [line for _, line in merged_lines]
+        lines.append("Use check_task with a task_id to inspect it, list_tasks to see all, "
+                     "cancel_task to stop one.")
+        return "\n".join(lines)
+
+    def _tool_check_task(self, task_id: str = "") -> str:
+        if not self.enable_background_tasks:
+            return ("BLOCKED: background tasks disabled "
+                    "(enable_subagents=True, enable_background_tasks=True)")
+        manager = self.background_manager
+        if manager is None:
+            return "no background tasks have been started"
+        tid = (task_id or "").strip()
+        if not tid:
+            return self._tool_list_tasks()
+        task = manager.get(tid)
+        if task is None:
+            known = ", ".join(t.task_id for t in manager.list_tasks()) or "(none)"
+            return f"unknown background task '{tid}'. Known tasks: {known}"
+        head = f"[{task.task_id}] {task.status.upper()}"
+        if task.steps:
+            head += f" ({task.steps} step(s))"
+        if task.status == "succeeded":
+            detail = " ".join(task.summary.split())[:1500] or "done"
+            return f"{head}: {detail}"
+        if task.error:
+            return f"{head}: {' '.join(task.error.split())[:1500]}"
+        suffix = " (cancel requested)" if task.cancel_requested else ""
+        return f"{head}: goal={task.goal[:300]}{suffix}"
+
+    def _tool_cancel_task(self, task_id: str = "") -> str:
+        if not self.enable_background_tasks:
+            return ("BLOCKED: background tasks disabled "
+                    "(enable_subagents=True, enable_background_tasks=True)")
+        tid = (task_id or "").strip()
+        if not tid:
+            return 'bad args for cancel_task: provide "task_id"'
+        manager = self.background_manager
+        if manager is None:
+            return "no background tasks have been started"
+        task = manager.get(tid)
+        if task is None:
+            return f"unknown background task '{tid}'"
+        if task.terminal:
+            return f"task '{tid}' already {task.status}; nothing to cancel"
+        manager.cancel(tid)
+        updated = manager.get(tid)
+        status = updated.status if updated is not None else "unknown"
+        if status == "cancelled":
+            return f"task '{tid}' cancelled before start"
+        return (f"cancellation requested for task '{tid}'; it is still {status} "
+                f"until the child stops at its next step")
+
+    def _tool_list_tasks(self) -> str:
+        if not self.enable_background_tasks:
+            return ("BLOCKED: background tasks disabled "
+                    "(enable_subagents=True, enable_background_tasks=True)")
+        manager = self.background_manager
+        if manager is None:
+            return "no background tasks have been started"
+        tasks = manager.list_tasks()
+        if not tasks:
+            return "no background tasks"
+        from saleha.core.loop.background_tasks import format_task
+        text = "\n".join(format_task(t) for t in tasks)
+        return _truncate(text, 2500)
+
     # ------------------------------------------------------------------
     # Main loop
     # ------------------------------------------------------------------
@@ -2744,6 +3165,15 @@ Never invent tool outputs. One block per reply. Be efficient."""
         }
         if self.allow_write:
             tools["rollback_to_checkpoint"] = self._tool_rollback_to_checkpoint
+        if self.enable_shell:
+            tools["run_command"] = self._tool_run_command
+        if self.enable_subagents:
+            tools["spawn_subagents"] = self._tool_spawn_subagents
+        if self.enable_background_tasks:
+            tools["spawn_background"] = self._tool_spawn_background
+            tools["check_task"] = self._tool_check_task
+            tools["cancel_task"] = self._tool_cancel_task
+            tools["list_tasks"] = self._tool_list_tasks
         if self.enable_repo_graph or (self.allowed_tools and "find_importers" in self.allowed_tools):
             tools["find_importers"] = self._tool_find_importers
 
@@ -2831,6 +3261,7 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 "patch_file": EvidenceKind.FILE_MODIFIED,
                 "forge_tool": EvidenceKind.FILE_MODIFIED,
                 "run_code": EvidenceKind.CODE_EXECUTED,
+                "run_command": EvidenceKind.CODE_EXECUTED,
                 # TESTS_PASSED has existed in EvidenceKind since the ledger
                 # was written, but no tool could record it -- so a completion
                 # claim could never actually rest on a test run. run_tests is
@@ -2961,6 +3392,24 @@ Never invent tool outputs. One block per reply. Be efficient."""
             except Exception:
                 learned_skills_section = ""
 
+        # Context brain: repo-map excerpts + memory recall, bounded and
+        # opt-in so the default small-model prompt stays unchanged.
+        context_brain_section = ""
+        if self.enable_context_brain:
+            try:
+                from saleha.core.loop.context_brain import build_context_brain
+                model_name = str(getattr(self.agent, "model_preference", "")
+                                 or "qwen2.5-coder:3b")
+                context_text = build_context_brain(
+                    goal, self.root_dir, model_name,
+                    budget_chars=self.context_brain_budget)
+                if context_text:
+                    context_brain_section = f"## Context Brain\n{context_text}\n\n"
+                    emit({"step": 0, "action": "context-brain",
+                          "observation": _truncate(context_text, 200)})
+            except Exception:
+                logger.warning("context brain unavailable for this run", exc_info=True)
+
         # Reproduce before editing, as the strongest SWE-bench agents do: the
         # model sees which assert fails, on which input, before it has read
         # a single file. Shown every turn; it is the fixed symptom to cure.
@@ -3007,6 +3456,10 @@ Never invent tool outputs. One block per reply. Be efficient."""
             if time.time() - start_time >= self.timeout_sec:
                 result.error = f"Agent execution timed out after {self.timeout_sec}s (step {step_no})"
                 emit({"step": step_no, "action": "timeout", "observation": result.error})
+                return result
+            if self.cancel_event is not None and self.cancel_event.is_set():
+                result.error = f"Agent cancelled by caller at step {step_no}"
+                emit({"step": step_no, "action": "cancelled", "observation": result.error})
                 return result
 
             # Do not offer finish() at all until the minimum has been met --
@@ -3081,7 +3534,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
                     from saleha.core.cognitive.prompt_cache_hierarchy import PromptCacheHierarchy
                     static_sys = system
                     ws_ctx = (
-                        f"{notes_section}{dna_section}{language_section}{learned_skills_section}## Goal\n{goal}\n\n"
+                        f"{notes_section}{dna_section}{language_section}{learned_skills_section}"
+                        f"{context_brain_section}## Goal\n{goal}\n\n"
                         f"{repro_section}"
                         f"{scout_section}"
                     )
@@ -3103,7 +3557,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
                     last_prefix_key = assembly.prefix_cache_key
                 except Exception:
                     prompt = (
-                        f"{system}\n\n{notes_section}{dna_section}{language_section}{learned_skills_section}## Goal\n{goal}\n\n"
+                        f"{system}\n\n{notes_section}{dna_section}{language_section}{learned_skills_section}"
+                        f"{context_brain_section}## Goal\n{goal}\n\n"
                         f"{snn_guidance}"
                         f"{repro_section}"
                         f"{checklist_section}"
@@ -3114,7 +3569,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
                     )
             else:
                 prompt = (
-                    f"{system}\n\n{notes_section}{dna_section}{language_section}{learned_skills_section}## Goal\n{goal}\n\n"
+                    f"{system}\n\n{notes_section}{dna_section}{language_section}{learned_skills_section}"
+                    f"{context_brain_section}## Goal\n{goal}\n\n"
                     f"{snn_guidance}"
                     f"{repro_section}"
                     f"{checklist_section}"
@@ -3580,6 +4036,8 @@ Never invent tool outputs. One block per reply. Be efficient."""
             parse_failures = 0
 
             tool_name, args = call
+            self._audit("tool_call", step=step_no, tool=tool_name,
+                        args=json.dumps(args, ensure_ascii=True, default=str)[:500])
 
             # Editing the test instead of the code it tests is not a fix --
             # it is the fake green this whole project exists to stop.
@@ -3752,6 +4210,9 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 self._update_cognitive_substrate_plasticity(
                     tool_name, args, success=not call_failed, call_failed=call_failed, observation=observation
                 )
+            self._audit("tool_result", step=step_no, tool=tool_name,
+                        failed=bool(call_failed),
+                        observation=str(observation)[:400])
 
             # If a tool was forged successfully on this turn, refresh registry so step N+1 can invoke it immediately
             if not call_failed and tool_name == "forge_tool":
@@ -3961,6 +4422,10 @@ Never invent tool outputs. One block per reply. Be efficient."""
                 # observation's own verdict has to agree.
                 if (kind is not None and kind.value == "tests_passed"
                         and not observation.startswith("PASSED ")):
+                    kind = None
+                if (kind is not None and kind.value == "code_executed"
+                        and tool_name == "run_command"
+                        and not observation.startswith("exit_code: 0\n")):
                     kind = None
                 if kind is not None and not tool_failed:
                     self.ledger.record(kind, f"{tool_name}({args_preview})",

@@ -53,6 +53,7 @@ CANONICAL_ACTIONS: Set[str] = {
     "package_install",
     "search_repo",
     "list_dir",
+    "subagent_spawn",
 }
 
 # Spellings that mean a registered action. Keep this list when an action gains a
@@ -99,6 +100,7 @@ DANGEROUS_ACTIONS: Set[str] = {
     "forge_tool",
     "network_request",
     "package_install",
+    "subagent_spawn",
 }
 
 # Substrings that make an unregistered action dangerous. Deliberately verb-shaped

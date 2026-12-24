@@ -7,7 +7,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from click.testing import CliRunner, Result
 
@@ -69,6 +69,20 @@ class AgentFastPathTests(unittest.TestCase):
         with patch("saleha.cli.commands.core_agentic._cmds.AgentLoop") as loop:
             self._run()
         self.assertIs(loop.call_args.kwargs["enable_repo_graph"], False)
+
+    def test_subagents_flag_reaches_the_loop_and_defaults_off(self) -> None:
+        with patch("saleha.cli.commands.core_agentic._cmds.AgentLoop") as loop:
+            loop.return_value.run.return_value = MagicMock(
+                success=True, verification="", final_message="ok", error="", steps=[])
+            res = self._run("--subagents")
+        self.assertEqual(res.exit_code, 0, res.output)
+        self.assertIs(loop.call_args.kwargs["enable_subagents"], True)
+        with patch("saleha.cli.commands.core_agentic._cmds.AgentLoop") as loop:
+            loop.return_value.run.return_value = MagicMock(
+                success=True, verification="", final_message="ok", error="", steps=[])
+            res = self._run()
+        self.assertEqual(res.exit_code, 0, res.output)
+        self.assertIs(loop.call_args.kwargs["enable_subagents"], False)
 
     def test_switch_turns_it_off(self) -> None:
         with patch.object(ts, "solve") as solve, \

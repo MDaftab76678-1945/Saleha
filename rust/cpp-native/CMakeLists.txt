@@ -8,7 +8,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # ─── Compiler Flags ───
 if(MSVC)
-    add_compile_options(/std:c++latest /EHsc /O2 /permissive- /wd4324 /wd4100 /wd4189)
+    # /O2 conflicts with the /RTC1 that CMake puts in the MSVC Debug flags (D8016),
+    # so enable optimization only outside Debug; Debug builds keep /Od /RTC1.
+    add_compile_options(/std:c++latest /EHsc $<$<NOT:$<CONFIG:Debug>>:/O2> /permissive- /wd4324 /wd4100 /wd4189)
 else()
     add_compile_options(-std=c++23 -Wall -Wextra -Wpedantic -O3)
 endif()

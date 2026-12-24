@@ -5,17 +5,50 @@ Freezes the complete Saleha multi-agent AI framework into a single, zero-depende
 standalone binary (saleha.exe / saleha) so users can run it without Python or pip.
 """
 
+import argparse
+import contextlib
 import os
-import sys
 import shutil
 import subprocess
-import argparse
+import sys
 
 if sys.stdout.encoding is not None and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8")
 
 
-def build_binary(clean: bool = False, use_nuitka: bool = False):
+HEAVY_ML_EXCLUDES = (
+    "torch",
+    "torchvision",
+    "torchaudio",
+    "tensorflow",
+    "keras",
+    "onnxruntime",
+    "scipy",
+    "sklearn",
+    "matplotlib",
+    "cv2",
+    "pandas",
+    "transformers",
+    "sentence_transformers",
+    "sympy",
+    "jupyter",
+    "notebook",
+    "IPython",
+    "win32com",
+    "pythoncom",
+    "pywintypes",
+    "playwright",
+    "selenium",
+    "chromadb",
+    "accelerate",
+    "peft",
+    "trl",
+    "datasets",
+    "bitsandbytes",
+)
+
+
+def build_binary(clean: bool = False, use_nuitka: bool = False, include_ml: bool = False):
     print("=" * 60)
     print("📦 Saleha Standalone Binary Packager")
     print("=" * 60)
@@ -86,6 +119,9 @@ def build_binary(clean: bool = False, use_nuitka: bool = False):
         import importlib.util
         if importlib.util.find_spec("z3") is not None:
             cmd.append("--collect-binaries=z3")
+        if not include_ml:
+            for mod in HEAVY_ML_EXCLUDES:
+                cmd.append(f"--exclude-module={mod}")
         cmd.append(entrypoint)
 
     print(f"Executing: {' '.join(cmd)}")
@@ -103,9 +139,10 @@ def build_binary(clean: bool = False, use_nuitka: bool = False):
     if res.returncode != 0:
         raise SystemExit(f"Compilation failed with exit code {res.returncode}")
     binary = os.path.join(dist_dir, "saleha.exe" if os.name == "nt" else "saleha")
-    smoke_test(binary)
-    smoke_test_server(binary)
-    print("\nStandalone binary successfully compiled in ./dist/saleha")
+    if os.environ.get("SALEHA_SKIP_SMOKE") != "1":
+        smoke_test(binary)
+        smoke_test_server(binary)
+    print(f"\nStandalone binary successfully compiled in {binary}")
 
 
 def smoke_test(binary: str) -> None:
@@ -146,8 +183,8 @@ def smoke_test_server(binary: str) -> None:
     """
     import json
     import time
-    import urllib.request
     import urllib.error
+    import urllib.request
 
     def call(path: str, token: str = "", timeout: int = 30) -> tuple:
         req = urllib.request.Request(f"http://127.0.0.1:{port}{path}",
@@ -205,10 +242,8 @@ def _kill_tree(proc: "subprocess.Popen") -> None:
     try:
         if proc.poll() is None:
             proc.terminate()
-            try:
+            with contextlib.suppress(subprocess.TimeoutExpired):
                 proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                pass
         if proc.poll() is None:
             if sys.platform == "win32":
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
@@ -223,7 +258,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Build Saleha Standalone Binary")
     parser.add_argument("--clean", action="store_true", help="Clean build directories before build")
     parser.add_argument("--nuitka", action="store_true", help="Use Nuitka native compiler instead of PyInstaller")
+    parser.add_argument("--with-ml", action="store_true", help="Include heavy ML packages (torch/onnxruntime/etc.)")
     args = parser.parse_args()
 
-    build_binary(clean=args.clean, use_nuitka=args.nuitka)
+    build_binary(clean=args.clean, use_nuitka=args.nuitka, include_ml=args.with_ml)
 

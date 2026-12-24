@@ -30,10 +30,37 @@ class SessionState:
     complexity_score: float = 0.0
     status: str = "in_progress"          # in_progress | completed | failed
     updated_at: float = 0.0
+    session_id: str = ""
+    title: str = ""
+    created_at: float = 0.0
 
     def __post_init__(self):
+        now = time.time()
         if not self.updated_at:
-            self.updated_at = time.time()
+            self.updated_at = now
+        if not self.created_at:
+            self.created_at = self.updated_at
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "SessionState":
+        """Build a state from a persisted JSON object; missing keys get defaults."""
+        return cls(
+            goal=data.get("goal", ""),
+            model=data.get("model", "auto"),
+            profile=data.get("profile", ""),
+            context_dir=data.get("context_dir", ""),
+            generate_tests=bool(data.get("generate_tests", False)),
+            attempts=int(data.get("attempts", 1)),
+            max_attempts=int(data.get("max_attempts", 3)),
+            current_code=data.get("current_code", ""),
+            current_test_code=data.get("current_test_code", ""),
+            complexity_score=float(data.get("complexity_score", 0.0)),
+            status=data.get("status", "in_progress"),
+            updated_at=float(data.get("updated_at", 0.0)),
+            session_id=str(data.get("session_id", "") or ""),
+            title=str(data.get("title", "") or ""),
+            created_at=float(data.get("created_at", 0.0)),
+        )
 
 
 class SessionStore:
@@ -59,21 +86,8 @@ class SessionStore:
         try:
             with open(self.storage_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            return SessionState(
-                goal=data.get("goal", ""),
-                model=data.get("model", "auto"),
-                profile=data.get("profile", ""),
-                context_dir=data.get("context_dir", ""),
-                generate_tests=bool(data.get("generate_tests", False)),
-                attempts=int(data.get("attempts", 1)),
-                max_attempts=int(data.get("max_attempts", 3)),
-                current_code=data.get("current_code", ""),
-                current_test_code=data.get("current_test_code", ""),
-                complexity_score=float(data.get("complexity_score", 0.0)),
-                status=data.get("status", "in_progress"),
-                updated_at=float(data.get("updated_at", 0.0)),
-            )
-        except (json.JSONDecodeError, OSError, ValueError):
+            return SessionState.from_dict(data)
+        except (json.JSONDecodeError, OSError, ValueError, TypeError):
             return None
 
     def clear(self) -> None:

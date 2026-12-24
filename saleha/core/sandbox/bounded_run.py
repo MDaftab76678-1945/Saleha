@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 
 def kill_tree(proc: "subprocess.Popen[Any]") -> None:
@@ -41,20 +41,25 @@ def kill_tree(proc: "subprocess.Popen[Any]") -> None:
         pass
 
 
-def run_bounded(argv: List[str], cwd: Optional[str] = None, timeout: Optional[float] = None,
+def run_bounded(argv: Union[List[str], str], cwd: Optional[str] = None, timeout: Optional[float] = None,
                 env: Optional[Dict[str, str]] = None,
-                input: Optional[str] = None) -> "subprocess.CompletedProcess[str]":
+                input: Optional[str] = None,
+                shell: bool = False) -> "subprocess.CompletedProcess[str]":
     """subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
     errors="replace", ...) whose timeout kills the whole process tree.
 
-    Raises subprocess.TimeoutExpired after the kill, as run() does, with the
-    output printed so far on the exception.
+    ``shell=True`` passes a command string through the platform shell; the
+    caller is responsible for screening it, and the process-tree kill still
+    applies to everything the shell starts. Raises subprocess.TimeoutExpired
+    after the kill, as run() does, with the output printed so far on the
+    exception.
     """
     extra: Dict[str, Any] = {} if os.name == "nt" else {"start_new_session": True}
     proc = subprocess.Popen(argv, cwd=cwd, env=env,
                             stdin=subprocess.PIPE if input is not None else None,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            text=True, encoding="utf-8", errors="replace", **extra)
+                            text=True, encoding="utf-8", errors="replace",
+                            shell=shell, **extra)
     try:
         out, err = proc.communicate(input=input, timeout=timeout)
     except subprocess.TimeoutExpired:

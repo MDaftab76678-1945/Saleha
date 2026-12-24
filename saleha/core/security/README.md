@@ -30,6 +30,12 @@ Saleha Core: a four-pattern regex screen for a few dangerous literals.
 
 - **Classes**: `ConstitutionalClauseViolation`, `ConstitutionalAuditReport`, `ConstitutionalGuard`
 
+### `cyber_proof_agent.py`
+Proof-carrying cyber defense: sandboxed exploit -> patch proof, counterfactual hunk reverts, mutation stress, static residual scan, antibody store + sibling sweep, and a hash-chained receipt ledger.
+
+- **Classes**: `ProofConfig`, `CyberProofResult`
+- **Key Functions**: `prove_vulnerability()`, `sweep_antibodies()`, `verify_receipt_chain()`
+
 ### `merkle_provenance.py`
 Saleha Core: Merkle-Tree Cryptographic Audit Provenance Ledger (MerkleProvenanceLedger)
 

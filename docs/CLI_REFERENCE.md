@@ -9,7 +9,7 @@
 | Command | Description | Options |
 |---|---|---|
 | `saleha active-infer` | Karl Friston's Active Inference Free Energy Minimization Loop. | `<FILE_PATH>` `--test-cmd` `TEST_CMD` |
-| `saleha agent` | Autonomous agent that thinks, uses tools, and investigates a repo. | `<GOAL>` `--dir` `ROOT_DIR` `--model/-m` `MODEL` `--max-steps` `MAX_STEPS` `--write` `--timeout` `TIMEOUT` `--json` `--repo-graph` |
+| `saleha agent` | Autonomous agent that thinks, uses tools, and investigates a repo. | `<GOAL>` `--dir` `ROOT_DIR` `--model/-m` `MODEL` `--max-steps` `MAX_STEPS` `--write` `--timeout` `TIMEOUT` `--json` `--repo-graph` `--subagents` `--background-subagents` `--context-brain` `--policy` `POLICY` `--audit-log` `AUDIT_LOG` `--scope` `SCOPES` `--shell` |
 | `saleha agent-bench` | Run Saleha's physical repository benchmark (16 tasks with double-gate hidden tests). | `--model/-m` `MODEL` `--suite` `SUITE` `--octopus` `--limit/-l` `LIMIT` `--max-steps` `MAX_STEPS` `--timeout` `TIMEOUT` `--fast-path` `--save-report` `--json` |
 | `saleha agents` | Show dynamic agent profiles loaded from saleha/skills/. | `--json` |
 | `saleha ask` | Ask Saleha a normal question without starting the interactive shell. | `<QUESTION>` `--model/-m` `MODEL` `--json` |
@@ -63,6 +63,7 @@
 | `saleha dogfood` | Run automated end-to-end smoke check across 6 core subsystems. | - |
 | `saleha edit` | Plan (and optionally apply) multi-file edits across an existing repo. | `<GOAL>` `--dir` `ROOT_DIR` `--model/-m` `MODEL` `--apply` `--json` |
 | `saleha emergence-check` | Audit multi-agent swarm dynamics for circular deadlocks and Gini inequality. | `--clear` |
+| `saleha eval` | Run benchmark suites in one gate and fail on a baseline regression. | `--suite` `SUITES` `--model/-m` `MODEL` `--baseline` `BASELINE` `--update-baseline` `UPDATE_BASELINE` `--reports-dir` `REPORTS_DIR` `--dry-run` `--list` `--json` |
 | `saleha exec` | Execute code in multi-language sandbox with pre-execution AST SAST security gates. | `<FILEPATH>` `--lang/-l` `LANG` `--timeout/-t` `TIMEOUT` `--json` |
 | `saleha explain-code` | Explain the structure of a Python file: error handling, type contracts, | `<PATH>` |
 | `saleha fix` | Fix the failing tests of a repo, and prove the fix. | `<TEST_COMMAND>` `--dir` `ROOT_DIR` `--model/-m` `MODEL` `--escalate` `ESCALATE` `--issue` `ISSUE` `--max-steps` `MAX_STEPS` `--timeout` `TIMEOUT` `--harden` `--no-search` `--no-model` `--no-memory` `--commit` `--receipt` `RECEIPT_PATH` `--json` |
@@ -203,6 +204,15 @@
 | `saleha cloud key-list` | List issued keys (hash prefixes only -- never plaintext). | `--json` |
 | `saleha cloud key-revoke` | Revoke a key. It stops working on the next request. | `--prefix/-p` `PREFIX` `--json` |
 | `saleha cloud usage` | Today's (UTC) usage from the server ledger -- real recorded calls. | `--prefix/-p` `PREFIX` `--json` |
+
+#### `saleha cyber` group
+
+| Sub-command | Description | Options |
+|---|---|---|
+| `saleha cyber antibodies` | List stored vulnerability antibodies. | `--store` `STORE_DIR` `--json` |
+| `saleha cyber prove` | Prove a patch blocks all exploits and is tied to the change. | `--target` `TARGET` `--patched` `PATCHED` `--exploit` `EXPLOITS` `--class` `VULN_CLASS` `--test-cmd` `TEST_CMD` `--aux` `AUX_FILES` `--sweep-root` `SWEEP_ROOT` `--store` `STORE_DIR` `--timeout` `TIMEOUT` `--memory-mb` `MEMORY_MB` `--mutation-budget` `MUTATION_BUDGET` `--no-antibody` `--json` |
+| `saleha cyber receipts` | Verify the hash-chained cyber proof receipt ledger. | `--store` `STORE_DIR` `--json` |
+| `saleha cyber scan` | Sweep a workspace for sibling hits against stored antibodies. | `--workspace` `WORKSPACE` `--store` `STORE_DIR` `--json` |
 
 #### `saleha db` group
 
@@ -436,6 +446,7 @@
 
 | Sub-command | Description | Options |
 |---|---|---|
+| `saleha neural arch` | Inspect and smoke-test frontier transformer architectures. | - |
 | `saleha neural cartridges` | Select matching domain cartridges and optionally list a persisted bank. | `<PROMPT>` `--bank` `BANK_PATH` `--json` |
 | `saleha neural cex` | Derive Z3-solved probe inputs for a recognized bug signature. | `--error` `ERROR_MSG` `--code-file` `CODE_FILE` |
 | `saleha neural continuum` | Run one fast/medium step of the 3-clock continuum memory on a small model. | `--text` `TEXT` `--steps` `STEPS` `--surprise-threshold` `SURPRISE_THRESHOLD` `--json` |
@@ -481,6 +492,7 @@
 | Sub-command | Description | Options |
 |---|---|---|
 | `saleha rsi aiep-run` | Execute one durable IntegratedAIEPPipeline cycle on a real file or snippet. | `--objective/-o` `OBJECTIVE` `--file/-f` `TARGET_FILE` `--db` `DB_PATH` `--model` `MODEL` `--json` |
+| `saleha rsi architecture` | Verify the Master Architecture Register against physical repo files. | `--json` `--gaps` `--verify` |
 | `saleha rsi audit` | Display the cryptographic audit ledger of recursive self-improvements. | `--limit/-n` `LIMIT` |
 | `saleha rsi bench` | Run the reproducible local COSMIC-REA + Six-Loop + AIEP benchmark suite. | `--out` `OUT_PATH` `--json` |
 | `saleha rsi cosmic` | Execute a COSMIC-REA Recursive Self-Improvement & Meta-Evolution cycle. | `--goal/-g` `GOAL` `--json` |
@@ -488,9 +500,10 @@
 | `saleha rsi crystal-import` | Import a SHA-256 verified Crystal rule bundle into local SQLite store. | `--db` `DB` `--bundle` `BUNDLE` |
 | `saleha rsi crystal-smoke` | Run live 6-check Crystal Core smoke test with real Python subprocess oracle. | `--json` |
 | `saleha rsi firmware-scan` | Run the SEC-07 static firmware scanner on a file or the synthetic corpus. | `--file/-f` `TARGET_FILE` `--json` |
+| `saleha rsi foundation` | Train and evaluate the AFT foundation reference spec, reporting measured evidence. | `--corpus` `CORPUS_PATH` `--steps` `STEPS` `--seed` `SEED` `--seq-len` `SEQ_LEN` `--output-dir` `OUTPUT_DIR` `--json` |
 | `saleha rsi ledger` | Verify the Master Engineering Ledger v0.2 against physical repo files. | `--json` |
 | `saleha rsi run` | Run an autonomous Recursive Self-Improvement (RSI) campaign on a function. | `--file/-f` `TARGET_FILE` `--function/-fn` `FUNCTION` `--generations/-g` `GENERATIONS` `--tests/-t` `TESTS` `--json` |
-| `saleha rsi rust-check` | Inspect live Rust workspace crate parity and toolchain availability. | `--run-tests` `--json` |
+| `saleha rsi rust-check` | Inspect live Rust workspaces: legacy crate parity and the native aiep/ workspace. | `--run-tests` `--run-native-tests` `--json` |
 | `saleha rsi showcase` | Run the 1-command live sovereign proof across Rust, AST+Z3, Crystal, and guards. | `--with-ollama` `--model` `MODEL` `--out` `OUT_PATH` `--skip-cargo` `--json` |
 | `saleha rsi tracks-check` | Run live checks across NAIF, CQ, RTRH, Nerul Quantum, WS-14, WS-15, and Unified DNA. | `--json` |
 
@@ -509,6 +522,16 @@
 | `saleha self-improve log` | Displays recent audit log entries from self-improvement engine. | `--limit` `LIMIT` |
 | `saleha self-improve run` | Runs autonomous self-improvement test generation or code optimization cycles. | `--cycles/-c` `CYCLES` `--max-repairs` `MAX_REPAIRS` `--target/-t` `TARGET` `--mode/-m` `MODE` `--ultra` |
 | `saleha self-improve status` | Displays current self-improvement test coverage and audit stats. | - |
+
+#### `saleha sessions` group
+
+| Sub-command | Description | Options |
+|---|---|---|
+| `saleha sessions delete` | Delete one saved session. | `<SESSION_ID>` |
+| `saleha sessions list` | List saved sessions, newest first. | `--json` |
+| `saleha sessions migrate` | Import the legacy single checkpoint into a named session. | - |
+| `saleha sessions resume` | Resume a saved session through the orchestrator's checkpoint flow. | `<SESSION_ID>` `--model/-m` `MODEL` `--json` |
+| `saleha sessions show` | Show one saved session. | `<SESSION_ID>` `--json` |
 
 #### `saleha skill` group
 
@@ -540,6 +563,13 @@
 | Sub-command | Description | Options |
 |---|---|---|
 | `saleha sre analyze` | Analyze production stacktrace and synthesize emergency hotfix patch. | `<LOG_OR_FILE>` `--json` |
+
+#### `saleha tasks` group
+
+| Sub-command | Description | Options |
+|---|---|---|
+| `saleha tasks list` | List persisted background tasks. | `--dir` `TASKS_DIR` `--json` |
+| `saleha tasks show` | Show one persisted background task. | `<TASK_ID>` `--dir` `TASKS_DIR` `--json` |
 
 #### `saleha tools` group
 

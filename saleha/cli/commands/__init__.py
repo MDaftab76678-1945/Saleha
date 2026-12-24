@@ -436,10 +436,12 @@ from saleha.cli.commands import (  # noqa: E402
     cloud_cmd,  # noqa: F401
     composer_cmd,  # noqa: F401
     core_agentic,  # noqa: F401
+    cyber_cmd,  # noqa: F401
     deploy_infra,  # noqa: F401
     desktop_web,  # noqa: F401
     docs,  # noqa: F401
     enri_cmd,  # noqa: F401
+    eval_cmd,  # noqa: F401
     free_cmd,  # noqa: F401
     frontier_cmd,  # noqa: F401
     git_group,  # noqa: F401
@@ -466,9 +468,11 @@ from saleha.cli.commands import (  # noqa: E402
     scaffold,  # noqa: F401
     scheduler,  # noqa: F401
     self_improve,  # noqa: F401
+    sessions_cmd,  # noqa: F401
     skill_group,  # noqa: F401
     supremacy_cmd,  # noqa: F401
     swarm_team,  # noqa: F401
+    tasks_cmd,  # noqa: F401
     testing_bench,  # noqa: F401
     tool_connect_cmd,  # noqa: F401
     tool_forge_cmd,  # noqa: F401
