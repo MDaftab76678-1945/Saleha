@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 from typing import Optional, Tuple
 
-from saleha.core.harness.sandbox_runner import SandboxResult, SandboxRunner
+from saleha.core.harness.sandbox_runner import SandboxResult
 
 
 def is_docker_available() -> bool:
@@ -58,8 +58,9 @@ class DockerSandboxRunner:
         "go": "golang:1.22-alpine",
     }
 
-    def __init__(self, fallback_to_venv: bool = True) -> None:
-        self.fallback_runner = SandboxRunner() if fallback_to_venv else None
+    def __init__(self, fallback_to_venv: bool = False) -> None:
+        # Compatibility argument retained; unsafe host fallback is removed.
+        self.fallback_runner = None
 
     _cached_images: Optional[set[str]] = None
 
@@ -138,95 +139,75 @@ class DockerSandboxRunner:
             except (subprocess.SubprocessError, OSError) as e:
                 return -1, "", str(e)
 
-    def run_code(self, code: str,
-                 language: str = "python",
-                 timeout: int = 30,
-                 memory_limit: str = "512m",
-                 cpus: float = 1.0,
-                 network: str = "none") -> SandboxResult:
-        """Executes code in Docker container, falling back to venv if unavailable."""
+    def run_code(
+        self,
+        code: str,
+        language: str = "python",
+        timeout: int = 30,
+        memory_limit: str = "512m",
+        cpus: float = 1.0,
+        network: str = "none",
+    ) -> SandboxResult:
+        """Execute in Docker only; never downgrade to a host process."""
         if not is_docker_available():
-            if self.fallback_runner and language == "python":
-                res = self.fallback_runner.run_in_sandbox(code, timeout=timeout)
-                res.output = f"[Docker unavailable: VirtualEnv Sandbox Fallback]\n{res.output}" if res.output else res.output
-                return res
-            if self.fallback_runner:
-                try:
-                    from saleha.core.polyglot.polyglot_executor import polyglot_executor
-                    poly_res = polyglot_executor.execute(code, language=language)
-                    out_msg = f"[Docker unavailable: Polyglot Local Fallback ({language})]\n{poly_res.output}" if poly_res.output else poly_res.output
-                    return SandboxResult(
-                        success=poly_res.success,
-                        output=out_msg,
-                        error=poly_res.error,
-                        exit_code=poly_res.exit_code,
-                        execution_time=poly_res.execution_time,
-                        blocked=poly_res.blocked,
-                        block_reason=poly_res.block_reason
-                    )
-                except Exception as ex:
-                    return SandboxResult(
-                        success=False,
-                        exit_code=-1,
-                        error=f"Local polyglot fallback failed: {str(ex)}"
-                    )
             return SandboxResult(
                 success=False,
                 exit_code=-1,
-                error="Docker daemon is not running and no fallback runner is available."
+                error="Docker daemon is unavailable; host fallback is disabled.",
+                blocked=True,
+                block_reason="isolated Docker backend unavailable",
             )
 
         image = self._resolve_image(language)
         with tempfile.TemporaryDirectory() as tmpdir:
             file_ext = ".py" if language == "python" else (".js" if language in ("javascript", "typescript") else ".go")
             script_path = os.path.join(tmpdir, f"main{file_ext}")
-            with open(script_path, "w", encoding="utf-8") as f:
-                f.write(code)
+            with open(script_path, "w", encoding="utf-8") as script_file:
+                script_file.write(code)
 
-            # Docker command with cgroups & network isolation
             cmd = [
                 "docker", "run", "--rm",
                 f"--network={network}",
+                "--read-only",
+                "--user", "65534:65534",
+                "--cap-drop", "ALL",
+                "--security-opt", "no-new-privileges",
+                "--pids-limit", "128",
                 f"--memory={memory_limit}",
                 f"--cpus={cpus}",
-                "-v", f"{tmpdir}:/app:ro",
-                "-w", "/app",
+                "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+                "--mount", f"type=bind,src={tmpdir},dst=/app,readonly",
+                "-w", "/tmp",
                 image,
             ]
             if language == "python":
-                cmd.extend(["python", "main.py"])
+                cmd.extend(["python", f"/app/main{file_ext}"])
             elif language in ("javascript", "typescript"):
-                cmd.extend(["node", "main.js"])
+                cmd.extend(["node", f"/app/main{file_ext}"])
             elif language == "go":
-                cmd.extend(["go", "run", "main.go"])
+                cmd.extend(["go", "run", f"/app/main{file_ext}"])
+            else:
+                return SandboxResult(success=False, exit_code=-1, error=f"Unsupported language: {language}")
 
             try:
                 proc = subprocess.run(
-                    cmd,
-                    capture_output=True,
-                    text=True, encoding="utf-8", errors="replace",
-                    timeout=timeout
+                    cmd, capture_output=True, text=True, encoding="utf-8",
+                    errors="replace", timeout=timeout,
                 )
-                if proc.returncode != 0 and self.fallback_runner and language == "python":
-                    return self.fallback_runner.run_in_sandbox(code, timeout=timeout)
                 return SandboxResult(
-                    success=(proc.returncode == 0),
+                    success=proc.returncode == 0,
                     exit_code=proc.returncode,
                     output=proc.stdout,
                     error=proc.stderr,
-                    execution_time=0.0
+                    execution_time=0.0,
                 )
             except subprocess.TimeoutExpired:
                 return SandboxResult(
-                    success=False,
-                    exit_code=-1,
-                    error=f"Docker sandbox execution timed out after {timeout} seconds."
+                    success=False, exit_code=-1,
+                    error=f"Docker sandbox execution timed out after {timeout} seconds.",
                 )
-            except (subprocess.SubprocessError, OSError) as e:
-                if self.fallback_runner and language == "python":
-                    return self.fallback_runner.run_in_sandbox(code, timeout=timeout)
+            except (subprocess.SubprocessError, OSError) as error:
                 return SandboxResult(
-                    success=False,
-                    exit_code=-1,
-                    error=f"Docker container execution error: {str(e)}"
+                    success=False, exit_code=-1,
+                    error=f"Docker container execution error: {error}",
                 )
