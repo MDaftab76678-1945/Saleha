@@ -48,6 +48,39 @@ def ensure_docker_running() -> bool:
         return False
 
 
+def _terminate_container(cid_file: str) -> None:
+    """Best-effort daemon-side cleanup after the Docker CLI times out."""
+    try:
+        with open(cid_file, "r", encoding="utf-8") as handle:
+            container_id = handle.read().strip()
+    except OSError:
+        return
+    if not container_id:
+        return
+
+    try:
+        result = subprocess.run(
+            ["docker", "kill", container_id],
+            capture_output=True,
+            timeout=10,
+        )
+        if result.returncode == 0:
+            return
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+    # A failed docker kill does not raise by default. Explicitly remove the
+    # container in that case so daemon-side work cannot outlive the caller.
+    try:
+        subprocess.run(
+            ["docker", "rm", "-f", container_id],
+            capture_output=True,
+            timeout=10,
+        )
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+
 class DockerSandboxRunner:
     """Runs code inside secure ephemeral Docker containers."""
 
@@ -150,24 +183,7 @@ class DockerSandboxRunner:
             except subprocess.TimeoutExpired:
                 # Killing the Docker CLI alone does not stop the daemon-side
                 # container. Request explicit termination before returning.
-                try:
-                    with open(cid_file, "r", encoding="utf-8") as handle:
-                        container_id = handle.read().strip()
-                    if container_id:
-                        try:
-                            subprocess.run(
-                                ["docker", "kill", container_id],
-                                capture_output=True,
-                                timeout=10,
-                            )
-                        except (subprocess.SubprocessError, OSError):
-                            subprocess.run(
-                                ["docker", "rm", "-f", container_id],
-                                capture_output=True,
-                                timeout=10,
-                            )
-                except (OSError, subprocess.SubprocessError):
-                    pass
+                _terminate_container(cid_file)
                 return -1, "", f"timed out after {timeout}s; container termination was requested"
             except (subprocess.SubprocessError, OSError) as e:
                 return -1, "", str(e)
@@ -251,16 +267,7 @@ class DockerSandboxRunner:
                 )
             except subprocess.TimeoutExpired:
                 cid_file = os.path.join(tmpdir, "container.cid")
-                try:
-                    with open(cid_file, "r", encoding="utf-8") as handle:
-                        container_id = handle.read().strip()
-                    if container_id:
-                        try:
-                            subprocess.run(["docker", "kill", container_id], capture_output=True, timeout=10)
-                        except (subprocess.SubprocessError, OSError):
-                            subprocess.run(["docker", "rm", "-f", container_id], capture_output=True, timeout=10)
-                except (OSError, subprocess.SubprocessError):
-                    pass
+                _terminate_container(cid_file)
                 return SandboxResult(
                     success=False, exit_code=-1,
                     error=f"Docker sandbox execution timed out after {timeout} seconds; container termination was requested.",
