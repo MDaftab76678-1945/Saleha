@@ -199,6 +199,7 @@ async fn register_ready(
 
 #[tokio::test]
 async fn end_to_end_acceptance_completes_only_after_independent_verification() {
+    std::env::set_var("AIEP_ALLOW_TRUSTED_LOCAL_VERIFIER", "1");
     let (ledger, _harness, verifier, runtime) = setup().await;
     let capability = new_id();
     let agent = Arc::new(WorkspaceAgent::new(vec![capability]));
