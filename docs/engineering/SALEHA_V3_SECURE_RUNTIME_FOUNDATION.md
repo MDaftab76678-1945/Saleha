@@ -310,3 +310,18 @@ Saleha v3.0 Secure Runtime Foundation is not complete until:
 - a threat-model review confirms that documented residual risks are explicit.
 
 No claim of production-grade security should be made before these conditions are demonstrated.
+
+
+## 11. Implementation progress (2026-12-25)
+
+The coordinated implementation branch now includes an initial security baseline:
+
+- Python sandbox defaults to strict Docker-required behavior; invalid/unset values fail closed, and the command builder refuses when no isolated backend is available.
+- Docker command construction uses a read-only script bind mount, non-root UID, read-only root filesystem, dropped capabilities, no network, and resource limits.
+- Approval defaults to `dangerous`; invalid modes no longer silently disable approval.
+- AIEP control-plane routes require a bearer token (health remains public), derive the authorization actor from the authenticated context, and cap request bodies.
+- The AIEP server binary requires PostgreSQL, a persistent artifact directory, a strong token, and an explicit TLS-termination assertion for non-loopback binds.
+- Rust harness process execution and verifier-supplied host commands are disabled by default until an isolated execution broker exists. Explicit trusted-local environment overrides remain unsafe and are documented as development-only.
+- Runtime artifact bytes can be stored under `AIEP_ARTIFACT_DIR`; temporary storage remains available for tests and local library use.
+
+**Not complete:** durable task/agent/lease state, transactional event/state persistence, restart recovery, lease fencing, per-user RBAC and token lifecycle, a shared isolated execution broker, resource/output quotas enforced outside the child process, and the complete adversarial acceptance suite. The implementation must not be described as production-ready until these are delivered and CI passes.
