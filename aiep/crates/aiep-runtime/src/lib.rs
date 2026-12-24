@@ -606,6 +606,18 @@ impl Runtime {
         payload: Value,
         evidence_refs: Vec<EvidenceId>,
     ) -> AiepResult<()> {
+        self.emit_internal(event_type, correlation_id, payload, evidence_refs, None)
+            .await
+    }
+
+    async fn emit_internal(
+        &self,
+        event_type: EventType,
+        correlation_id: Uuid,
+        payload: Value,
+        evidence_refs: Vec<EvidenceId>,
+        audit: Option<AuditRecord>,
+    ) -> AiepResult<()> {
         // Take the gate before reading state and hold it through the database
         // commit. Every subsequent emitter therefore snapshots at least the
         // state committed by the previous emitter; stale snapshots cannot
@@ -627,7 +639,14 @@ impl Runtime {
                 }
             }
         };
-        match self.ledger.append_with_snapshot(&event, &snapshot).await {
+        let persistence = match audit.as_ref() {
+            Some(audit) => self
+                .ledger
+                .append_with_snapshot_and_audit(&event, &snapshot, audit)
+                .await,
+            None => self.ledger.append_with_snapshot(&event, &snapshot).await,
+        };
+        match persistence {
             Ok(()) => Ok(()),
             Err(error) => {
                 self.persistence_fault.store(true, Ordering::Release);
@@ -734,7 +753,13 @@ impl Runtime {
             record.updated_at = utc_now();
             record.clone()
         };
-        self.emit(
+        let audit = AuditRecord::new(
+            authorization.authorized_by.clone(),
+            "task.authorize",
+            format!("task:{task_id}"),
+            json!({"reason": authorization.reason}),
+        );
+        self.emit_internal(
             EventType::TaskAuthorized,
             task_id,
             json!({
@@ -745,15 +770,9 @@ impl Runtime {
                 "reason": authorization.reason,
             }),
             Vec::new(),
+            Some(audit),
         )
         .await?;
-        let audit = AuditRecord::new(
-            authorization.authorized_by.clone(),
-            "task.authorize",
-            format!("task:{task_id}"),
-            json!({"reason": authorization.reason}),
-        );
-        self.ledger.append_audit(&audit).await?;
         Ok(record)
     }
 
