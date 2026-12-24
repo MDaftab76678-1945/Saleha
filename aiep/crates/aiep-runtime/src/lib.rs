@@ -923,6 +923,7 @@ impl Runtime {
     }
 
     pub async fn get_task(&self, task_id: TaskId) -> AiepResult<TaskRecord> {
+        self.ensure_writable()?;
         let state = self.state.read().await;
         state
             .tasks
@@ -943,6 +944,7 @@ impl Runtime {
     }
 
     pub async fn task_events(&self, task_id: TaskId) -> AiepResult<Vec<SystemEvent>> {
+        self.ensure_writable()?;
         self.ledger.list_by_correlation(task_id).await
     }
 
@@ -1102,6 +1104,7 @@ impl Runtime {
     }
 
     pub async fn get_agent(&self, agent_id: AgentId) -> AiepResult<AgentInfo> {
+        self.ensure_writable()?;
         let state = self.state.read().await;
         let entry = state
             .agents
@@ -2136,6 +2139,7 @@ impl Runtime {
     // -----------------------------------------------------------------------
 
     pub async fn get_lease(&self, lease_id: LeaseId) -> AiepResult<Lease> {
+        self.ensure_writable()?;
         let state = self.state.read().await;
         state
             .leases
@@ -2253,6 +2257,7 @@ impl Runtime {
     }
 
     pub async fn audit_records(&self) -> AiepResult<Vec<AuditRecord>> {
+        self.ensure_writable()?;
         self.ledger.list_audit().await
     }
 }
@@ -2350,7 +2355,7 @@ mod fencing_tests {
         let result = runtime.create_task(spec).await;
 
         assert!(matches!(result, Err(AiepError::Ledger(message)) if message.contains("fail-stopped")));
-        assert!(matches!(runtime.get_task(task_id).await, Err(AiepError::NotFound(_))));
+        assert!(matches!(runtime.get_task(task_id).await, Err(AiepError::Ledger(message)) if message.contains("fail-stopped")));
     }
 
 }
