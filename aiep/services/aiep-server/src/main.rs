@@ -31,14 +31,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if !socket.ip().is_loopback() && token.trim().len() < 48 {
         return Err("non-loopback AIEP_BIND requires an AIEP_API_TOKEN of at least 48 characters".into());
     }
-    let ledger: Arc<dyn AiepLedger> = match std::env::var("AIEP_DATABASE_URL") {
-        Ok(url) if !url.trim().is_empty() => {
-            let postgres = PostgresLedger::connect(url.trim()).await?;
-            postgres.run_migrations().await?;
-            Arc::new(postgres)
-        }
-        _ => Arc::new(InMemoryLedger::new()),
-    };
+    let database_url = std::env::var("AIEP_DATABASE_URL")
+        .map_err(|_| "AIEP_DATABASE_URL must be configured; in-memory ledger is development-only")?;
+    let postgres = PostgresLedger::connect(database_url.trim()).await?;
+    postgres.run_migrations().await?;
+    let ledger: Arc<dyn AiepLedger> = Arc::new(postgres);
+    let artifact_dir = std::env::var("AIEP_ARTIFACT_DIR")
+        .map_err(|_| "AIEP_ARTIFACT_DIR must be configured for persistent artifact storage")?;
+    if artifact_dir.trim().is_empty() {
+        return Err("AIEP_ARTIFACT_DIR must not be empty".into());
+    }
+    std::env::set_var("AIEP_ARTIFACT_DIR", artifact_dir);
     let harness = Arc::new(HarnessCore::new());
     let verifier = Arc::new(IndependentVerifier::new(ledger.clone()));
     let runtime = Arc::new(Runtime::new(ledger, harness, verifier)?);
