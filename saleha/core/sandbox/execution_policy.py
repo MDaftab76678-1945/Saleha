@@ -60,9 +60,9 @@ def _reset_probe_cache() -> None:
 
 def get_sandbox_mode() -> str:
     """Resolves effective sandbox mode from environment (invalid value -> auto)."""
-    raw = (os.getenv("SALEHA_SANDBOX") or "auto").strip().lower()
+    raw = (os.getenv("SALEHA_SANDBOX") or "require-docker").strip().lower()
     mode = _MODE_ALIASES.get(raw, raw)
-    return mode if mode in VALID_MODES else "auto"
+    return mode if mode in VALID_MODES else "require-docker"
 
 
 def docker_available(force_refresh: bool = False) -> bool:
@@ -195,7 +195,7 @@ class ExecutionPolicy:
     def get_mode(self) -> str:
         if self._override_mode:
             clean = _MODE_ALIASES.get(self._override_mode.strip().lower(), self._override_mode.strip().lower())
-            return clean if clean in VALID_MODES else "auto"
+            return clean if clean in VALID_MODES else "require-docker"
         return get_sandbox_mode()
 
     def is_docker_available(self, force_refresh: bool = False) -> bool:
