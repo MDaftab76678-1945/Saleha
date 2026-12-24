@@ -39,11 +39,11 @@ Verifier-supplied command checks are similarly disabled unless `AIEP_ALLOW_TRUST
 
 The current work is a security baseline, not completion of the full v3 specification:
 
-1. AIEP task, agent, lease, and cancellation state is still held in process memory. PostgreSQL event/audit persistence does not by itself restore these runtime maps after restart.
+1. Task and lease snapshots are persisted atomically with lifecycle events in PostgreSQL and are restored on startup. Live agent registrations, worker processes, and cancellation tokens remain process-local and must be re-established after restart. The development-only in-memory ledger does not provide durable recovery.
 2. Artifact bytes can now use `AIEP_ARTIFACT_DIR` and survive process restart, but artifact retention, garbage collection, backup verification, and multi-node consistency are not implemented.
 3. API authentication is a single shared bearer token. Per-user identity, roles, task-level ownership, token rotation, revocation, rate limiting, and audit attribution to distinct principals remain to be implemented.
 4. The Rust harness and verifier do not yet call a shared isolated execution broker. Their legacy host execution paths are disabled by default rather than falsely described as sandboxed.
-5. Lease fencing, transactional state/event persistence, outbox/inbox processing, restart reconciliation, and idempotent recovery remain open.
+5. Multi-instance lease fencing and distributed concurrency control remain open; operate the runtime as a single writer. Outbox delivery/inbox deduplication, mutation rollback when ledger persistence fails, and artifact fsync/hash verification during recovery also need dedicated hardening.
 6. A Docker container is a useful containment layer, not a complete boundary against hostile workloads. Stronger isolation (for example, a VM/microVM runner) and adversarial escape testing remain necessary.
 
 Do not remove the trusted-local execution gates until the isolated broker and its security regression suite are implemented and independently reviewed.
