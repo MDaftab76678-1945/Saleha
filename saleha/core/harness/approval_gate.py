@@ -3,7 +3,7 @@ Saleha Core: Human-In-The-Loop Approval Gate
 
 Enforces physical boundaries on autonomous actions:
 
-    SALEHA_APPROVAL=off        (default) Auto-approve all actions (unrestricted legacy mode)
+    SALEHA_APPROVAL=dangerous  (default) Require approval for dangerous actions
     SALEHA_APPROVAL=dangerous  Require interactive confirmation for high-risk actions
                                (shell_exec, run_code, file_write, file_delete, git_commit, etc.)
     SALEHA_APPROVAL=always     Require interactive confirmation for every gated action
@@ -178,9 +178,9 @@ def unregistered_action(action_type: str) -> bool:
 
 
 def get_mode() -> str:
-    raw = (os.getenv("SALEHA_APPROVAL") or "off").strip().lower()
+    raw = (os.getenv("SALEHA_APPROVAL") or "dangerous").strip().lower()
     mode = _MODE_ALIASES.get(raw, raw)
-    return mode if mode in VALID_MODES else "off"
+    return mode if mode in VALID_MODES else "dangerous"
 
 
 def _mode_requires_approval(mode: str, action_type: str) -> bool:
