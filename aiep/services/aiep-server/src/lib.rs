@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 use axum::body::Body;
-use axum::extract::Extension;
+use axum::extract::{DefaultBodyLimit, Extension};
 use axum::http::Request;
 use axum::middleware::{self, Next};
 
@@ -203,7 +203,7 @@ impl Agent for WorkspaceEchoAgent {
 
 #[derive(Debug, Deserialize)]
 pub struct AuthorizeRequest {
-    // Retained for wire compatibility only. Identity is taken from the authenticated token.
+    // Identity is intentionally not accepted from request payloads; the authenticated token is authoritative.
     #[serde(default)]
     pub reason: Option<String>,
 }
@@ -465,6 +465,7 @@ pub fn build_app(runtime: Arc<Runtime>) -> Router {
         .route("/leases", get(list_leases))
         .route("/leases/expire", post(expire_leases))
         .route("/audit", get(audit_records))
+        .layer(DefaultBodyLimit::max(1_048_576))
         .layer(middleware::from_fn(require_api_token))
         .with_state(AppState { runtime })
 }
