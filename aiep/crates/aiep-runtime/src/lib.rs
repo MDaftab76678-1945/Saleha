@@ -24,6 +24,7 @@ use std::fs::File;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tempfile::TempDir;
@@ -420,6 +421,9 @@ pub struct Runtime {
     // concurrent emitters can commit snapshots out of order and let an older
     // snapshot overwrite a newer durable runtime state.
     persistence_gate: Mutex<()>,
+    // Once a durable commit fails after an in-memory mutation, stop accepting
+    // further writes until restart/recovery reloads the committed snapshot.
+    persistence_fault: AtomicBool,
     state: RwLock<RuntimeState>,
 }
 
@@ -451,6 +455,7 @@ impl Runtime {
             weights: SchedulerWeights::default(),
             lease_duration: ChronoDuration::seconds(60),
             persistence_gate: Mutex::new(()),
+            persistence_fault: AtomicBool::new(false),
             state: RwLock::new(RuntimeState {
                 tasks: HashMap::new(),
                 agents: HashMap::new(),
@@ -585,6 +590,15 @@ impl Runtime {
         std::fs::read(path).map_err(AiepError::from)
     }
 
+    fn ensure_writable(&self) -> AiepResult<()> {
+        if self.persistence_fault.load(Ordering::Acquire) {
+            return Err(AiepError::Ledger(
+                "runtime is fail-stopped after a persistence error; restart to recover durable state".into(),
+            ));
+        }
+        Ok(())
+    }
+
     async fn emit(
         &self,
         event_type: EventType,
@@ -597,19 +611,29 @@ impl Runtime {
         // state committed by the previous emitter; stale snapshots cannot
         // overtake newer ones in PostgreSQL.
         let _persistence_guard = self.persistence_gate.lock().await;
+        self.ensure_writable()?;
         let event = SystemEvent::new(event_type, "aiep-runtime", correlation_id, payload)
             .with_evidence(evidence_refs);
         let snapshot = {
             let state = self.state.read().await;
-            serde_json::to_value(RuntimeSnapshot {
+            match serde_json::to_value(RuntimeSnapshot {
                 tasks: state.tasks.clone(),
                 leases: state.leases.clone(),
-            })
-            .map_err(|error| {
-                AiepError::Ledger(format!("could not encode runtime snapshot: {error}"))
-            })?
+            }) {
+                Ok(snapshot) => snapshot,
+                Err(error) => {
+                    self.persistence_fault.store(true, Ordering::Release);
+                    return Err(AiepError::Ledger(format!("could not encode runtime snapshot: {error}")));
+                }
+            }
         };
-        self.ledger.append_with_snapshot(&event, &snapshot).await
+        match self.ledger.append_with_snapshot(&event, &snapshot).await {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.persistence_fault.store(true, Ordering::Release);
+                Err(error)
+            }
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -620,6 +644,7 @@ impl Runtime {
         spec.validate()?;
         let record = TaskRecord::new(spec);
         {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             if state.tasks.contains_key(&record.spec.id) {
                 return Err(AiepError::Validation(format!(
@@ -650,6 +675,7 @@ impl Runtime {
         detail: Value,
     ) -> AiepResult<TaskRecord> {
         let (record, from) = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let record = state
                 .tasks
@@ -694,6 +720,7 @@ impl Runtime {
     ) -> AiepResult<TaskRecord> {
         authorization.validate()?;
         let record = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let record = state
                 .tasks
@@ -737,6 +764,7 @@ impl Runtime {
 
     pub async fn suspend_task(&self, task_id: TaskId, reason: &str) -> AiepResult<TaskRecord> {
         let (record, released_lease) = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState {
                 tasks,
@@ -798,6 +826,7 @@ impl Runtime {
 
     pub async fn resume_task(&self, task_id: TaskId) -> AiepResult<TaskRecord> {
         let record = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let record = state
                 .tasks
@@ -828,6 +857,7 @@ impl Runtime {
 
     pub async fn cancel_task(&self, task_id: TaskId) -> AiepResult<TaskRecord> {
         let (record, released_lease) = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState {
                 tasks,
@@ -937,6 +967,7 @@ impl Runtime {
             ));
         }
         {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             if state.agents.contains_key(&descriptor.id) {
                 return Err(AiepError::Validation(format!(
@@ -982,6 +1013,7 @@ impl Runtime {
                 .clone()
         };
         if let Err(error) = agent.initialize().await {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             if let Some(entry) = state.agents.get_mut(&agent_id) {
                 entry.state = AgentState::Unhealthy;
@@ -990,6 +1022,7 @@ impl Runtime {
             return Err(error);
         }
         let info = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let entry = state
                 .agents
@@ -1025,7 +1058,8 @@ impl Runtime {
                 .clone()
         };
         let health = agent.health_check().await?;
-        let mut state = self.state.write().await;
+        self.ensure_writable()?;
+            let mut state = self.state.write().await;
         if let Some(entry) = state.agents.get_mut(&agent_id) {
             entry.health = Some(health.clone());
             if entry.state != AgentState::Busy && entry.state != AgentState::Stopped {
@@ -1051,6 +1085,7 @@ impl Runtime {
         };
         agent.shutdown().await?;
         {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             if let Some(entry) = state.agents.get_mut(&agent_id) {
                 entry.state = AgentState::Stopped;
@@ -1163,7 +1198,8 @@ impl Runtime {
 
     async fn schedule_inner(&self, only_task: Option<TaskId>) -> AiepResult<Option<ScheduledTask>> {
         let now = utc_now();
-        let mut state = self.state.write().await;
+        self.ensure_writable()?;
+            let mut state = self.state.write().await;
         if let Some(task_id) = only_task {
             if !state.tasks.contains_key(&task_id) {
                 return Err(AiepError::NotFound(format!("task {task_id}")));
@@ -1395,6 +1431,7 @@ impl Runtime {
         error: &str,
     ) -> AiepResult<TaskRecord> {
         let record = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState {
                 tasks,
@@ -1456,6 +1493,7 @@ impl Runtime {
     pub async fn execute_scheduled(&self, task_id: TaskId) -> AiepResult<ExecutionOutcome> {
         let now = utc_now();
         let prepared = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState {
                 tasks,
@@ -1821,6 +1859,7 @@ impl Runtime {
 
         let outcome_artifact = persisted_artifacts.first().cloned();
         {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState {
                 tasks,
@@ -1945,7 +1984,8 @@ impl Runtime {
 
         if failed_report {
             {
-                let mut state = self.state.write().await;
+                self.ensure_writable()?;
+            let mut state = self.state.write().await;
                 let RuntimeState { tasks, agents, .. } = &mut *state;
                 let record = tasks
                     .get_mut(&task_id)
@@ -2002,6 +2042,7 @@ impl Runtime {
         }
 
         let record = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState { tasks, agents, .. } = &mut *state;
             let record = tasks
@@ -2115,7 +2156,8 @@ impl Runtime {
     pub async fn expire_leases(&self, now: DateTime<Utc>) -> AiepResult<Vec<LeaseId>> {
         let mut expired_ids = Vec::new();
         let mut emissions: Vec<(EventType, TaskId, Value)> = Vec::new();
-        let mut state = self.state.write().await;
+        self.ensure_writable()?;
+            let mut state = self.state.write().await;
         let RuntimeState {
             tasks,
             agents,
@@ -2292,4 +2334,23 @@ mod fencing_tests {
         );
         assert!(ledger.list_all().await.unwrap().is_empty());
     }
+    #[tokio::test]
+    async fn persistence_fault_fail_stops_new_task_mutations() {
+        let ledger = Arc::new(InMemoryLedger::new());
+        let runtime = Runtime::new(
+            ledger.clone(),
+            Arc::new(HarnessCore::new()),
+            Arc::new(IndependentVerifier::new(ledger.clone())),
+        )
+        .unwrap();
+        runtime.persistence_fault.store(true, Ordering::Release);
+
+        let spec = TaskSpec::new("must not persist", "fail closed after ledger error");
+        let task_id = spec.id;
+        let result = runtime.create_task(spec).await;
+
+        assert!(matches!(result, Err(AiepError::Ledger(message)) if message.contains("fail-stopped")));
+        assert!(matches!(runtime.get_task(task_id).await, Err(AiepError::NotFound(_))));
+    }
+
 }
