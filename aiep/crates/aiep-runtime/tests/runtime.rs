@@ -165,6 +165,31 @@ async fn setup() -> (
     (ledger, harness, verifier, runtime)
 }
 
+#[tokio::test]
+async fn restart_recovers_tasks_and_invalidates_previous_process_leases() {
+    let (ledger, harness, verifier, runtime) = setup().await;
+    let capability = new_id();
+    let agent = Arc::new(WorkspaceAgent::new(vec![capability]));
+    register_ready(
+        &runtime,
+        agent,
+        PermissionSet::new([Permission::WriteWorkspace, Permission::ReadArtifact]),
+    )
+    .await;
+    let spec = authorized_task(&runtime, task_with(vec![capability], 180)).await;
+    let scheduled = runtime.schedule_next().await.unwrap().expect("task should schedule");
+    assert_eq!(scheduled.task_id, spec.id);
+    assert_eq!(runtime.get_task(spec.id).await.unwrap().status, TaskStatus::Scheduled);
+
+    let recovered = Runtime::new_recovered(ledger.clone(), harness, verifier).await.unwrap();
+    let restored = recovered.get_task(spec.id).await.unwrap();
+    assert_eq!(restored.status, TaskStatus::RetryPending);
+    assert!(restored.active_lease.is_none());
+    assert!(restored.assigned_agent.is_none());
+    assert!(restored.last_error.as_deref().unwrap_or_default().contains("restart"));
+    assert!(ledger.load_runtime_snapshot().await.unwrap().is_some());
+}
+
 fn task_with(capabilities: Vec<CapabilityId>, priority: u8) -> TaskSpec {
     let mut task = TaskSpec::new("Write result", "Produce a verified JSON result");
     task.required_capabilities = capabilities;
