@@ -60,7 +60,7 @@ def _reset_probe_cache() -> None:
 
 
 def get_sandbox_mode() -> str:
-    """Resolves effective sandbox mode from environment (invalid value -> auto)."""
+    """Resolves effective sandbox mode; unset or invalid values fail closed."""
     raw = (os.getenv("SALEHA_SANDBOX") or "require-docker").strip().lower()
     mode = _MODE_ALIASES.get(raw, raw)
     return mode if mode in VALID_MODES else "require-docker"
