@@ -1262,6 +1262,7 @@ impl Runtime {
     }
 
     async fn schedule_inner(&self, only_task: Option<TaskId>) -> AiepResult<Option<ScheduledTask>> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let now = utc_now();
         self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -1390,11 +1391,9 @@ impl Runtime {
             agent.state = AgentState::Busy;
         }
 
-        // Release the runtime write lock before emit snapshots state by taking
-        // a read lock. Holding both would self-deadlock the scheduler.
         drop(state);
 
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskScheduled,
             task_id,
             json!({
@@ -1409,6 +1408,7 @@ impl Runtime {
                 "score": score,
             }),
             Vec::new(),
+            None,
         )
         .await?;
 
@@ -1495,6 +1495,7 @@ impl Runtime {
         attempt_id: AttemptId,
         error: &str,
     ) -> AiepResult<TaskRecord> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let record = {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -1543,13 +1544,14 @@ impl Runtime {
             }
             record.clone()
         };
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskFailed,
             task_id,
             json!({"task_id": task_id, "from": TaskStatus::Running.as_str(),
                 "to": TaskStatus::Failed.as_str(), "lease_id": lease_id,
                 "attempt_id": attempt_id, "error": error}),
             Vec::new(),
+            None,
         )
         .await?;
         Ok(record)
