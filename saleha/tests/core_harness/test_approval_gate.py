@@ -268,3 +268,10 @@ def test_default_and_invalid_modes_require_dangerous_action_approval() -> None:
             os.environ.pop("SALEHA_APPROVAL", None)
         else:
             os.environ["SALEHA_APPROVAL"] = previous
+
+
+def test_invalid_constructor_mode_fails_closed() -> None:
+    gate = ApprovalGate(mode="definitely-not-a-mode")
+    assert gate.get_mode() == "dangerous"
+    assert gate.requires_approval("shell_exec") is True
+    assert gate.check("shell_exec", "dangerous action") is False
