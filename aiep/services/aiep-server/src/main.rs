@@ -22,7 +22,8 @@ async fn main() {
 }
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let token = std::env::var("AIEP_API_TOKEN").map_err(|_| "AIEP_API_TOKEN must be configured")?;
+    let token = std::env::var("AIEP_API_TOKEN")
+        .map_err(|_| "AIEP_API_TOKEN must be configured")?;
     if token.trim().len() < 32 {
         return Err("AIEP_API_TOKEN must contain at least 32 non-whitespace characters".into());
     }
@@ -36,13 +37,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Err("non-loopback AIEP_BIND requires TLS termination and AIEP_TLS_TERMINATED=1".into());
         }
     }
-    let database_url = std::env::var("AIEP_DATABASE_URL")
-        .map_err(|_| "AIEP_DATABASE_URL must be configured; in-memory ledger is development-only")?;
+    let database_url = std::env::var("AIEP_DATABASE_URL").map_err(|_| {
+        "AIEP_DATABASE_URL must be configured; in-memory ledger is development-only"
+    })?;
     let postgres = PostgresLedger::connect(database_url.trim()).await?;
     postgres.run_migrations().await?;
     let ledger: Arc<dyn AiepLedger> = Arc::new(postgres);
-    let artifact_dir = std::env::var("AIEP_ARTIFACT_DIR")
-        .map_err(|_| "AIEP_ARTIFACT_DIR must be configured for persistent artifact storage")?;
+    let artifact_dir = std::env::var("AIEP_ARTIFACT_DIR").map_err(|_| {
+        "AIEP_ARTIFACT_DIR must be configured for persistent artifact storage"
+    })?;
     if artifact_dir.trim().is_empty() {
         return Err("AIEP_ARTIFACT_DIR must not be empty".into());
     }
