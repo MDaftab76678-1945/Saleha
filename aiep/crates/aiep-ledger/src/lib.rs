@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::postgres::{PgPoolOptions, PgRow};
 use sqlx::{PgPool, Row};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 use uuid::Uuid;
 
@@ -204,6 +204,18 @@ pub trait EventLedger: Send + Sync {
             "atomic event and runtime snapshot persistence is not supported by this ledger".into(),
         ))
     }
+    /// Atomically append a set of events and publish the matching final runtime snapshot.
+    /// Implementations must commit all events/outbox rows and the snapshot, or none.
+    async fn append_batch_with_snapshot(
+        &self,
+        events: &[SystemEvent],
+        snapshot: &Value,
+    ) -> AiepResult<()> {
+        let _ = (events, snapshot);
+        Err(AiepError::Ledger(
+            "atomic event batch and runtime snapshot persistence is not supported by this ledger".into(),
+        ))
+    }
     async fn append_with_snapshot_and_audit(
         &self,
         event: &SystemEvent,
@@ -348,6 +360,42 @@ impl EventLedger for InMemoryLedger {
                 attempts: 0,
             },
         );
+        state.runtime_snapshot = Some(snapshot.clone());
+        Ok(())
+    }
+
+    async fn append_batch_with_snapshot(
+        &self,
+        events: &[SystemEvent],
+        snapshot: &Value,
+    ) -> AiepResult<()> {
+        for event in events {
+            event.validate()?;
+        }
+        let mut state = self.state.write().map_err(|_| lock_error())?;
+        let mut batch_ids = HashSet::with_capacity(events.len());
+        for event in events {
+            if state.event_ids.contains_key(&event.id) || !batch_ids.insert(event.id) {
+                return Err(AiepError::Ledger(format!(
+                    "duplicate event id {} in atomic batch",
+                    event.id
+                )));
+            }
+        }
+        for event in events {
+            let index = state.events.len();
+            state.events.push(event.clone());
+            state.event_ids.insert(event.id, index);
+            state.outbox.insert(
+                event.id,
+                OutboxEntry {
+                    event_id: event.id,
+                    enqueued_at: event.occurred_at,
+                    published_at: None,
+                    attempts: 0,
+                },
+            );
+        }
         state.runtime_snapshot = Some(snapshot.clone());
         Ok(())
     }
@@ -779,6 +827,66 @@ impl EventLedger for PostgresLedger {
         .execute(&mut *transaction)
         .await
         .map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO runtime_snapshots (snapshot_key, snapshot, updated_at) \
+             VALUES ('primary', $1, NOW()) ON CONFLICT (snapshot_key) \
+             DO UPDATE SET snapshot = EXCLUDED.snapshot, updated_at = EXCLUDED.updated_at",
+        )
+        .bind(snapshot)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
+        transaction.commit().await.map_err(ledger_err)?;
+        Ok(())
+    }
+
+    async fn append_batch_with_snapshot(
+        &self,
+        events: &[SystemEvent],
+        snapshot: &Value,
+    ) -> AiepResult<()> {
+        for event in events {
+            event.validate()?;
+        }
+        let mut seen = HashSet::with_capacity(events.len());
+        for event in events {
+            if !seen.insert(event.id) {
+                return Err(AiepError::Ledger(format!(
+                    "duplicate event id {} in atomic batch",
+                    event.id
+                )));
+            }
+        }
+        let mut transaction = self.pool.begin().await.map_err(ledger_err)?;
+        for event in events {
+            let evidence_refs = serde_json::to_value(&event.evidence_refs).map_err(ledger_err)?;
+            sqlx::query(
+                "INSERT INTO system_events \
+                 (id, correlation_id, causation_id, producer_id, event_type, schema_version, \
+                  occurred_at, payload, evidence_refs) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            )
+            .bind(event.id)
+            .bind(event.correlation_id)
+            .bind(event.causation_id)
+            .bind(&event.producer_id)
+            .bind(&event.event_type)
+            .bind(event.schema_version as i32)
+            .bind(event.occurred_at)
+            .bind(&event.payload)
+            .bind(evidence_refs)
+            .execute(&mut *transaction)
+            .await
+            .map_err(ledger_err)?;
+            sqlx::query(
+                "INSERT INTO event_outbox (event_id, enqueued_at, attempts) VALUES ($1, $2, 0)",
+            )
+            .bind(event.id)
+            .bind(event.occurred_at)
+            .execute(&mut *transaction)
+            .await
+            .map_err(ledger_err)?;
+        }
         sqlx::query(
             "INSERT INTO runtime_snapshots (snapshot_key, snapshot, updated_at) \
              VALUES ('primary', $1, NOW()) ON CONFLICT (snapshot_key) \
