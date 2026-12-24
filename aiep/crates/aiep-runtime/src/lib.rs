@@ -1391,7 +1391,10 @@ impl Runtime {
                 .ok_or_else(|| AiepError::NotFound(format!("task {task_id}")))?;
             let owns_current_attempt = record.status == TaskStatus::Running
                 && record.active_lease == Some(lease_id)
-                && record.attempts.last().map(|attempt| attempt.id) == Some(attempt_id);
+                && record.attempts.last().map(|attempt| attempt.id) == Some(attempt_id)
+                && leases.get(&lease_id)
+                    .map(|lease| lease.is_active() && !lease.is_expired(utc_now()))
+                    .unwrap_or(false);
             if !owns_current_attempt { return Ok(record.clone()); }
             let next = transition(record.status, TaskStatus::Failed)?;
             record.status = next;
