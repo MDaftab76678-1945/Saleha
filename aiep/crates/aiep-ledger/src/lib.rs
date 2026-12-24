@@ -986,6 +986,7 @@ mod tests {
             "approvals",
             "resource_usage",
             "audit_records",
+            "runtime_snapshots",
         ];
         for table in expected_tables {
             let exists: Option<i32> = sqlx::query_scalar(
