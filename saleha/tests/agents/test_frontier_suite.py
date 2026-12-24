@@ -120,7 +120,8 @@ class TestChaosResilienceAgent:
         assert result.resilience_score_pct is None
         assert result.measured is False
 
-    def test_circuit_breaker_template_actually_works(self) -> None:
+    def test_circuit_breaker_template_actually_works(self, monkeypatch) -> None:
+        monkeypatch.setenv("SALEHA_SANDBOX", "local")
         # Run the template for real, in the sandboxed test runner.
         from saleha.core.harness.test_runner import TestRunner
         template = chaos_resilience.run_chaos_test("svc").circuit_breaker_patch
