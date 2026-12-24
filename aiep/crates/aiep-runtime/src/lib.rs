@@ -1558,6 +1558,7 @@ impl Runtime {
     }
 
     pub async fn execute_scheduled(&self, task_id: TaskId) -> AiepResult<ExecutionOutcome> {
+        let _persistence_guard = self.persistence_gate.lock().await;
         let now = utc_now();
         let prepared = {
             self.ensure_writable()?;
@@ -1636,7 +1637,7 @@ impl Runtime {
         let (spec, agent_id, attempt_id, lease_id, agent, permissions, descriptor, token) =
             prepared;
 
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskStarted,
             task_id,
             json!({
@@ -1649,15 +1650,18 @@ impl Runtime {
                 "lease_id": lease_id,
             }),
             Vec::new(),
+            None,
         )
         .await?;
-        self.emit(
+        self.emit_internal_guarded(
             EventType::AgentStarted,
             agent_id,
             json!({"agent_id": agent_id, "task_id": task_id, "attempt_id": attempt_id}),
             Vec::new(),
+            None,
         )
         .await?;
+        drop(_persistence_guard);
 
         let mut harness_context =
             HarnessContext::new(task_id, agent_id, permissions, spec.resource_budget.clone())
@@ -1925,6 +1929,7 @@ impl Runtime {
         }
 
         let outcome_artifact = persisted_artifacts.first().cloned();
+        let _persistence_guard = self.persistence_gate.lock().await;
         {
             self.ensure_writable()?;
             let mut state = self.state.write().await;
@@ -1969,7 +1974,7 @@ impl Runtime {
             // once an independent verification report decides the task.
         }
 
-        self.emit(
+        self.emit_internal_guarded(
             EventType::TaskVerifying,
             task_id,
             json!({
@@ -1981,15 +1986,18 @@ impl Runtime {
                 "evidence_refs": evidence_ids,
             }),
             evidence_ids.clone(),
+            None,
         )
         .await?;
-        self.emit(
+        self.emit_internal_guarded(
             EventType::AgentStopped,
             agent_id,
             stopped_payload,
             Vec::new(),
+            None,
         )
         .await?;
+        drop(_persistence_guard);
 
         // Keep the workspace alive until after persistence and then release it.
         drop(workspace);
