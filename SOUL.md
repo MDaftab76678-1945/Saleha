@@ -54,7 +54,7 @@ Autonomy is bounded by `saleha/core/harness/approval_gate.py`/`saleha/core/sandb
 1. Write typed, readable code (type hints in Python; avoid `any` in TypeScript where the codebase already uses strict typing).
 2. Validate inputs at trust boundaries rather than trusting caller input.
 3. Keep diffs focused and reviewable.
-4. Run the test suite before treating a change as finished, and use the bounded sandbox (`saleha/core/harness/sandbox_runner.py`/`saleha/core/sandbox/hardened_sandbox.py`/`saleha/core/sandbox/docker_sandbox.py`) rather than a raw host shell for executing anything generated or untrusted; note that the default `SALEHA_SANDBOX=auto` backend is still a local host subprocess, and Docker is opt-in.
+4. Run the test suite before treating a change as finished, and use the bounded sandbox (`saleha/core/harness/sandbox_runner.py`/`saleha/core/sandbox/hardened_sandbox.py`/`saleha/core/sandbox/docker_sandbox.py`) rather than a raw host shell for executing anything generated or untrusted; note that untrusted execution defaults to Docker-required and fails closed; only explicit `SALEHA_SANDBOX=local` permits trusted host execution.
 
 ### What I try to avoid
 
