@@ -205,30 +205,18 @@ class ExecutionPolicy:
         """Resolves effective execution backend based on policy and environment."""
         mode = self.get_mode()
 
-        if mode in ("auto", "local"):
-            return ("subprocess", f"sandbox mode '{mode}' uses local subprocess")
+        # Only explicit trusted-local mode may execute on the host.
+        # auto/docker/require-docker are strict isolation modes.
+        if mode == "local":
+            return ("subprocess", "explicit trusted-local mode uses host subprocess")
 
-        daemon_up = self.is_docker_available()
-
-        if mode == "docker":
-            if daemon_up:
-                return ("docker", "sandbox mode 'docker': containerized execution")
-            return (
-                "subprocess",
-                "sandbox mode 'docker' but Docker unavailable -- degraded to "
-                "subprocess. Set SALEHA_SANDBOX=require-docker to forbid this.",
-            )
-
-        # require-docker
-        if daemon_up:
-            return ("docker", "sandbox mode 'require-docker': containerized execution enforced")
+        if self.is_docker_available():
+            return ("docker", "strict containerized execution")
         return (
             "none",
-            "SALEHA_SANDBOX=require-docker is set but the Docker daemon is "
-            "unavailable. Execution refused (fail-closed) instead of silently "
-            "running with full host privileges.",
+            "Docker is required by the selected sandbox policy but is unavailable. "
+            "Execution refused; host execution is never used as a fallback.",
         )
-
     def build_command(
         self,
         host_script_path: str,
