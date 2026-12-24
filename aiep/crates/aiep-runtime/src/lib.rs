@@ -489,6 +489,24 @@ impl Runtime {
                 state.tasks = restored.tasks;
                 state.leases.clear();
             }
+            let recovered_task_ids = {
+                let state = runtime.state.read().await;
+                state.tasks.iter()
+                    .filter_map(|(task_id, task)| {
+                        task.last_error.as_deref()
+                            .filter(|reason| reason.contains("runtime restart"))
+                            .map(|_| *task_id)
+                    })
+                    .collect::<Vec<_>>()
+            };
+            for task_id in recovered_task_ids {
+                runtime.emit(
+                    EventType::TaskRetryPending,
+                    task_id,
+                    json!({"reason": "runtime_restart_recovery"}),
+                    Vec::new(),
+                ).await?;
+            }
             let reconciled = {
                 let state = runtime.state.read().await;
                 serde_json::to_value(RuntimeSnapshot { tasks: state.tasks.clone(), leases: HashMap::new() })
