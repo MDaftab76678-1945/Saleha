@@ -2538,10 +2538,12 @@ mod fencing_tests {
             for index in 0..2 {
                 let task_id = task_ids[index];
                 let lease_id = lease_ids[index];
-                let mut task = TaskRecord::new(TaskSpec::new(
+                let mut spec = TaskSpec::new(
                     format!("expiry-{index}"),
                     "batch persistence",
-                ));
+                );
+                spec.id = task_id;
+                let mut task = TaskRecord::new(spec);
                 task.status = TaskStatus::Running;
                 task.active_lease = Some(lease_id);
                 state.tasks.insert(task_id, task);
@@ -2573,8 +2575,9 @@ mod fencing_tests {
             assert_eq!(
                 snapshot["tasks"]
                     .get(task_id.to_string().as_str())
-                    .unwrap()["status"],
-                TaskStatus::Failed.as_str()
+                    .unwrap()["status"]
+                    .as_str(),
+                Some(TaskStatus::Failed.as_str())
             );
         }
     }
