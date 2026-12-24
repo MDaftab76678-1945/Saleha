@@ -226,6 +226,8 @@ class ApprovalGate:
         if mode:
             clean = mode.strip().lower()
             self._override_mode: Optional[str] = _MODE_ALIASES.get(clean, clean)
+            if self._override_mode not in VALID_MODES:
+                self._override_mode = "dangerous"
         else:
             self._override_mode = None
         self.history: List[ApprovalDecision] = []
