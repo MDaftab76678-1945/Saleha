@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import List, Optional
 
 from saleha.core.sandbox.bounded_run import run_bounded
+from saleha.core.sandbox.execution_policy import get_sandbox_mode
 from saleha.core.telemetry.audit_log import AuditLog
 from saleha.core.verification.security_scanner import ASTSecurityScanner
 
@@ -103,6 +104,15 @@ class PolyglotExecutor:
             )
 
         # 2. Prepare Sandboxed Execution Directory
+        # This executor still uses host compilers/interpreters; no isolated
+        # Docker broker is wired here yet. Require explicit trusted-local mode.
+        if get_sandbox_mode() != "local":
+            reason = "polyglot host execution is disabled; set SALEHA_SANDBOX=local only for trusted development code"
+            self.audit.record(code=code, allowed=False, reason=reason)
+            return PolyglotExecutionResult(
+                success=False, language=lang, blocked=True,
+                block_reason=reason, error=reason,
+            )
         temp_dir = tempfile.mkdtemp(prefix=f"saleha_exec_{lang}_")
         temp_file = os.path.join(temp_dir, temp_fname)
 
