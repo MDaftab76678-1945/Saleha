@@ -93,6 +93,17 @@ class SandboxRunner:
         """Executes a command inside the bounded sandbox."""
         cmd_str = " ".join(command_args)
         t_timeout = timeout_sec or self.default_timeout_sec
+        from saleha.core.sandbox.execution_policy import get_sandbox_mode
+
+        if get_sandbox_mode() != "local":
+            return SandboxResult(
+                success=False,
+                output="",
+                error="host subprocess execution is disabled; set SALEHA_SANDBOX=local only for trusted development code",
+                exit_code=-1,
+                blocked=True,
+                block_reason="trusted-local execution mode is not enabled",
+            )
 
         # 1. Pre-execution safety check
         for pattern in self.dangerous_patterns:
