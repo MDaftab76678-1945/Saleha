@@ -23,7 +23,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tempfile::TempDir;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -412,6 +412,10 @@ pub struct Runtime {
     _artifact_tempdir: Option<TempDir>,
     weights: SchedulerWeights,
     lease_duration: ChronoDuration,
+    // Serialize snapshot capture + durable event commit. Without this gate,
+    // concurrent emitters can commit snapshots out of order and let an older
+    // snapshot overwrite a newer durable runtime state.
+    persistence_gate: Mutex<()>,
     state: RwLock<RuntimeState>,
 }
 
@@ -440,6 +444,7 @@ impl Runtime {
             _artifact_tempdir: artifact_tempdir,
             weights: SchedulerWeights::default(),
             lease_duration: ChronoDuration::seconds(60),
+            persistence_gate: Mutex::new(()),
             state: RwLock::new(RuntimeState {
                 tasks: HashMap::new(),
                 agents: HashMap::new(),
@@ -583,6 +588,11 @@ impl Runtime {
         payload: Value,
         evidence_refs: Vec<EvidenceId>,
     ) -> AiepResult<()> {
+        // Take the gate before reading state and hold it through the database
+        // commit. Every subsequent emitter therefore snapshots at least the
+        // state committed by the previous emitter; stale snapshots cannot
+        // overtake newer ones in PostgreSQL.
+        let _persistence_guard = self.persistence_gate.lock().await;
         let event = SystemEvent::new(event_type, "aiep-runtime", correlation_id, payload)
             .with_evidence(evidence_refs);
         let snapshot = {
