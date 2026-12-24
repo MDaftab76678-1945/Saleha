@@ -1269,6 +1269,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn event_batch_rejects_duplicate_ids_without_publishing_partial_state() {
+        let ledger = InMemoryLedger::new();
+        let event = SystemEvent::new(
+            EventType::TaskFailed,
+            "aiep-runtime",
+            new_id(),
+            json!({"task_id": new_id()}),
+        );
+        let before = json!({"version": 1});
+        ledger.save_runtime_snapshot(&before).await.unwrap();
+
+        let result = ledger
+            .append_batch_with_snapshot(&[event.clone(), event.clone()], &json!({"version": 2}))
+            .await;
+        assert!(result.is_err());
+        assert!(ledger.list_all().await.unwrap().is_empty());
+        assert!(ledger.pending_outbox(10).await.unwrap().is_empty());
+        assert_eq!(ledger.load_runtime_snapshot().await.unwrap(), Some(before));
+    }
+
+    #[tokio::test]
     async fn invalid_or_duplicate_records_are_rejected() {
         let ledger = InMemoryLedger::new();
         let mut bad_event = SystemEvent::new(EventType::TaskCreated, "", new_id(), json!({}));
