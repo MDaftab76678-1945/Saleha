@@ -4,11 +4,11 @@
 //! success. Errors are returned as `{"error": {"code": ..., "message": ...}}`
 //! with the HTTP status mapped from the runtime error class.
 
-use std::sync::Arc;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Extension};
 use axum::http::Request;
 use axum::middleware::{self, Next};
+use std::sync::Arc;
 
 use aiep_core::{
     utc_now, AgentId, AiepError, AiepResult, Authorization, CapabilityId, LeaseId, Metric,
@@ -462,7 +462,9 @@ async fn require_api_token(mut request: Request<Body>, next: Next) -> Response {
         )
         .into_response();
     }
-    request.extensions_mut().insert(AuthenticatedPrincipal("aiep-api-token".into()));
+    request
+        .extensions_mut()
+        .insert(AuthenticatedPrincipal("aiep-api-token".into()));
     next.run(request).await
 }
 // ---------------------------------------------------------------------------
@@ -562,13 +564,19 @@ mod tests {
     #[tokio::test]
     async fn control_plane_requires_bearer_authentication() {
         let app = app();
-        let request = Request::builder().method(Method::GET).uri("/tasks")
-            .body(Body::empty()).unwrap();
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri("/tasks")
+            .body(Body::empty())
+            .unwrap();
         let response = app.clone().oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
-        let request = Request::builder().method(Method::GET).uri("/health")
-            .body(Body::empty()).unwrap();
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri("/health")
+            .body(Body::empty())
+            .unwrap();
         let response = app.oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
     }
