@@ -128,8 +128,12 @@ struct ExecutedCommand {
 }
 
 async fn execute_command(command: &CommandCheck) -> ExecutedCommand {
+    if std::env::var("AIEP_ALLOW_TRUSTED_LOCAL_VERIFIER").as_deref() != Ok("1") {
+        return ExecutedCommand { output: None, error: Some("local verifier command execution is disabled; configure an isolated verifier runner".into()) };
+    }
     let timeout_ms = command.timeout_ms.unwrap_or(30_000);
     let mut process = tokio::process::Command::new(&command.program);
+    process.kill_on_drop(true);
     process.args(&command.args);
     if let Some(directory) = &command.working_dir {
         process.current_dir(directory);
