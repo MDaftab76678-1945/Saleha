@@ -96,7 +96,7 @@ class DockerSandboxTests(unittest.TestCase):
                 raise subprocess.TimeoutExpired(command, 1)
             return MagicMock(returncode=0)
 
-        with patch("saleha.core.sandbox.docker_sandbox.is_docker_available", return_value=True), \\
+        with patch("saleha.core.sandbox.docker_sandbox.is_docker_available", return_value=True), \
              patch("saleha.core.sandbox.docker_sandbox.subprocess.run", side_effect=fake_run):
             rc, stdout, stderr = DockerSandboxRunner().run_script_in_container(
                 "while True: pass", timeout=1
