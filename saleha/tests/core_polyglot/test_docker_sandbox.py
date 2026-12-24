@@ -58,6 +58,33 @@ class DockerSandboxTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIn("SALEHA_TESTS_DONE:123", stdout)
 
+    def test_script_timeout_kills_container_and_mount_is_traversable(self):
+        import os
+
+        calls = []
+
+        def fake_run(command, *args, **kwargs):
+            calls.append(command)
+            if command[:3] == ["docker", "run", "--rm"]:
+                cid_path = command[command.index("--cidfile") + 1]
+                mount = command[command.index("-v") + 1]
+                host_dir = mount.rsplit(":", 1)[0]
+                self.assertEqual(os.stat(host_dir).st_mode & 0o777, 0o755)
+                with open(cid_path, "w", encoding="utf-8") as handle:
+                    handle.write("container-456")
+                raise subprocess.TimeoutExpired(command, 1)
+            return MagicMock(returncode=0)
+
+        with patch("saleha.core.sandbox.docker_sandbox.is_docker_available", return_value=True), \\
+             patch("saleha.core.sandbox.docker_sandbox.subprocess.run", side_effect=fake_run):
+            rc, stdout, stderr = DockerSandboxRunner().run_script_in_container(
+                "while True: pass", timeout=1
+            )
+
+        self.assertEqual(rc, -1)
+        self.assertIn("termination was requested", stderr)
+        self.assertEqual(calls[1], ["docker", "kill", "container-456"])
+
     def test_docker_image_resolution(self):
         runner = DockerSandboxRunner()
         with patch.object(runner, "_available_images", return_value={"python:3.14-slim", "python:3.11-slim"}):
