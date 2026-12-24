@@ -6,6 +6,7 @@ without triggering Python-specific AST syntax errors.
 
 import shutil
 import tempfile
+import os
 import unittest
 from unittest.mock import MagicMock
 
