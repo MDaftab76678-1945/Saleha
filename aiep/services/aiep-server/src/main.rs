@@ -28,8 +28,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     let bind = std::env::var("AIEP_BIND").unwrap_or_else(|_| "127.0.0.1:8787".into());
     let socket: SocketAddr = bind.parse()?;
-    if !socket.ip().is_loopback() && token.trim().len() < 48 {
-        return Err("non-loopback AIEP_BIND requires an AIEP_API_TOKEN of at least 48 characters".into());
+    if !socket.ip().is_loopback() {
+        if token.trim().len() < 48 {
+            return Err("non-loopback AIEP_BIND requires an AIEP_API_TOKEN of at least 48 characters".into());
+        }
+        if std::env::var("AIEP_TLS_TERMINATED").as_deref() != Ok("1") {
+            return Err("non-loopback AIEP_BIND requires TLS termination and AIEP_TLS_TERMINATED=1".into());
+        }
     }
     let database_url = std::env::var("AIEP_DATABASE_URL")
         .map_err(|_| "AIEP_DATABASE_URL must be configured; in-memory ledger is development-only")?;
