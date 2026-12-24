@@ -312,11 +312,18 @@ impl EventLedger for InMemoryLedger {
         let state = self.state.read().map_err(|_| lock_error())?;
         Ok(state.runtime_snapshot.clone())
     }
-    async fn append_with_snapshot(&self, event: &SystemEvent, snapshot: &Value) -> AiepResult<()> {
+    async fn append_with_snapshot(
+        &self,
+        event: &SystemEvent,
+        snapshot: &Value,
+    ) -> AiepResult<()> {
         event.validate()?;
         let mut state = self.state.write().map_err(|_| lock_error())?;
         if state.event_ids.contains_key(&event.id) {
-            return Err(AiepError::Ledger(format!("duplicate event id {}", event.id)));
+            return Err(AiepError::Ledger(format!(
+                "duplicate event id {}",
+                event.id
+            )));
         }
         let index = state.events.len();
         state.events.push(event.clone());
