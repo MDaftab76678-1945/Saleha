@@ -19,6 +19,10 @@ use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::fs::OpenOptions;
+#[cfg(unix)]
+use std::fs::File;
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -1346,9 +1350,26 @@ impl Runtime {
             )));
         }
         let destination = self.artifact_path(artifact.artifact_id);
-        let temporary = destination.with_extension("tmp");
-        std::fs::write(&temporary, &bytes)?;
-        std::fs::rename(&temporary, &destination)?;
+        // Use a unique same-directory temporary file so concurrent/retried
+        // attempts cannot overwrite one another's staging bytes.
+        let temporary = destination.with_extension(format!("{}.tmp", Uuid::new_v4()));
+        let write_result = (|| -> AiepResult<()> {
+            let mut file = OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            std::fs::rename(&temporary, &destination)?;
+            // Persist the directory entry as well as the file contents on
+            // Unix filesystems. Windows does not expose directory fsync here.
+            #[cfg(unix)]
+            if let Some(parent) = destination.parent() {
+                File::open(parent)?.sync_all()?;
+            }
+            Ok(())
+        })();
+        if write_result.is_err() {
+            let _ = std::fs::remove_file(&temporary);
+        }
+        write_result?;
         Ok(ArtifactRef {
             artifact_id: artifact.artifact_id,
             kind: artifact.kind.clone(),
