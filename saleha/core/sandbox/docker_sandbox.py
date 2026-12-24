@@ -115,9 +115,14 @@ class DockerSandboxRunner:
             script_path = os.path.join(tmpdir, "candidate.py")
             with open(script_path, "w", encoding="utf-8") as f:
                 f.write(script)
+            # The container runs as UID 65534. TemporaryDirectory defaults to
+            # mode 0700, which prevents that UID from traversing the bind mount.
+            os.chmod(tmpdir, 0o755)
 
+            cid_file = os.path.join(tmpdir, "container.cid")
             cmd = [
                 "docker", "run", "--rm",
+                "--cidfile", cid_file,
                 "--read-only",
                 "--user", "65534:65534",
                 "--cap-drop", "ALL",
@@ -143,7 +148,27 @@ class DockerSandboxRunner:
                 )
                 return proc.returncode, proc.stdout or "", proc.stderr or ""
             except subprocess.TimeoutExpired:
-                return -1, "", f"timed out after {timeout}s"
+                # Killing the Docker CLI alone does not stop the daemon-side
+                # container. Request explicit termination before returning.
+                try:
+                    with open(cid_file, "r", encoding="utf-8") as handle:
+                        container_id = handle.read().strip()
+                    if container_id:
+                        try:
+                            subprocess.run(
+                                ["docker", "kill", container_id],
+                                capture_output=True,
+                                timeout=10,
+                            )
+                        except (subprocess.SubprocessError, OSError):
+                            subprocess.run(
+                                ["docker", "rm", "-f", container_id],
+                                capture_output=True,
+                                timeout=10,
+                            )
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                return -1, "", f"timed out after {timeout}s; container termination was requested"
             except (subprocess.SubprocessError, OSError) as e:
                 return -1, "", str(e)
 
@@ -178,6 +203,10 @@ class DockerSandboxRunner:
             script_path = os.path.join(tmpdir, f"main{file_ext}")
             with open(script_path, "w", encoding="utf-8") as script_file:
                 script_file.write(code)
+            # Permit the configured non-root container UID to traverse the
+            # read-only bind mount; the host temp directory otherwise defaults
+            # to 0700 and makes every mounted source unreadable.
+            os.chmod(tmpdir, 0o755)
 
             cmd = [
                 "docker", "run", "--rm",
