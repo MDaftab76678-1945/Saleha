@@ -421,6 +421,16 @@ struct AuthenticatedPrincipal(String);
 /// Bearer-token authentication for every control-plane route except liveness.
 /// The token is a single-operator credential; deployments needing multiple
 /// users should replace this with an OIDC/JWT verifier and role mapping.
+fn constant_time_token_eq(left: &[u8], right: &[u8]) -> bool {
+    let mut difference = left.len() ^ right.len();
+    for index in 0..left.len().max(right.len()) {
+        let a = left.get(index).copied().unwrap_or(0);
+        let b = right.get(index).copied().unwrap_or(0);
+        difference |= (a ^ b) as usize;
+    }
+    difference == 0
+}
+
 async fn require_api_token(mut request: Request<Body>, next: Next) -> Response {
     if request.uri().path() == "/health" {
         return next.run(request).await;
@@ -441,7 +451,7 @@ async fn require_api_token(mut request: Request<Body>, next: Next) -> Response {
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
-    if supplied != Some(expected.as_str()) {
+    if !supplied.map(|value| constant_time_token_eq(value.as_bytes(), expected.as_bytes())).unwrap_or(false) {
         return ApiError::new(
             StatusCode::UNAUTHORIZED,
             "unauthorized",
