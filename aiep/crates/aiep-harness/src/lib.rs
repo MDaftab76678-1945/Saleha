@@ -1052,6 +1052,7 @@ mod tests {
 
     #[tokio::test]
     async fn execute_test_runs_real_command_only_with_permission() {
+        std::env::set_var("AIEP_ALLOW_TRUSTED_LOCAL_EXECUTION", "1");
         let harness = HarnessCore::new();
         let ctx = context(&[Permission::ExecuteTest]);
         let workspace = harness.prepare_workspace(&ctx).unwrap();
