@@ -137,9 +137,13 @@ def test_build_docker_command_hardening() -> None:
     assert "64" in cmd[cmd.index("--pids-limit") + 1]
 
     # Workspace mount verification
-    assert "-v" in cmd
+    assert "--mount" in cmd
+    assert "readonly" in cmd[cmd.index("--mount") + 1]
+    assert "--read-only" in cmd
+    assert "--cap-drop" in cmd
+    assert "ALL" in cmd[cmd.index("--cap-drop") + 1]
     assert "-w" in cmd
-    assert "/sandbox" in cmd[cmd.index("-w") + 1]
+    assert "/tmp" in cmd[cmd.index("-w") + 1]
 
     # Custom args verification
     assert "--verbose" in cmd
