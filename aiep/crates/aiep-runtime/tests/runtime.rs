@@ -178,14 +178,11 @@ async fn scheduler_releases_state_lock_before_persisting_event() {
     .await;
     let spec = authorized_task(&runtime, task_with(vec![capability], 100)).await;
 
-    let scheduled = tokio::time::timeout(
-        Duration::from_secs(2),
-        runtime.schedule_task(spec.id),
-    )
-    .await
-    .expect("scheduling must not deadlock while persisting its event")
-    .unwrap()
-    .expect("eligible task should be scheduled");
+    let scheduled = tokio::time::timeout(Duration::from_secs(2), runtime.schedule_task(spec.id))
+        .await
+        .expect("scheduling must not deadlock while persisting its event")
+        .unwrap()
+        .expect("eligible task should be scheduled");
 
     assert_eq!(scheduled.task_id, spec.id);
     assert_eq!(
@@ -206,26 +203,36 @@ async fn restart_recovers_tasks_and_invalidates_previous_process_leases() {
     )
     .await;
     let spec = authorized_task(&runtime, task_with(vec![capability], 180)).await;
-    let scheduled = runtime.schedule_next().await.unwrap().expect("task should schedule");
+    let scheduled = runtime
+        .schedule_next()
+        .await
+        .unwrap()
+        .expect("task should schedule");
     assert_eq!(scheduled.task_id, spec.id);
-    assert_eq!(runtime.get_task(spec.id).await.unwrap().status, TaskStatus::Scheduled);
+    assert_eq!(
+        runtime.get_task(spec.id).await.unwrap().status,
+        TaskStatus::Scheduled
+    );
 
-    let recovered = Runtime::new_recovered(
-        ledger.clone(),
-        harness.clone(),
-        verifier.clone(),
-    )
-    .await
-    .unwrap();
+    let recovered = Runtime::new_recovered(ledger.clone(), harness.clone(), verifier.clone())
+        .await
+        .unwrap();
     let restored = recovered.get_task(spec.id).await.unwrap();
     assert_eq!(restored.status, TaskStatus::RetryPending);
     assert!(restored.active_lease.is_none());
     assert!(restored.assigned_agent.is_none());
-    let interrupted = restored.attempts.last().expect("scheduled attempt must be persisted");
+    let interrupted = restored
+        .attempts
+        .last()
+        .expect("scheduled attempt must be persisted");
     assert_eq!(interrupted.status, AttemptStatus::Failed);
     assert!(interrupted.ended_at.is_some());
     assert!(interrupted.lease_id.is_none());
-    assert!(restored.last_error.as_deref().unwrap_or_default().contains("restart"));
+    assert!(restored
+        .last_error
+        .as_deref()
+        .unwrap_or_default()
+        .contains("restart"));
     assert!(ledger.load_runtime_snapshot().await.unwrap().is_some());
     let events = ledger.list_all().await.unwrap();
     assert_eq!(
@@ -238,8 +245,9 @@ async fn restart_recovers_tasks_and_invalidates_previous_process_leases() {
 
     // A clean second restart must not emit another recovery event merely
     // because the diagnostic last_error still mentions the first restart.
-    let restarted_again =
-        Runtime::new_recovered(ledger.clone(), harness, verifier).await.unwrap();
+    let restarted_again = Runtime::new_recovered(ledger.clone(), harness, verifier)
+        .await
+        .unwrap();
     assert_eq!(
         restarted_again.get_task(spec.id).await.unwrap().status,
         TaskStatus::RetryPending
