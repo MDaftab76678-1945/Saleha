@@ -253,3 +253,12 @@ DROP TRIGGER IF EXISTS audit_records_append_only ON audit_records;
 CREATE TRIGGER audit_records_append_only
     BEFORE UPDATE OR DELETE ON audit_records
     FOR EACH ROW EXECUTE FUNCTION aiep_forbid_mutation();
+
+
+-- Single authoritative runtime snapshot, committed atomically with each event.
+CREATE TABLE IF NOT EXISTS runtime_snapshots (
+    snapshot_key TEXT PRIMARY KEY,
+    snapshot JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT runtime_snapshots_primary_key CHECK (snapshot_key = 'primary')
+);
