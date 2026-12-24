@@ -400,7 +400,8 @@ pub struct Runtime {
     ledger: Arc<dyn AiepLedger>,
     harness: Arc<HarnessCore>,
     verifier: Arc<IndependentVerifier>,
-    artifact_dir: TempDir,
+    artifact_dir: PathBuf,
+    _artifact_tempdir: Option<TempDir>
     weights: SchedulerWeights,
     lease_duration: ChronoDuration,
     state: RwLock<RuntimeState>,
@@ -412,14 +413,23 @@ impl Runtime {
         harness: Arc<HarnessCore>,
         verifier: Arc<IndependentVerifier>,
     ) -> AiepResult<Self> {
-        let artifact_dir = tempfile::Builder::new()
-            .prefix("aiep-artifacts-")
-            .tempdir()?;
+        let (artifact_dir, artifact_tempdir) = match std::env::var("AIEP_ARTIFACT_DIR") {
+            Ok(path) if !path.trim().is_empty() => {
+                let path = PathBuf::from(path);
+                std::fs::create_dir_all(&path)?;
+                (path, None)
+            }
+            _ => {
+                let temp = tempfile::Builder::new().prefix("aiep-artifacts-").tempdir()?;
+                (temp.path().to_path_buf(), Some(temp))
+            }
+        };
         Ok(Self {
             ledger,
             harness,
             verifier,
             artifact_dir,
+            _artifact_tempdir: artifact_tempdir,
             weights: SchedulerWeights::default(),
             lease_duration: ChronoDuration::seconds(60),
             state: RwLock::new(RuntimeState {
@@ -454,7 +464,7 @@ impl Runtime {
     }
 
     fn artifact_path(&self, id: ArtifactId) -> PathBuf {
-        self.artifact_dir.path().join(format!("{id}.bin"))
+        self.artifact_dir.join(format!("{id}.bin"))
     }
 
     pub fn artifact_bytes(&self, id: ArtifactId) -> AiepResult<Vec<u8>> {
@@ -1216,7 +1226,9 @@ impl Runtime {
             )));
         }
         let destination = self.artifact_path(artifact.artifact_id);
-        std::fs::write(&destination, &bytes)?;
+        let temporary = destination.with_extension("tmp");
+        std::fs::write(&temporary, &bytes)?;
+        std::fs::rename(&temporary, &destination)?;
         Ok(ArtifactRef {
             artifact_id: artifact.artifact_id,
             kind: artifact.kind.clone(),
