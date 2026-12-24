@@ -2438,6 +2438,47 @@ mod fencing_tests {
         assert!(ledger.list_all().await.unwrap().is_empty());
     }
     #[tokio::test]
+    async fn task_creation_waits_for_persistence_gate_before_mutating_state() {
+        let ledger = Arc::new(InMemoryLedger::new());
+        let runtime = Arc::new(
+            Runtime::new(
+                ledger.clone(),
+                Arc::new(HarnessCore::new()),
+                Arc::new(IndependentVerifier::new(ledger.clone())),
+            )
+            .unwrap(),
+        );
+
+        let spec = TaskSpec::new("serialized create", "state must not lead its durable event");
+        let task_id = spec.id;
+        let gate = runtime.persistence_gate.lock().await;
+        let runtime_for_task = runtime.clone();
+        let mut create = tokio::spawn(async move { runtime_for_task.create_task(spec).await });
+
+        // The task is blocked on the gate; it must not publish an in-memory
+        // mutation while another transaction owns the persistence boundary.
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(25), &mut create)
+                .await
+                .is_err()
+        );
+        assert!(matches!(
+            runtime.get_task(task_id).await,
+            Err(AiepError::NotFound(_))
+        ));
+
+        drop(gate);
+        let created = create.await.unwrap().unwrap();
+        assert_eq!(created.spec.id, task_id);
+
+        let snapshot = ledger.load_runtime_snapshot().await.unwrap().unwrap();
+        assert!(snapshot["tasks"].get(task_id.to_string()).is_some());
+        let events = ledger.list_all().await.unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].event_type, EventType::TaskCreated);
+    }
+
+    #[tokio::test]
     async fn persistence_fault_fail_stops_new_task_mutations() {
         let ledger = Arc::new(InMemoryLedger::new());
         let runtime = Runtime::new(
