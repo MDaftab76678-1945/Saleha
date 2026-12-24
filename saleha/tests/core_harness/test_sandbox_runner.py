@@ -28,6 +28,18 @@ class TestSandboxRunner(unittest.TestCase):
         self.assertIn("SANDBOX_OK", res.stdout)
         self.assertFalse(res.blocked_by_safety)
 
+    def test_host_execution_is_denied_without_trusted_local_mode(self):
+        previous = os.environ.pop("SALEHA_SANDBOX", None)
+        try:
+            res = self.runner.run_python_code("print(1)")
+            self.assertFalse(res.success)
+            self.assertTrue(res.blocked)
+        finally:
+            if previous is None:
+                os.environ.pop("SALEHA_SANDBOX", None)
+            else:
+                os.environ["SALEHA_SANDBOX"] = previous
+
     def test_blocks_dangerous_command(self):
         res = self.runner.run_command(["rm", "-rf", "/"])
         self.assertFalse(res.success)
