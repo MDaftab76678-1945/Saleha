@@ -157,13 +157,13 @@ class ExecutionPolicyTests(unittest.TestCase):
 
     def test_mode_aliases_and_invalid_values(self) -> None:
         cases = {
-            None: "auto",
+            None: "require-docker",
             "auto": "auto",
             "local": "local",
             "subprocess": "local",
             "docker": "docker",
             "strict": "require-docker",
-            "garbage": "auto",
+            "garbage": "require-docker",
         }
         for raw, expected in cases.items():
             if raw is None:
@@ -179,12 +179,12 @@ class ExecutionPolicyTests(unittest.TestCase):
         self.assertEqual(backend, "none")
         self.assertIn("fail-closed", reason.lower())
 
-    def test_docker_mode_degrades_with_warning_reason(self) -> None:
+    def test_docker_mode_fails_closed_without_daemon(self) -> None:
         os.environ["SALEHA_SANDBOX"] = "docker"
         with patch("saleha.core.sandbox.execution_policy.docker_available", return_value=False):
             backend, reason = resolve_backend()
-        self.assertEqual(backend, "subprocess")
-        self.assertIn("degraded", reason.lower())
+        self.assertEqual(backend, "none")
+        self.assertIn("fail-closed", reason.lower())
 
     def test_docker_command_is_hardened(self) -> None:
         # POSIX-style path -- Linux CI has no backslash basename to worry about.
@@ -194,7 +194,10 @@ class ExecutionPolicyTests(unittest.TestCase):
         self.assertIn("--memory", joined)
         self.assertIn("--pids-limit 128", joined)
         self.assertIn("no-new-privileges", joined)
-        self.assertTrue(cmd[-2:] == ["python", "/sandbox/script.py"])
+        self.assertTrue(cmd[-2:] == ["python", "/input/script.py"])
+        self.assertIn("--mount", cmd)
+        self.assertIn("--read-only", cmd)
+        self.assertIn("--cap-drop", cmd)
 
     def test_executor_refuses_execution_in_strict_mode_without_daemon(self) -> None:
         os.environ["SALEHA_SANDBOX"] = "require-docker"
@@ -207,10 +210,12 @@ class ExecutionPolicyTests(unittest.TestCase):
         finally:
             os.environ.pop("SALEHA_SANDBOX", None)
 
-    def test_executor_reports_subprocess_backend_by_default(self) -> None:
-        result = CodeExecutor(timeout=5, audit=False).execute("print('backend_ok')")
-        self.assertTrue(result.success)
-        self.assertEqual(result.backend, "subprocess")
+    def test_executor_defaults_to_strict_isolation(self) -> None:
+        with patch("saleha.core.sandbox.execution_policy.docker_available", return_value=False):
+            result = CodeExecutor(timeout=5, audit=False).execute("pass")
+        self.assertFalse(result.success)
+        self.assertTrue(result.blocked)
+        self.assertEqual(result.backend, "none")
 
     def test_delegated_import_check_matches_core(self) -> None:
         self.assertEqual(
