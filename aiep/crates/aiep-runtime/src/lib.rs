@@ -2305,7 +2305,8 @@ impl Runtime {
             cancellations,
         } = &mut *state;
 
-        let ids: Vec<LeaseId> = leases.keys().copied().collect();
+        let mut ids: Vec<LeaseId> = leases.keys().copied().collect();
+        ids.sort_unstable();
         for lease_id in ids {
             let Some(lease) = leases.get(&lease_id).cloned() else {
                 continue;
