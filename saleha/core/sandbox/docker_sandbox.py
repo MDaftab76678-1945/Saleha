@@ -190,6 +190,11 @@ class DockerSandboxRunner:
                 f"--memory={memory_limit}",
                 f"--cpus={cpus}",
                 "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+                "--cidfile", os.path.join(tmpdir, "container.cid"),
+                "-e", "HOME=/tmp",
+                "-e", "TMPDIR=/tmp",
+                "-e", "PYTHONDONTWRITEBYTECODE=1",
+                "-e", "GOCACHE=/tmp/gocache",
                 "--mount", f"type=bind,src={tmpdir},dst=/app,readonly",
                 "-w", "/tmp",
                 image,
@@ -216,9 +221,21 @@ class DockerSandboxRunner:
                     execution_time=0.0,
                 )
             except subprocess.TimeoutExpired:
+                cid_file = os.path.join(tmpdir, "container.cid")
+                try:
+                    with open(cid_file, "r", encoding="utf-8") as handle:
+                        container_id = handle.read().strip()
+                    if container_id:
+                        try:
+                            subprocess.run(["docker", "kill", container_id], capture_output=True, timeout=10)
+                        except (subprocess.SubprocessError, OSError):
+                            subprocess.run(["docker", "rm", "-f", container_id], capture_output=True, timeout=10)
+                except (OSError, subprocess.SubprocessError):
+                    pass
                 return SandboxResult(
                     success=False, exit_code=-1,
-                    error=f"Docker sandbox execution timed out after {timeout} seconds.",
+                    error=f"Docker sandbox execution timed out after {timeout} seconds; container termination was requested.",
+                    timed_out=True,
                 )
             except (subprocess.SubprocessError, OSError) as error:
                 return SandboxResult(
