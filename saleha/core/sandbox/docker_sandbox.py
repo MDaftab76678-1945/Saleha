@@ -116,6 +116,12 @@ class DockerSandboxRunner:
 
             cmd = [
                 "docker", "run", "--rm",
+                "--read-only",
+                "--user", "65534:65534",
+                "--cap-drop", "ALL",
+                "--security-opt", "no-new-privileges",
+                "--pids-limit", "128",
+                "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
                 f"--network={network}",
                 f"--memory={memory_limit}",
                 f"--cpus={cpus}",
