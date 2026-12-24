@@ -2571,8 +2571,10 @@ mod fencing_tests {
         let snapshot = ledger.load_runtime_snapshot().await.unwrap().unwrap();
         for task_id in task_ids {
             assert_eq!(
-                snapshot["tasks"][task_id.to_string()]["status"],
-                TaskStatus::Failed
+                snapshot["tasks"]
+                    .get(task_id.to_string().as_str())
+                    .unwrap()["status"],
+                TaskStatus::Failed.as_str()
             );
         }
     }
