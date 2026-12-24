@@ -27,6 +27,18 @@ class PolyglotExecutorTests(unittest.TestCase):
         self.assertEqual(self.executor.detect_language("App.java"), "java")
         self.assertEqual(self.executor.detect_language("lib.rs"), "rust")
 
+    def test_host_polyglot_execution_is_denied_by_default(self):
+        previous = os.environ.pop("SALEHA_SANDBOX", None)
+        try:
+            res = self.executor.execute("print(1)", language="python")
+            self.assertFalse(res.success)
+            self.assertTrue(res.blocked)
+        finally:
+            if previous is None:
+                os.environ.pop("SALEHA_SANDBOX", None)
+            else:
+                os.environ["SALEHA_SANDBOX"] = previous
+
     def test_execute_python_code(self):
         code = "a = 10\nb = 20\nprint(f'Sum={a+b}')"
         res = self.executor.execute(code, language="python")
