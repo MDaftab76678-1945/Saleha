@@ -105,6 +105,8 @@ class DockerSandboxRunner:
         network: str = "none",
     ) -> Tuple[int, str, str]:
         """Runs a python script inside an ephemeral Docker container with cgroup and network limits."""
+        if network != "none" and os.getenv("SALEHA_ALLOW_SANDBOX_NETWORK") != "1":
+            return -1, "", "network access is not granted by sandbox policy"
         if not is_docker_available():
             return -1, "", "Docker daemon is not running"
 
@@ -155,6 +157,12 @@ class DockerSandboxRunner:
         network: str = "none",
     ) -> SandboxResult:
         """Execute in Docker only; never downgrade to a host process."""
+        if network != "none" and os.getenv("SALEHA_ALLOW_SANDBOX_NETWORK") != "1":
+            return SandboxResult(
+                success=False, exit_code=-1,
+                error="network access is not granted by sandbox policy",
+                blocked=True, block_reason="network capability not granted",
+            )
         if not is_docker_available():
             return SandboxResult(
                 success=False,
