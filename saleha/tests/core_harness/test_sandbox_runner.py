@@ -1,5 +1,6 @@
 """Unit tests for Isolated Container & Process Sandbox Execution Engine."""
 
+import os
 import unittest
 
 from saleha.core.harness.sandbox_runner import SandboxExecutionResult, SandboxRunner
@@ -9,7 +10,15 @@ class TestSandboxRunner(unittest.TestCase):
     """Test suite for SandboxRunner process containment and safety checks."""
 
     def setUp(self):
+        self.previous_mode = os.environ.get("SALEHA_SANDBOX")
+        os.environ["SALEHA_SANDBOX"] = "local"
         self.runner = SandboxRunner(default_timeout_sec=5.0)
+
+    def tearDown(self):
+        if self.previous_mode is None:
+            os.environ.pop("SALEHA_SANDBOX", None)
+        else:
+            os.environ["SALEHA_SANDBOX"] = self.previous_mode
 
     def test_run_python_code_success(self):
         res = self.runner.run_python_code("print('SANDBOX_OK')")
