@@ -9,7 +9,10 @@ The AIEP server binary now refuses to start unless all of the following are conf
 - `AIEP_API_TOKEN`: a bearer token with at least 32 non-whitespace characters. Use a randomly generated secret, not a human password.
 - `AIEP_DATABASE_URL`: PostgreSQL connection URL. The in-memory ledger is no longer accepted by the server binary.
 - `AIEP_ARTIFACT_DIR`: persistent directory for artifact bytes. Ensure it is writable only by the AIEP service account and is backed up.
+- Development-only exception: `AIEP_DEV_EPHEMERAL=1` uses an in-memory ledger and temporary artifact directory. It still requires an API token and must never be used for production or durable workloads.
 - `AIEP_BIND`: defaults to `127.0.0.1:8787`. A non-loopback bind requires a token of at least 48 characters and `AIEP_TLS_TERMINATED=1`, which is an operator assertion that TLS is terminated by a trusted reverse proxy.
+
+The Python native-runtime bridge launches the server with a fresh random token and `AIEP_DEV_EPHEMERAL=1` for local integration tests. External server connections require the caller to provide `AIEP_API_TOKEN`.
 
 All routes except `/health` require `Authorization: Bearer <AIEP_API_TOKEN>`. The server applies a 1 MiB request-body limit. The authenticated principal is currently the single shared identity `aiep-api-token`; the request body cannot choose `authorized_by`.
 
