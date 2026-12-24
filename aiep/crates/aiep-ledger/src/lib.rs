@@ -191,16 +191,14 @@ pub trait EventLedger: Send + Sync {
     async fn append(&self, event: &SystemEvent) -> AiepResult<()>;
     async fn save_runtime_snapshot(&self, snapshot: &Value) -> AiepResult<()> {
         let _ = snapshot;
-        Err(AiepError::Ledger("runtime snapshots are not supported by this ledger".into()))
+        Err(AiepError::Ledger(
+            "runtime snapshots are not supported by this ledger".into(),
+        ))
     }
     async fn load_runtime_snapshot(&self) -> AiepResult<Option<Value>> {
         Ok(None)
     }
-    async fn append_with_snapshot(
-        &self,
-        event: &SystemEvent,
-        snapshot: &Value,
-    ) -> AiepResult<()> {
+    async fn append_with_snapshot(&self, event: &SystemEvent, snapshot: &Value) -> AiepResult<()> {
         let _ = (event, snapshot);
         Err(AiepError::Ledger(
             "atomic event and runtime snapshot persistence is not supported by this ledger".into(),
@@ -318,11 +316,7 @@ impl EventLedger for InMemoryLedger {
         let state = self.state.read().map_err(|_| lock_error())?;
         Ok(state.runtime_snapshot.clone())
     }
-    async fn append_with_snapshot(
-        &self,
-        event: &SystemEvent,
-        snapshot: &Value,
-    ) -> AiepResult<()> {
+    async fn append_with_snapshot(&self, event: &SystemEvent, snapshot: &Value) -> AiepResult<()> {
         event.validate()?;
         let mut state = self.state.write().map_err(|_| lock_error())?;
         if state.event_ids.contains_key(&event.id) {
@@ -700,21 +694,16 @@ impl EventLedger for PostgresLedger {
     }
 
     async fn load_runtime_snapshot(&self) -> AiepResult<Option<Value>> {
-        let row = sqlx::query(
-            "SELECT snapshot FROM runtime_snapshots WHERE snapshot_key = 'primary'",
-        )
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(ledger_err)?;
+        let row =
+            sqlx::query("SELECT snapshot FROM runtime_snapshots WHERE snapshot_key = 'primary'")
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(ledger_err)?;
         row.map(|value| value.try_get("snapshot").map_err(ledger_err))
             .transpose()
     }
 
-    async fn append_with_snapshot(
-        &self,
-        event: &SystemEvent,
-        snapshot: &Value,
-    ) -> AiepResult<()> {
+    async fn append_with_snapshot(&self, event: &SystemEvent, snapshot: &Value) -> AiepResult<()> {
         event.validate()?;
         let evidence_refs = serde_json::to_value(&event.evidence_refs).map_err(ledger_err)?;
         let mut transaction = self.pool.begin().await.map_err(ledger_err)?;
