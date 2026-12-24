@@ -674,9 +674,6 @@ impl Runtime {
         emissions: Vec<(EventType, Uuid, Value)>,
     ) -> AiepResult<()> {
         self.ensure_writable()?;
-        if emissions.is_empty() {
-            return Ok(());
-        }
         let events: Vec<SystemEvent> = emissions
             .into_iter()
             .map(|(event_type, correlation_id, payload)| {
@@ -2521,6 +2518,63 @@ mod fencing_tests {
         let events = ledger.list_all().await.unwrap();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].event_type, EventType::TaskCreated.as_str());
+    }
+
+    #[tokio::test]
+    async fn lease_expiry_commits_all_events_and_final_snapshot_as_one_batch() {
+        let ledger = Arc::new(InMemoryLedger::new());
+        let runtime = Runtime::new(
+            ledger.clone(),
+            Arc::new(HarnessCore::new()),
+            Arc::new(IndependentVerifier::new(ledger.clone())),
+        )
+        .unwrap();
+        let now = utc_now();
+        let task_ids = [new_id(), new_id()];
+        let lease_ids = [new_id(), new_id()];
+
+        {
+            let mut state = runtime.state.write().await;
+            for index in 0..2 {
+                let task_id = task_ids[index];
+                let lease_id = lease_ids[index];
+                let mut task = TaskRecord::new(TaskSpec::new(
+                    format!("expiry-{index}"),
+                    "batch persistence",
+                ));
+                task.status = TaskStatus::Running;
+                task.active_lease = Some(lease_id);
+                state.tasks.insert(task_id, task);
+                state.leases.insert(
+                    lease_id,
+                    Lease {
+                        id: lease_id,
+                        task_id,
+                        agent_id: new_id(),
+                        issued_at: now - ChronoDuration::seconds(120),
+                        expires_at: now - ChronoDuration::seconds(60),
+                        released_at: None,
+                    },
+                );
+            }
+        }
+
+        let expired = runtime
+            .expire_leases(now)
+            .await
+            .expect("lease expiry batch should commit");
+        assert_eq!(expired.len(), 2);
+
+        let events = ledger.list_all().await.unwrap();
+        assert_eq!(events.len(), 2);
+        assert!(events.iter().all(|event| event.event_type == EventType::TaskFailed.as_str()));
+        let snapshot = ledger.load_runtime_snapshot().await.unwrap().unwrap();
+        for task_id in task_ids {
+            assert_eq!(
+                snapshot["tasks"][task_id.to_string()]["status"],
+                TaskStatus::Failed
+            );
+        }
     }
 
     #[tokio::test]
