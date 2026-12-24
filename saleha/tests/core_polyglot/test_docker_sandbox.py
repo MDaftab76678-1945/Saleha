@@ -68,8 +68,9 @@ class DockerSandboxTests(unittest.TestCase):
             if command[:3] == ["docker", "run", "--rm"]:
                 cid_path = command[command.index("--cidfile") + 1]
                 mount = command[command.index("-v") + 1]
-                host_dir = mount.rsplit(":", 1)[0]
-                self.assertEqual(os.stat(host_dir).st_mode & 0o777, 0o755)
+                host_dir = mount.rsplit(":", 2)[0]
+                if os.name != "nt":
+                    self.assertEqual(os.stat(host_dir).st_mode & 0o777, 0o755)
                 with open(cid_path, "w", encoding="utf-8") as handle:
                     handle.write("container-456")
                 raise subprocess.TimeoutExpired(command, 1)
