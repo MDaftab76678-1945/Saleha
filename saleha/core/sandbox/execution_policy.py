@@ -5,8 +5,7 @@ Central configuration governing where generated code executes:
 
   SALEHA_SANDBOX unset/auto     -> Require Docker; fail closed if unavailable
   SALEHA_SANDBOX=local          -> Explicit trusted-host subprocess execution
-  SALEHA_SANDBOX=docker          -> Prefer Docker sandbox; if unavailable,
-                                    degrade to subprocess with warning
+  SALEHA_SANDBOX=docker         -> Require Docker; fail closed if unavailable
   SALEHA_SANDBOX=require-docker  -> Strictly Docker; if unavailable, execution
                                     fails closed (no silent downgrade)\n\nHost execution is an explicit trust decision, never a fallback.
 
@@ -154,21 +153,22 @@ def build_docker_command(
     capping resources, and preventing privilege escalation.
     """
     chosen_image = os.getenv("SALEHA_DOCKER_IMAGE") or image
-    normalized = host_script_path.replace("\\", "/")
-    host_dir = os.path.dirname(os.path.abspath(normalized)).replace("\\", "/") or "."
-    script_name = normalized.rsplit("/", 1)[-1]
-
+    normalized = os.path.abspath(host_script_path).replace("\\", "/")
     cmd = [
         "docker", "run", "--rm",
         "--network", "none",
+        "--read-only",
+        "--user", "65534:65534",
+        "--cap-drop", "ALL",
         "--memory", memory,
         "--cpus", cpus,
         "--pids-limit", str(pids_limit),
         "--security-opt", "no-new-privileges",
-        "-v", f"{host_dir}:/sandbox",
-        "-w", "/sandbox",
+        "--mount", f"type=bind,src={normalized},dst=/input/script.py,readonly",
+        "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+        "-w", "/tmp",
         chosen_image,
-        "python", f"/sandbox/{script_name}",
+        "python", "/input/script.py",
     ]
     if custom_args:
         cmd.extend(custom_args)
@@ -223,6 +223,8 @@ class ExecutionPolicy:
         custom_args: Optional[List[str]] = None,
     ) -> List[str]:
         backend, _ = self.resolve_backend()
+        if backend == "none":
+            raise RuntimeError("execution refused by sandbox policy: no isolated backend available")
         if backend == "docker":
             return build_docker_command(
                 host_script_path=host_script_path,
