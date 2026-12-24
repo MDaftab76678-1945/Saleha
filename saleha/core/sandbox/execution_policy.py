@@ -3,12 +3,12 @@ Saleha Core: Execution Backend Policy
 
 Central configuration governing where generated code executes:
 
-  SALEHA_SANDBOX=auto            -> Subprocess (legacy default, backward-compatible)
-  SALEHA_SANDBOX=local           -> Subprocess explicitly
+  SALEHA_SANDBOX unset/auto     -> Require Docker; fail closed if unavailable
+  SALEHA_SANDBOX=local          -> Explicit trusted-host subprocess execution
   SALEHA_SANDBOX=docker          -> Prefer Docker sandbox; if unavailable,
                                     degrade to subprocess with warning
   SALEHA_SANDBOX=require-docker  -> Strictly Docker; if unavailable, execution
-                                    fails closed (no silent downgrade)
+                                    fails closed (no silent downgrade)\n\nHost execution is an explicit trust decision, never a fallback.
 
 Docker backend isolates each execution:
   --network none            (No external network access)
