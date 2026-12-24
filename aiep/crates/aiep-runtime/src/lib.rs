@@ -1073,12 +1073,24 @@ impl Runtime {
                 .clone()
         };
         if let Err(error) = agent.initialize().await {
+            let _persistence_guard = self.persistence_gate.lock().await;
             self.ensure_writable()?;
-            let mut state = self.state.write().await;
-            if let Some(entry) = state.agents.get_mut(&agent_id) {
-                entry.state = AgentState::Unhealthy;
-                entry.health = Some(AgentHealth::unhealthy(error.to_string()));
+            let health = AgentHealth::unhealthy(error.to_string());
+            {
+                let mut state = self.state.write().await;
+                if let Some(entry) = state.agents.get_mut(&agent_id) {
+                    entry.state = AgentState::Unhealthy;
+                    entry.health = Some(health.clone());
+                }
             }
+            self.emit_internal_guarded(
+                EventType::AgentHealthChecked,
+                agent_id,
+                json!({"agent_id": agent_id, "healthy": false, "message": health.message}),
+                Vec::new(),
+                None,
+            )
+            .await?;
             return Err(error);
         }
         let _persistence_guard = self.persistence_gate.lock().await;
@@ -1120,18 +1132,29 @@ impl Runtime {
                 .clone()
         };
         let health = agent.health_check().await?;
+        let _persistence_guard = self.persistence_gate.lock().await;
         self.ensure_writable()?;
+        {
             let mut state = self.state.write().await;
-        if let Some(entry) = state.agents.get_mut(&agent_id) {
-            entry.health = Some(health.clone());
-            if entry.state != AgentState::Busy && entry.state != AgentState::Stopped {
-                entry.state = if health.healthy {
-                    AgentState::Ready
-                } else {
-                    AgentState::Unhealthy
-                };
+            if let Some(entry) = state.agents.get_mut(&agent_id) {
+                entry.health = Some(health.clone());
+                if entry.state != AgentState::Busy && entry.state != AgentState::Stopped {
+                    entry.state = if health.healthy {
+                        AgentState::Ready
+                    } else {
+                        AgentState::Unhealthy
+                    };
+                }
             }
         }
+        self.emit_internal_guarded(
+            EventType::AgentHealthChecked,
+            agent_id,
+            json!({"agent_id": agent_id, "healthy": health.healthy, "message": health.message}),
+            Vec::new(),
+            None,
+        )
+        .await?;
         Ok(health)
     }
 
