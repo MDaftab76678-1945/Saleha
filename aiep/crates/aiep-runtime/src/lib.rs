@@ -452,9 +452,6 @@ impl Runtime {
     /// Construct a runtime and restore its last transactionally persisted state.
     /// Any in-flight lease is fenced off and its task becomes retry-pending; a
     /// worker from the previous process is never silently treated as current.
-    /// Construct a runtime and restore its last transactionally persisted state.
-    /// Any in-flight lease is fenced off and its task becomes retry-pending; a
-    /// worker from the previous process is never silently treated as current.
     pub async fn new_recovered(
         ledger: Arc<dyn AiepLedger>,
         harness: Arc<HarnessCore>,
@@ -466,7 +463,8 @@ impl Runtime {
                 .map_err(|error| AiepError::Ledger(format!("invalid runtime snapshot: {error}")))?;
             let now = utc_now();
 
-            for task in restored.tasks.values_mut() {
+            let mut recovered_task_ids = Vec::new();
+            for (task_id, task) in restored.tasks.iter_mut() {
                 let has_in_flight_state = task.active_lease.is_some()
                     || matches!(
                         task.status,
@@ -477,6 +475,7 @@ impl Runtime {
                 if !has_in_flight_state {
                     continue;
                 }
+                recovered_task_ids.push(*task_id);
 
                 let restart_reason = "worker lease invalidated during runtime restart; task requires a fresh scheduling attempt";
                 task.active_lease = None;
@@ -512,20 +511,6 @@ impl Runtime {
                 state.tasks = restored.tasks;
                 state.leases.clear();
             }
-
-            let recovered_task_ids = {
-                let state = runtime.state.read().await;
-                state
-                    .tasks
-                    .iter()
-                    .filter_map(|(task_id, task)| {
-                        task.last_error
-                            .as_deref()
-                            .filter(|reason| reason.contains("runtime restart"))
-                            .map(|_| *task_id)
-                    })
-                    .collect::<Vec<_>>()
-            };
 
             for task_id in recovered_task_ids {
                 runtime
