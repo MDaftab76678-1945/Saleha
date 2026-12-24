@@ -192,6 +192,8 @@ async fn restart_recovers_tasks_and_invalidates_previous_process_leases() {
     assert!(interrupted.lease_id.is_none());
     assert!(restored.last_error.as_deref().unwrap_or_default().contains("restart"));
     assert!(ledger.load_runtime_snapshot().await.unwrap().is_some());
+    let events = ledger.list_all().await.unwrap();
+    assert!(events.iter().any(|event| event.event_type == "task.retry_pending"));
 }
 
 fn task_with(capabilities: Vec<CapabilityId>, priority: u8) -> TaskSpec {
