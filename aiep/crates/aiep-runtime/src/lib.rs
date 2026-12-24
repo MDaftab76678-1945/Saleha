@@ -2472,7 +2472,7 @@ mod fencing_tests {
         assert_eq!(created.spec.id, task_id);
 
         let snapshot = ledger.load_runtime_snapshot().await.unwrap().unwrap();
-        assert!(snapshot["tasks"].get(task_id.to_string()).is_some());
+        assert!(snapshot["tasks"].get(&task_id.to_string()).is_some());
         let events = ledger.list_all().await.unwrap();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].event_type, EventType::TaskCreated.as_str());
