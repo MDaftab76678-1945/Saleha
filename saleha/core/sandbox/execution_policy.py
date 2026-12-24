@@ -217,7 +217,7 @@ class ExecutionPolicy:
         return (
             "none",
             "Docker is required by the selected sandbox policy but is unavailable. "
-            "Execution refused; host execution is never used as a fallback.",
+            "Execution refused (fail-closed); host execution is never used as a fallback.",
         )
     def build_command(
         self,
