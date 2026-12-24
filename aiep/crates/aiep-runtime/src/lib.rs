@@ -452,6 +452,9 @@ impl Runtime {
     /// Construct a runtime and restore its last transactionally persisted state.
     /// Any in-flight lease is fenced off and its task becomes retry-pending; a
     /// worker from the previous process is never silently treated as current.
+    /// Construct a runtime and restore its last transactionally persisted state.
+    /// Any in-flight lease is fenced off and its task becomes retry-pending; a
+    /// worker from the previous process is never silently treated as current.
     pub async fn new_recovered(
         ledger: Arc<dyn AiepLedger>,
         harness: Arc<HarnessCore>,
@@ -462,60 +465,96 @@ impl Runtime {
             let mut restored: RuntimeSnapshot = serde_json::from_value(snapshot)
                 .map_err(|error| AiepError::Ledger(format!("invalid runtime snapshot: {error}")))?;
             let now = utc_now();
+
             for task in restored.tasks.values_mut() {
-                if task.active_lease.is_some() || matches!(task.status, aiep_core::TaskStatus::Scheduled | aiep_core::TaskStatus::Running | aiep_core::TaskStatus::Verifying) {
-                    let restart_reason = "worker lease invalidated during runtime restart; task requires a fresh scheduling attempt";
-                    task.active_lease = None;
-                    task.assigned_agent = None;
-                    if let Some(attempt) = task.attempts.last_mut() {
-                        if matches!(attempt.status, AttemptStatus::Scheduled | AttemptStatus::Running | AttemptStatus::Verifying) {
-                            attempt.status = AttemptStatus::Failed;
-                            attempt.ended_at = Some(now);
-                            attempt.lease_id = None;
-                            attempt.error = Some(restart_reason.into());
-                        }
-                    }
-                    if !task.status.is_terminal() {
-                        task.status = aiep_core::TaskStatus::RetryPending;
-                        if task.history.last() != Some(&aiep_core::TaskStatus::RetryPending) { task.history.push(aiep_core::TaskStatus::RetryPending); }
-                    }
-                    task.last_error = Some(restart_reason.into());
-                    task.updated_at = now;
+                let has_in_flight_state = task.active_lease.is_some()
+                    || matches!(
+                        task.status,
+                        aiep_core::TaskStatus::Scheduled
+                            | aiep_core::TaskStatus::Running
+                            | aiep_core::TaskStatus::Verifying
+                    );
+                if !has_in_flight_state {
+                    continue;
                 }
+
+                let restart_reason = "worker lease invalidated during runtime restart; task requires a fresh scheduling attempt";
+                task.active_lease = None;
+                task.assigned_agent = None;
+
+                if let Some(attempt) = task.attempts.last_mut() {
+                    if matches!(
+                        attempt.status,
+                        AttemptStatus::Scheduled
+                            | AttemptStatus::Running
+                            | AttemptStatus::Verifying
+                    ) {
+                        attempt.status = AttemptStatus::Failed;
+                        attempt.ended_at = Some(now);
+                        attempt.lease_id = None;
+                        attempt.error = Some(restart_reason.into());
+                    }
+                }
+
+                if !task.status.is_terminal() {
+                    task.status = aiep_core::TaskStatus::RetryPending;
+                    if task.history.last() != Some(&aiep_core::TaskStatus::RetryPending) {
+                        task.history.push(aiep_core::TaskStatus::RetryPending);
+                    }
+                }
+                task.last_error = Some(restart_reason.into());
+                task.updated_at = now;
             }
+
             restored.leases.clear();
             {
                 let mut state = runtime.state.write().await;
                 state.tasks = restored.tasks;
                 state.leases.clear();
             }
+
             let recovered_task_ids = {
                 let state = runtime.state.read().await;
-                state.tasks.iter()
+                state
+                    .tasks
+                    .iter()
                     .filter_map(|(task_id, task)| {
-                        task.last_error.as_deref()
+                        task.last_error
+                            .as_deref()
                             .filter(|reason| reason.contains("runtime restart"))
                             .map(|_| *task_id)
                     })
                     .collect::<Vec<_>>()
             };
+
             for task_id in recovered_task_ids {
-                runtime.emit(
-                    EventType::TaskRetryPending,
-                    task_id,
-                    json!({"reason": "runtime_restart_recovery"}),
-                    Vec::new(),
-                ).await?;
+                runtime
+                    .emit(
+                        EventType::TaskRetryPending,
+                        task_id,
+                        json!({"reason": "runtime_restart_recovery"}),
+                        Vec::new(),
+                    )
+                    .await?;
             }
+
             let reconciled = {
                 let state = runtime.state.read().await;
-                serde_json::to_value(RuntimeSnapshot { tasks: state.tasks.clone(), leases: HashMap::new() })
-                    .map_err(|error| AiepError::Ledger(format!("could not encode recovered runtime state: {error}")))?
+                serde_json::to_value(RuntimeSnapshot {
+                    tasks: state.tasks.clone(),
+                    leases: HashMap::new(),
+                })
+                .map_err(|error| {
+                    AiepError::Ledger(format!(
+                        "could not encode recovered runtime state: {error}"
+                    ))
+                })?
             };
             runtime.ledger.save_runtime_snapshot(&reconciled).await?;
         }
         Ok(runtime)
     }
+
     pub fn with_weights(mut self, weights: SchedulerWeights) -> Self {
         self.weights = weights;
         self
