@@ -1272,6 +1272,10 @@ impl Runtime {
             agent.state = AgentState::Busy;
         }
 
+        // Release the runtime write lock before emit snapshots state by taking
+        // a read lock. Holding both would self-deadlock the scheduler.
+        drop(state);
+
         self.emit(
             EventType::TaskScheduled,
             task_id,
