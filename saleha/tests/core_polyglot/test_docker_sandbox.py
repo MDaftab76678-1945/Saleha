@@ -1,6 +1,6 @@
+import subprocess
 import unittest
 from unittest.mock import MagicMock, mock_open, patch
-import subprocess
 
 from saleha.core.sandbox.docker_sandbox import DockerSandboxRunner, is_docker_available
 
