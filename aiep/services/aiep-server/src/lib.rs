@@ -528,6 +528,20 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn control_plane_requires_bearer_authentication() {
+        let app = app();
+        let request = Request::builder().method(Method::GET).uri("/tasks")
+            .body(Body::empty()).unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let request = Request::builder().method(Method::GET).uri("/health")
+            .body(Body::empty()).unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
     async fn health_and_unknown_task_return_structured_json() {
         let app = app();
         let (status, body) = send(&app, Method::GET, "/health", None).await;
