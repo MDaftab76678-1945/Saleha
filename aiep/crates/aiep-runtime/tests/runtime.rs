@@ -406,6 +406,7 @@ async fn end_to_end_acceptance_completes_only_after_independent_verification() {
         .any(|record| record.action == "task.authorize" && record.actor == "host-operator"));
     assert!(audit.iter().any(|record| record.action == "task.completed"));
     assert!(verifier.get_report(&report.id).is_some());
+    std::env::remove_var("AIEP_ALLOW_TRUSTED_LOCAL_VERIFIER");
 }
 
 #[tokio::test]
