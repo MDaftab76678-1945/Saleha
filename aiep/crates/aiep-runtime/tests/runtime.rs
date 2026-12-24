@@ -181,7 +181,13 @@ async fn restart_recovers_tasks_and_invalidates_previous_process_leases() {
     assert_eq!(scheduled.task_id, spec.id);
     assert_eq!(runtime.get_task(spec.id).await.unwrap().status, TaskStatus::Scheduled);
 
-    let recovered = Runtime::new_recovered(ledger.clone(), harness, verifier).await.unwrap();
+    let recovered = Runtime::new_recovered(
+        ledger.clone(),
+        harness.clone(),
+        verifier.clone(),
+    )
+    .await
+    .unwrap();
     let restored = recovered.get_task(spec.id).await.unwrap();
     assert_eq!(restored.status, TaskStatus::RetryPending);
     assert!(restored.active_lease.is_none());
@@ -193,7 +199,31 @@ async fn restart_recovers_tasks_and_invalidates_previous_process_leases() {
     assert!(restored.last_error.as_deref().unwrap_or_default().contains("restart"));
     assert!(ledger.load_runtime_snapshot().await.unwrap().is_some());
     let events = ledger.list_all().await.unwrap();
-    assert!(events.iter().any(|event| event.event_type == "task.retry_pending"));
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event.event_type == "task.retry_pending")
+            .count(),
+        1
+    );
+
+    // A clean second restart must not emit another recovery event merely
+    // because the diagnostic last_error still mentions the first restart.
+    let restarted_again =
+        Runtime::new_recovered(ledger.clone(), harness, verifier).await.unwrap();
+    assert_eq!(
+        restarted_again.get_task(spec.id).await.unwrap().status,
+        TaskStatus::RetryPending
+    );
+    let events_after_second_restart = ledger.list_all().await.unwrap();
+    assert_eq!(
+        events_after_second_restart
+            .iter()
+            .filter(|event| event.event_type == "task.retry_pending")
+            .count(),
+        1,
+        "recovery events are emitted only for tasks reconciled in this startup"
+    );
 }
 
 fn task_with(capabilities: Vec<CapabilityId>, priority: u8) -> TaskSpec {
