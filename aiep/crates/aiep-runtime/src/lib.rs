@@ -666,6 +666,47 @@ impl Runtime {
         }
     }
 
+    /// Atomically publish multiple lifecycle events with one final snapshot.
+    /// The caller must already hold persistence_gate and must have applied all
+    /// corresponding in-memory mutations before invoking this method.
+    async fn emit_batch_with_snapshot_guarded(
+        &self,
+        emissions: Vec<(EventType, Uuid, Value)>,
+    ) -> AiepResult<()> {
+        self.ensure_writable()?;
+        if emissions.is_empty() {
+            return Ok(());
+        }
+        let events: Vec<SystemEvent> = emissions
+            .into_iter()
+            .map(|(event_type, correlation_id, payload)| {
+                SystemEvent::new(event_type, "aiep-runtime", correlation_id, payload)
+            })
+            .collect();
+        let snapshot = {
+            let state = self.state.read().await;
+            match serde_json::to_value(RuntimeSnapshot {
+                tasks: state.tasks.clone(),
+                leases: state.leases.clone(),
+            }) {
+                Ok(snapshot) => snapshot,
+                Err(error) => {
+                    self.persistence_fault.store(true, Ordering::Release);
+                    return Err(AiepError::Ledger(format!(
+                        "could not encode runtime snapshot: {error}"
+                    )));
+                }
+            }
+        };
+        match self.ledger.append_batch_with_snapshot(&events, &snapshot).await {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.persistence_fault.store(true, Ordering::Release);
+                Err(error)
+            }
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Task lifecycle
     // -----------------------------------------------------------------------
@@ -2348,9 +2389,13 @@ impl Runtime {
         }
         drop(state);
 
-        for (event_type, task_id, payload) in emissions {
-            self.emit_internal_guarded(event_type, task_id, payload, Vec::new(), None).await?;
-        }
+        self.emit_batch_with_snapshot_guarded(
+            emissions
+                .into_iter()
+                .map(|(event_type, task_id, payload)| (event_type, task_id, payload))
+                .collect(),
+        )
+        .await?;
         Ok(expired_ids)
     }
 
