@@ -1075,6 +1075,7 @@ mod tests {
             outcome.evidence[0].verification_status,
             VerificationStatus::Supported
         );
+        std::env::remove_var("AIEP_ALLOW_TRUSTED_LOCAL_EXECUTION");
     }
 
     #[test]
