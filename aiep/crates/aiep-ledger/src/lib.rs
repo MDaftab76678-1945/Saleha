@@ -189,6 +189,32 @@ impl AuditRecord {
 #[async_trait]
 pub trait EventLedger: Send + Sync {
     async fn append(&self, event: &SystemEvent) -> AiepResult<()>;
+    async fn save_runtime_snapshot(&self, snapshot: &Value) -> AiepResult<()> {
+        let _ = snapshot;
+        Err(AiepError::Ledger(
+            "runtime snapshots are not supported by this ledger".into(),
+        ))
+    }
+    async fn load_runtime_snapshot(&self) -> AiepResult<Option<Value>> {
+        Ok(None)
+    }
+    async fn append_with_snapshot(&self, event: &SystemEvent, snapshot: &Value) -> AiepResult<()> {
+        let _ = (event, snapshot);
+        Err(AiepError::Ledger(
+            "atomic event and runtime snapshot persistence is not supported by this ledger".into(),
+        ))
+    }
+    async fn append_with_snapshot_and_audit(
+        &self,
+        event: &SystemEvent,
+        snapshot: &Value,
+        audit: &AuditRecord,
+    ) -> AiepResult<()> {
+        let _ = (event, snapshot, audit);
+        Err(AiepError::Ledger(
+            "atomic event, snapshot, and audit persistence is not supported by this ledger".into(),
+        ))
+    }
     async fn get(&self, id: EventId) -> AiepResult<Option<SystemEvent>>;
     async fn list_all(&self) -> AiepResult<Vec<SystemEvent>>;
     async fn list_by_correlation(&self, correlation_id: Uuid) -> AiepResult<Vec<SystemEvent>>;
@@ -238,6 +264,7 @@ struct MemoryState {
     audit: Vec<AuditRecord>,
     audit_ids: HashMap<Uuid, usize>,
     artifacts: HashMap<ArtifactId, ArtifactRef>,
+    runtime_snapshot: Option<Value>,
 }
 
 #[derive(Default)]
@@ -288,6 +315,74 @@ impl EventLedger for InMemoryLedger {
                 attempts: 0,
             },
         );
+        Ok(())
+    }
+
+    async fn save_runtime_snapshot(&self, snapshot: &Value) -> AiepResult<()> {
+        let mut state = self.state.write().map_err(|_| lock_error())?;
+        state.runtime_snapshot = Some(snapshot.clone());
+        Ok(())
+    }
+    async fn load_runtime_snapshot(&self) -> AiepResult<Option<Value>> {
+        let state = self.state.read().map_err(|_| lock_error())?;
+        Ok(state.runtime_snapshot.clone())
+    }
+    async fn append_with_snapshot(&self, event: &SystemEvent, snapshot: &Value) -> AiepResult<()> {
+        event.validate()?;
+        let mut state = self.state.write().map_err(|_| lock_error())?;
+        if state.event_ids.contains_key(&event.id) {
+            return Err(AiepError::Ledger(format!(
+                "duplicate event id {}",
+                event.id
+            )));
+        }
+        let index = state.events.len();
+        state.events.push(event.clone());
+        state.event_ids.insert(event.id, index);
+        state.outbox.insert(
+            event.id,
+            OutboxEntry {
+                event_id: event.id,
+                enqueued_at: event.occurred_at,
+                published_at: None,
+                attempts: 0,
+            },
+        );
+        state.runtime_snapshot = Some(snapshot.clone());
+        Ok(())
+    }
+
+    async fn append_with_snapshot_and_audit(
+        &self,
+        event: &SystemEvent,
+        snapshot: &Value,
+        audit: &AuditRecord,
+    ) -> AiepResult<()> {
+        event.validate()?;
+        audit.validate()?;
+        let mut state = self.state.write().map_err(|_| lock_error())?;
+        if state.event_ids.contains_key(&event.id) {
+            return Err(AiepError::Ledger(format!("duplicate event id {}", event.id)));
+        }
+        if state.audit_ids.contains_key(&audit.id) {
+            return Err(AiepError::Ledger(format!("duplicate audit id {}", audit.id)));
+        }
+        let index = state.events.len();
+        state.events.push(event.clone());
+        state.event_ids.insert(event.id, index);
+        state.outbox.insert(
+            event.id,
+            OutboxEntry {
+                event_id: event.id,
+                enqueued_at: event.occurred_at,
+                published_at: None,
+                attempts: 0,
+            },
+        );
+        let audit_index = state.audit.len();
+        state.audit.push(audit.clone());
+        state.audit_ids.insert(audit.id, audit_index);
+        state.runtime_snapshot = Some(snapshot.clone());
         Ok(())
     }
 
@@ -630,6 +725,135 @@ impl EventLedger for PostgresLedger {
         Ok(())
     }
 
+    async fn save_runtime_snapshot(&self, snapshot: &Value) -> AiepResult<()> {
+        sqlx::query(
+            "INSERT INTO runtime_snapshots (snapshot_key, snapshot, updated_at) \
+             VALUES ('primary', $1, NOW()) ON CONFLICT (snapshot_key) \
+             DO UPDATE SET snapshot = EXCLUDED.snapshot, updated_at = EXCLUDED.updated_at",
+        )
+        .bind(snapshot)
+        .execute(&self.pool)
+        .await
+        .map_err(ledger_err)?;
+        Ok(())
+    }
+
+    async fn load_runtime_snapshot(&self) -> AiepResult<Option<Value>> {
+        let row =
+            sqlx::query("SELECT snapshot FROM runtime_snapshots WHERE snapshot_key = 'primary'")
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(ledger_err)?;
+        row.map(|value| value.try_get("snapshot").map_err(ledger_err))
+            .transpose()
+    }
+
+    async fn append_with_snapshot(&self, event: &SystemEvent, snapshot: &Value) -> AiepResult<()> {
+        event.validate()?;
+        let evidence_refs = serde_json::to_value(&event.evidence_refs).map_err(ledger_err)?;
+        let mut transaction = self.pool.begin().await.map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO system_events \
+             (id, correlation_id, causation_id, producer_id, event_type, schema_version, \
+              occurred_at, payload, evidence_refs) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        )
+        .bind(event.id)
+        .bind(event.correlation_id)
+        .bind(event.causation_id)
+        .bind(&event.producer_id)
+        .bind(&event.event_type)
+        .bind(event.schema_version as i32)
+        .bind(event.occurred_at)
+        .bind(&event.payload)
+        .bind(evidence_refs)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO event_outbox (event_id, enqueued_at, attempts) \
+             VALUES ($1, $2, 0)",
+        )
+        .bind(event.id)
+        .bind(event.occurred_at)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO runtime_snapshots (snapshot_key, snapshot, updated_at) \
+             VALUES ('primary', $1, NOW()) ON CONFLICT (snapshot_key) \
+             DO UPDATE SET snapshot = EXCLUDED.snapshot, updated_at = EXCLUDED.updated_at",
+        )
+        .bind(snapshot)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
+        transaction.commit().await.map_err(ledger_err)?;
+        Ok(())
+    }
+
+    async fn append_with_snapshot_and_audit(
+        &self,
+        event: &SystemEvent,
+        snapshot: &Value,
+        audit: &AuditRecord,
+    ) -> AiepResult<()> {
+        event.validate()?;
+        audit.validate()?;
+        let evidence_refs = serde_json::to_value(&event.evidence_refs).map_err(ledger_err)?;
+        let mut transaction = self.pool.begin().await.map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO system_events \
+             (id, correlation_id, causation_id, producer_id, event_type, schema_version, \
+              occurred_at, payload, evidence_refs) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        )
+        .bind(event.id)
+        .bind(event.correlation_id)
+        .bind(event.causation_id)
+        .bind(&event.producer_id)
+        .bind(&event.event_type)
+        .bind(event.schema_version as i32)
+        .bind(event.occurred_at)
+        .bind(&event.payload)
+        .bind(evidence_refs)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO event_outbox (event_id, enqueued_at, attempts) VALUES ($1, $2, 0)",
+        )
+        .bind(event.id)
+        .bind(event.occurred_at)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO runtime_snapshots (snapshot_key, snapshot, updated_at) \
+             VALUES ('primary', $1, NOW()) ON CONFLICT (snapshot_key) \
+             DO UPDATE SET snapshot = EXCLUDED.snapshot, updated_at = EXCLUDED.updated_at",
+        )
+        .bind(snapshot)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
+        sqlx::query(
+            "INSERT INTO audit_records (id, actor, action, subject, detail, recorded_at) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(audit.id)
+        .bind(&audit.actor)
+        .bind(&audit.action)
+        .bind(&audit.subject)
+        .bind(&audit.detail)
+        .bind(audit.recorded_at)
+        .execute(&mut *transaction)
+        .await
+        .map_err(ledger_err)?;
+        transaction.commit().await.map_err(ledger_err)?;
+        Ok(())
+    }
+
     async fn get(&self, id: EventId) -> AiepResult<Option<SystemEvent>> {
         let row = sqlx::query("SELECT * FROM system_events WHERE id = $1")
             .bind(id)
@@ -885,6 +1109,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn event_snapshot_and_audit_commit_as_one_memory_ledger_operation() {
+        let ledger = InMemoryLedger::new();
+        let correlation = new_id();
+        let event = SystemEvent::new(
+            EventType::TaskAuthorized,
+            "aiep-runtime",
+            correlation,
+            json!({"task_id": new_id()}),
+        );
+        let audit = AuditRecord::new(
+            "operator",
+            "task.authorize",
+            "task:test",
+            json!({"reason": "approved"}),
+        );
+        let snapshot = json!({"tasks": {"task:test": "AUTHORIZED"}});
+
+        ledger
+            .append_with_snapshot_and_audit(&event, &snapshot, &audit)
+            .await
+            .unwrap();
+
+        assert_eq!(ledger.get(event.id).await.unwrap(), Some(event.clone()));
+        assert_eq!(ledger.list_audit().await.unwrap(), vec![audit.clone()]);
+        assert_eq!(ledger.load_runtime_snapshot().await.unwrap(), Some(snapshot.clone()));
+        let pending = ledger.pending_outbox(10).await.unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].event_id, event.id);
+
+        // A duplicate audit identifier must reject the whole operation: the
+        // second event and snapshot must not become visible independently.
+        let rejected_event = SystemEvent::new(
+            EventType::TaskAuthorized,
+            "aiep-runtime",
+            correlation,
+            json!({"task_id": new_id()}),
+        );
+        assert!(ledger
+            .append_with_snapshot_and_audit(
+                &rejected_event,
+                &json!({"tasks": {"replacement": true}}),
+                &audit,
+            )
+            .await
+            .is_err());
+        assert_eq!(ledger.get(rejected_event.id).await.unwrap(), None);
+        assert_eq!(ledger.list_audit().await.unwrap(), vec![audit]);
+        assert_eq!(ledger.load_runtime_snapshot().await.unwrap(), Some(snapshot));
+        assert_eq!(ledger.pending_outbox(10).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
     async fn invalid_or_duplicate_records_are_rejected() {
         let ledger = InMemoryLedger::new();
         let mut bad_event = SystemEvent::new(EventType::TaskCreated, "", new_id(), json!({}));
@@ -942,6 +1218,7 @@ mod tests {
             "approvals",
             "resource_usage",
             "audit_records",
+            "runtime_snapshots",
         ];
         for table in expected_tables {
             let exists: Option<i32> = sqlx::query_scalar(

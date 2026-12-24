@@ -68,8 +68,9 @@ $env:AIEP_BIND = "127.0.0.1:8787"
 cargo run -p aiep-server
 ```
 
-Set `AIEP_DATABASE_URL` to use `PostgresLedger` plus migrations; otherwise the
-server uses the ephemeral in-memory ledger.
+The server requires `AIEP_API_TOKEN`, `AIEP_DATABASE_URL`, and `AIEP_ARTIFACT_DIR` in normal mode. It refuses to start without persistent PostgreSQL and artifact storage. For local tests only, set `AIEP_DEV_EPHEMERAL=1` to use an in-memory ledger and a temporary artifact directory; this mode is not for production.
+
+All routes except `/health` require `Authorization: Bearer $AIEP_API_TOKEN`. The server derives the audit actor from the authenticated token; clients cannot select `authorized_by`. Request bodies are capped at 1 MiB. A non-loopback bind additionally requires a token of at least 48 characters and `AIEP_TLS_TERMINATED=1` (an operator assertion that a trusted reverse proxy terminates TLS).
 
 Routes:
 
@@ -80,7 +81,7 @@ Routes:
 | GET | `/tasks/:id` | Fetch task record |
 | POST | `/tasks/:id/formalize` | Formalize task |
 | POST | `/tasks/:id/plan` | Plan task |
-| POST | `/tasks/:id/authorize` | Authorize task with `authorized_by` |
+| POST | `/tasks/:id/authorize` | Authorize task; actor comes from authenticated token |
 | POST | `/tasks/:id/schedule` | Schedule this task if eligible |
 | POST | `/tasks/:id/execute` | Execute a scheduled task |
 | POST | `/tasks/:id/verify` | Run independent verification and apply the gate |

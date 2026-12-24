@@ -1,5 +1,6 @@
 """Unit tests for Saleha Polyglot Multi-Language Execution Engine."""
 
+import os
 import unittest
 
 from saleha.core.polyglot.polyglot_executor import PolyglotExecutor
@@ -8,7 +9,15 @@ from saleha.core.polyglot.polyglot_executor import PolyglotExecutor
 class PolyglotExecutorTests(unittest.TestCase):
 
     def setUp(self):
+        self.previous_mode = os.environ.get("SALEHA_SANDBOX")
+        os.environ["SALEHA_SANDBOX"] = "local"
         self.executor = PolyglotExecutor(timeout=10)
+
+    def tearDown(self):
+        if self.previous_mode is None:
+            os.environ.pop("SALEHA_SANDBOX", None)
+        else:
+            os.environ["SALEHA_SANDBOX"] = self.previous_mode
 
     def test_detect_language(self):
         self.assertEqual(self.executor.detect_language("script.py"), "python")
@@ -17,6 +26,18 @@ class PolyglotExecutorTests(unittest.TestCase):
         self.assertEqual(self.executor.detect_language("main.go"), "go")
         self.assertEqual(self.executor.detect_language("App.java"), "java")
         self.assertEqual(self.executor.detect_language("lib.rs"), "rust")
+
+    def test_host_polyglot_execution_is_denied_by_default(self):
+        previous = os.environ.pop("SALEHA_SANDBOX", None)
+        try:
+            res = self.executor.execute("print(1)", language="python")
+            self.assertFalse(res.success)
+            self.assertTrue(res.blocked)
+        finally:
+            if previous is None:
+                os.environ.pop("SALEHA_SANDBOX", None)
+            else:
+                os.environ["SALEHA_SANDBOX"] = previous
 
     def test_execute_python_code(self):
         code = "a = 10\nb = 20\nprint(f'Sum={a+b}')"

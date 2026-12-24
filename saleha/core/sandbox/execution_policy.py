@@ -3,12 +3,13 @@ Saleha Core: Execution Backend Policy
 
 Central configuration governing where generated code executes:
 
-  SALEHA_SANDBOX=auto            -> Subprocess (legacy default, backward-compatible)
-  SALEHA_SANDBOX=local           -> Subprocess explicitly
-  SALEHA_SANDBOX=docker          -> Prefer Docker sandbox; if unavailable,
-                                    degrade to subprocess with warning
+  SALEHA_SANDBOX unset/auto     -> Require Docker; fail closed if unavailable
+  SALEHA_SANDBOX=local          -> Explicit trusted-host subprocess execution
+  SALEHA_SANDBOX=docker         -> Require Docker; fail closed if unavailable
   SALEHA_SANDBOX=require-docker  -> Strictly Docker; if unavailable, execution
                                     fails closed (no silent downgrade)
+
+Host execution is an explicit trust decision, never a fallback.
 
 Docker backend isolates each execution:
   --network none            (No external network access)
@@ -59,10 +60,10 @@ def _reset_probe_cache() -> None:
 
 
 def get_sandbox_mode() -> str:
-    """Resolves effective sandbox mode from environment (invalid value -> auto)."""
-    raw = (os.getenv("SALEHA_SANDBOX") or "auto").strip().lower()
+    """Resolves effective sandbox mode; unset or invalid values fail closed."""
+    raw = (os.getenv("SALEHA_SANDBOX") or "require-docker").strip().lower()
     mode = _MODE_ALIASES.get(raw, raw)
-    return mode if mode in VALID_MODES else "auto"
+    return mode if mode in VALID_MODES else "require-docker"
 
 
 def docker_available(force_refresh: bool = False) -> bool:
@@ -154,21 +155,22 @@ def build_docker_command(
     capping resources, and preventing privilege escalation.
     """
     chosen_image = os.getenv("SALEHA_DOCKER_IMAGE") or image
-    normalized = host_script_path.replace("\\", "/")
-    host_dir = os.path.dirname(os.path.abspath(normalized)).replace("\\", "/") or "."
-    script_name = normalized.rsplit("/", 1)[-1]
-
+    normalized = os.path.abspath(host_script_path).replace("\\", "/")
     cmd = [
         "docker", "run", "--rm",
         "--network", "none",
+        "--read-only",
+        "--user", "65534:65534",
+        "--cap-drop", "ALL",
         "--memory", memory,
         "--cpus", cpus,
         "--pids-limit", str(pids_limit),
         "--security-opt", "no-new-privileges",
-        "-v", f"{host_dir}:/sandbox",
-        "-w", "/sandbox",
+        "--mount", f"type=bind,src={normalized},dst=/input/script.py,readonly",
+        "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+        "-w", "/tmp",
         chosen_image,
-        "python", f"/sandbox/{script_name}",
+        "python", "/input/script.py",
     ]
     if custom_args:
         cmd.extend(custom_args)
@@ -195,7 +197,7 @@ class ExecutionPolicy:
     def get_mode(self) -> str:
         if self._override_mode:
             clean = _MODE_ALIASES.get(self._override_mode.strip().lower(), self._override_mode.strip().lower())
-            return clean if clean in VALID_MODES else "auto"
+            return clean if clean in VALID_MODES else "require-docker"
         return get_sandbox_mode()
 
     def is_docker_available(self, force_refresh: bool = False) -> bool:
@@ -205,36 +207,26 @@ class ExecutionPolicy:
         """Resolves effective execution backend based on policy and environment."""
         mode = self.get_mode()
 
-        if mode in ("auto", "local"):
-            return ("subprocess", f"sandbox mode '{mode}' uses local subprocess")
+        # Only explicit trusted-local mode may execute on the host.
+        # auto/docker/require-docker are strict isolation modes.
+        if mode == "local":
+            return ("subprocess", "explicit trusted-local mode uses host subprocess")
 
-        daemon_up = self.is_docker_available()
-
-        if mode == "docker":
-            if daemon_up:
-                return ("docker", "sandbox mode 'docker': containerized execution")
-            return (
-                "subprocess",
-                "sandbox mode 'docker' but Docker unavailable -- degraded to "
-                "subprocess. Set SALEHA_SANDBOX=require-docker to forbid this.",
-            )
-
-        # require-docker
-        if daemon_up:
-            return ("docker", "sandbox mode 'require-docker': containerized execution enforced")
+        if self.is_docker_available():
+            return ("docker", "strict containerized execution")
         return (
             "none",
-            "SALEHA_SANDBOX=require-docker is set but the Docker daemon is "
-            "unavailable. Execution refused (fail-closed) instead of silently "
-            "running with full host privileges.",
+            "Docker is required by the selected sandbox policy but is unavailable. "
+            "Execution refused (fail-closed); host execution is never used as a fallback.",
         )
-
     def build_command(
         self,
         host_script_path: str,
         custom_args: Optional[List[str]] = None,
     ) -> List[str]:
         backend, _ = self.resolve_backend()
+        if backend == "none":
+            raise RuntimeError("execution refused by sandbox policy: no isolated backend available")
         if backend == "docker":
             return build_docker_command(
                 host_script_path=host_script_path,

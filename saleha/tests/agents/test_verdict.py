@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import unittest
 from typing import Any, Dict
 from unittest.mock import MagicMock, patch
@@ -93,6 +94,15 @@ class JudgeTests(unittest.TestCase):
 
 
 class RunnerIssuesProofTests(unittest.TestCase):
+    def setUp(self):
+        self.previous_mode = os.environ.get("SALEHA_SANDBOX")
+        os.environ["SALEHA_SANDBOX"] = "local"
+
+    def tearDown(self):
+        if self.previous_mode is None:
+            os.environ.pop("SALEHA_SANDBOX", None)
+        else:
+            os.environ["SALEHA_SANDBOX"] = self.previous_mode
     def test_real_run_carries_proof_for_exact_code(self) -> None:
         res = TestRunner().run_suite(CODE, test_code=TESTS, timeout=15)
         self.assertTrue(res.passed, res.summary)

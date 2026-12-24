@@ -663,6 +663,15 @@ impl HarnessCore {
                 }
             }
             HarnessOperation::ExecuteTest { program, args } => {
+                if std::env::var("AIEP_ALLOW_TRUSTED_LOCAL_EXECUTION")
+                    .ok()
+                    .as_deref()
+                    != Some("1")
+                {
+                    return Err(self.deny(AiepError::Unauthorized(
+                        "unsandboxed host execution is disabled by default".into(),
+                    )));
+                }
                 let timeout_ms = match ctx.deadline {
                     Some(deadline) => {
                         let remaining = (deadline - utc_now()).num_milliseconds();
@@ -676,6 +685,7 @@ impl HarnessCore {
                     None => tracker.remaining_ms().max(1),
                 };
                 let mut command = tokio::process::Command::new(&program);
+                command.kill_on_drop(true);
                 command
                     .args(&args)
                     .current_dir(workspace.path())
@@ -1048,6 +1058,7 @@ mod tests {
 
     #[tokio::test]
     async fn execute_test_runs_real_command_only_with_permission() {
+        std::env::set_var("AIEP_ALLOW_TRUSTED_LOCAL_EXECUTION", "1");
         let harness = HarnessCore::new();
         let ctx = context(&[Permission::ExecuteTest]);
         let workspace = harness.prepare_workspace(&ctx).unwrap();
@@ -1070,6 +1081,7 @@ mod tests {
             outcome.evidence[0].verification_status,
             VerificationStatus::Supported
         );
+        std::env::remove_var("AIEP_ALLOW_TRUSTED_LOCAL_EXECUTION");
     }
 
     #[test]

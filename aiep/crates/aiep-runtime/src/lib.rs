@@ -19,11 +19,16 @@ use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+#[cfg(unix)]
+use std::fs::File;
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tempfile::TempDir;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -396,13 +401,29 @@ struct RuntimeState {
     cancellations: HashMap<TaskId, CancellationToken>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+struct RuntimeSnapshot {
+    #[serde(default)]
+    tasks: HashMap<TaskId, TaskRecord>,
+    #[serde(default)]
+    leases: HashMap<LeaseId, Lease>,
+}
+
 pub struct Runtime {
     ledger: Arc<dyn AiepLedger>,
     harness: Arc<HarnessCore>,
     verifier: Arc<IndependentVerifier>,
-    artifact_dir: TempDir,
+    artifact_dir: PathBuf,
+    _artifact_tempdir: Option<TempDir>,
     weights: SchedulerWeights,
     lease_duration: ChronoDuration,
+    // Serialize snapshot capture + durable event commit. Without this gate,
+    // concurrent emitters can commit snapshots out of order and let an older
+    // snapshot overwrite a newer durable runtime state.
+    persistence_gate: Mutex<()>,
+    // Once a durable commit fails after an in-memory mutation, stop accepting
+    // further writes until restart/recovery reloads the committed snapshot.
+    persistence_fault: AtomicBool,
     state: RwLock<RuntimeState>,
 }
 
@@ -412,16 +433,29 @@ impl Runtime {
         harness: Arc<HarnessCore>,
         verifier: Arc<IndependentVerifier>,
     ) -> AiepResult<Self> {
-        let artifact_dir = tempfile::Builder::new()
-            .prefix("aiep-artifacts-")
-            .tempdir()?;
+        let (artifact_dir, artifact_tempdir) = match std::env::var("AIEP_ARTIFACT_DIR") {
+            Ok(path) if !path.trim().is_empty() => {
+                let path = PathBuf::from(path);
+                std::fs::create_dir_all(&path)?;
+                (path, None)
+            }
+            _ => {
+                let temp = tempfile::Builder::new()
+                    .prefix("aiep-artifacts-")
+                    .tempdir()?;
+                (temp.path().to_path_buf(), Some(temp))
+            }
+        };
         Ok(Self {
             ledger,
             harness,
             verifier,
             artifact_dir,
+            _artifact_tempdir: artifact_tempdir,
             weights: SchedulerWeights::default(),
             lease_duration: ChronoDuration::seconds(60),
+            persistence_gate: Mutex::new(()),
+            persistence_fault: AtomicBool::new(false),
             state: RwLock::new(RuntimeState {
                 tasks: HashMap::new(),
                 agents: HashMap::new(),
@@ -429,6 +463,95 @@ impl Runtime {
                 cancellations: HashMap::new(),
             }),
         })
+    }
+
+    /// Construct a runtime and restore its last transactionally persisted state.
+    /// Any in-flight lease is fenced off and its task becomes retry-pending; a
+    /// worker from the previous process is never silently treated as current.
+    pub async fn new_recovered(
+        ledger: Arc<dyn AiepLedger>,
+        harness: Arc<HarnessCore>,
+        verifier: Arc<IndependentVerifier>,
+    ) -> AiepResult<Self> {
+        let runtime = Self::new(ledger, harness, verifier)?;
+        if let Some(snapshot) = runtime.ledger.load_runtime_snapshot().await? {
+            let mut restored: RuntimeSnapshot = serde_json::from_value(snapshot)
+                .map_err(|error| AiepError::Ledger(format!("invalid runtime snapshot: {error}")))?;
+            let now = utc_now();
+
+            let mut recovered_task_ids = Vec::new();
+            for (task_id, task) in restored.tasks.iter_mut() {
+                let has_in_flight_state = task.active_lease.is_some()
+                    || matches!(
+                        task.status,
+                        aiep_core::TaskStatus::Scheduled
+                            | aiep_core::TaskStatus::Running
+                            | aiep_core::TaskStatus::Verifying
+                    );
+                if !has_in_flight_state {
+                    continue;
+                }
+                recovered_task_ids.push(*task_id);
+
+                let restart_reason = "worker lease invalidated during runtime restart; task requires a fresh scheduling attempt";
+                task.active_lease = None;
+                task.assigned_agent = None;
+
+                if let Some(attempt) = task.attempts.last_mut() {
+                    if matches!(
+                        attempt.status,
+                        AttemptStatus::Scheduled
+                            | AttemptStatus::Running
+                            | AttemptStatus::Verifying
+                    ) {
+                        attempt.status = AttemptStatus::Failed;
+                        attempt.ended_at = Some(now);
+                        attempt.lease_id = None;
+                        attempt.error = Some(restart_reason.into());
+                    }
+                }
+
+                if !task.status.is_terminal() {
+                    task.status = aiep_core::TaskStatus::RetryPending;
+                    if task.history.last() != Some(&aiep_core::TaskStatus::RetryPending) {
+                        task.history.push(aiep_core::TaskStatus::RetryPending);
+                    }
+                }
+                task.last_error = Some(restart_reason.into());
+                task.updated_at = now;
+            }
+
+            restored.leases.clear();
+            {
+                let mut state = runtime.state.write().await;
+                state.tasks = restored.tasks;
+                state.leases.clear();
+            }
+
+            for task_id in recovered_task_ids {
+                runtime
+                    .emit(
+                        EventType::TaskRetryPending,
+                        task_id,
+                        json!({"reason": "runtime_restart_recovery"}),
+                        Vec::new(),
+                    )
+                    .await?;
+            }
+
+            let reconciled = {
+                let state = runtime.state.read().await;
+                serde_json::to_value(RuntimeSnapshot {
+                    tasks: state.tasks.clone(),
+                    leases: HashMap::new(),
+                })
+                .map_err(|error| {
+                    AiepError::Ledger(format!("could not encode recovered runtime state: {error}"))
+                })?
+            };
+            runtime.ledger.save_runtime_snapshot(&reconciled).await?;
+        }
+        Ok(runtime)
     }
 
     pub fn with_weights(mut self, weights: SchedulerWeights) -> Self {
@@ -454,7 +577,7 @@ impl Runtime {
     }
 
     fn artifact_path(&self, id: ArtifactId) -> PathBuf {
-        self.artifact_dir.path().join(format!("{id}.bin"))
+        self.artifact_dir.join(format!("{id}.bin"))
     }
 
     pub fn artifact_bytes(&self, id: ArtifactId) -> AiepResult<Vec<u8>> {
@@ -467,6 +590,15 @@ impl Runtime {
         std::fs::read(path).map_err(AiepError::from)
     }
 
+    fn ensure_writable(&self) -> AiepResult<()> {
+        if self.persistence_fault.load(Ordering::Acquire) {
+            return Err(AiepError::Ledger(
+                "runtime is fail-stopped after a persistence error; restart to recover durable state".into(),
+            ));
+        }
+        Ok(())
+    }
+
     async fn emit(
         &self,
         event_type: EventType,
@@ -474,9 +606,53 @@ impl Runtime {
         payload: Value,
         evidence_refs: Vec<EvidenceId>,
     ) -> AiepResult<()> {
+        self.emit_internal(event_type, correlation_id, payload, evidence_refs, None)
+            .await
+    }
+
+    async fn emit_internal(
+        &self,
+        event_type: EventType,
+        correlation_id: Uuid,
+        payload: Value,
+        evidence_refs: Vec<EvidenceId>,
+        audit: Option<AuditRecord>,
+    ) -> AiepResult<()> {
+        // Take the gate before reading state and hold it through the database
+        // commit. Every subsequent emitter therefore snapshots at least the
+        // state committed by the previous emitter; stale snapshots cannot
+        // overtake newer ones in PostgreSQL.
+        let _persistence_guard = self.persistence_gate.lock().await;
+        self.ensure_writable()?;
         let event = SystemEvent::new(event_type, "aiep-runtime", correlation_id, payload)
             .with_evidence(evidence_refs);
-        self.ledger.append(&event).await
+        let snapshot = {
+            let state = self.state.read().await;
+            match serde_json::to_value(RuntimeSnapshot {
+                tasks: state.tasks.clone(),
+                leases: state.leases.clone(),
+            }) {
+                Ok(snapshot) => snapshot,
+                Err(error) => {
+                    self.persistence_fault.store(true, Ordering::Release);
+                    return Err(AiepError::Ledger(format!("could not encode runtime snapshot: {error}")));
+                }
+            }
+        };
+        let persistence = match audit.as_ref() {
+            Some(audit) => self
+                .ledger
+                .append_with_snapshot_and_audit(&event, &snapshot, audit)
+                .await,
+            None => self.ledger.append_with_snapshot(&event, &snapshot).await,
+        };
+        match persistence {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.persistence_fault.store(true, Ordering::Release);
+                Err(error)
+            }
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -487,6 +663,7 @@ impl Runtime {
         spec.validate()?;
         let record = TaskRecord::new(spec);
         {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             if state.tasks.contains_key(&record.spec.id) {
                 return Err(AiepError::Validation(format!(
@@ -517,6 +694,7 @@ impl Runtime {
         detail: Value,
     ) -> AiepResult<TaskRecord> {
         let (record, from) = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let record = state
                 .tasks
@@ -561,6 +739,7 @@ impl Runtime {
     ) -> AiepResult<TaskRecord> {
         authorization.validate()?;
         let record = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let record = state
                 .tasks
@@ -574,7 +753,13 @@ impl Runtime {
             record.updated_at = utc_now();
             record.clone()
         };
-        self.emit(
+        let audit = AuditRecord::new(
+            authorization.authorized_by.clone(),
+            "task.authorize",
+            format!("task:{task_id}"),
+            json!({"reason": authorization.reason}),
+        );
+        self.emit_internal(
             EventType::TaskAuthorized,
             task_id,
             json!({
@@ -585,15 +770,9 @@ impl Runtime {
                 "reason": authorization.reason,
             }),
             Vec::new(),
+            Some(audit),
         )
         .await?;
-        let audit = AuditRecord::new(
-            authorization.authorized_by.clone(),
-            "task.authorize",
-            format!("task:{task_id}"),
-            json!({"reason": authorization.reason}),
-        );
-        self.ledger.append_audit(&audit).await?;
         Ok(record)
     }
 
@@ -604,6 +783,7 @@ impl Runtime {
 
     pub async fn suspend_task(&self, task_id: TaskId, reason: &str) -> AiepResult<TaskRecord> {
         let (record, released_lease) = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState {
                 tasks,
@@ -665,6 +845,7 @@ impl Runtime {
 
     pub async fn resume_task(&self, task_id: TaskId) -> AiepResult<TaskRecord> {
         let record = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let record = state
                 .tasks
@@ -695,6 +876,7 @@ impl Runtime {
 
     pub async fn cancel_task(&self, task_id: TaskId) -> AiepResult<TaskRecord> {
         let (record, released_lease) = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState {
                 tasks,
@@ -760,6 +942,7 @@ impl Runtime {
     }
 
     pub async fn get_task(&self, task_id: TaskId) -> AiepResult<TaskRecord> {
+        self.ensure_writable()?;
         let state = self.state.read().await;
         state
             .tasks
@@ -780,6 +963,7 @@ impl Runtime {
     }
 
     pub async fn task_events(&self, task_id: TaskId) -> AiepResult<Vec<SystemEvent>> {
+        self.ensure_writable()?;
         self.ledger.list_by_correlation(task_id).await
     }
 
@@ -804,6 +988,7 @@ impl Runtime {
             ));
         }
         {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             if state.agents.contains_key(&descriptor.id) {
                 return Err(AiepError::Validation(format!(
@@ -849,6 +1034,7 @@ impl Runtime {
                 .clone()
         };
         if let Err(error) = agent.initialize().await {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             if let Some(entry) = state.agents.get_mut(&agent_id) {
                 entry.state = AgentState::Unhealthy;
@@ -857,6 +1043,7 @@ impl Runtime {
             return Err(error);
         }
         let info = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let entry = state
                 .agents
@@ -892,7 +1079,8 @@ impl Runtime {
                 .clone()
         };
         let health = agent.health_check().await?;
-        let mut state = self.state.write().await;
+        self.ensure_writable()?;
+            let mut state = self.state.write().await;
         if let Some(entry) = state.agents.get_mut(&agent_id) {
             entry.health = Some(health.clone());
             if entry.state != AgentState::Busy && entry.state != AgentState::Stopped {
@@ -918,6 +1106,7 @@ impl Runtime {
         };
         agent.shutdown().await?;
         {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             if let Some(entry) = state.agents.get_mut(&agent_id) {
                 entry.state = AgentState::Stopped;
@@ -934,6 +1123,7 @@ impl Runtime {
     }
 
     pub async fn get_agent(&self, agent_id: AgentId) -> AiepResult<AgentInfo> {
+        self.ensure_writable()?;
         let state = self.state.read().await;
         let entry = state
             .agents
@@ -1030,7 +1220,8 @@ impl Runtime {
 
     async fn schedule_inner(&self, only_task: Option<TaskId>) -> AiepResult<Option<ScheduledTask>> {
         let now = utc_now();
-        let mut state = self.state.write().await;
+        self.ensure_writable()?;
+            let mut state = self.state.write().await;
         if let Some(task_id) = only_task {
             if !state.tasks.contains_key(&task_id) {
                 return Err(AiepError::NotFound(format!("task {task_id}")));
@@ -1156,6 +1347,10 @@ impl Runtime {
             agent.state = AgentState::Busy;
         }
 
+        // Release the runtime write lock before emit snapshots state by taking
+        // a read lock. Holding both would self-deadlock the scheduler.
+        drop(state);
+
         self.emit(
             EventType::TaskScheduled,
             task_id,
@@ -1216,7 +1411,29 @@ impl Runtime {
             )));
         }
         let destination = self.artifact_path(artifact.artifact_id);
-        std::fs::write(&destination, &bytes)?;
+        // Use a unique same-directory temporary file so concurrent/retried
+        // attempts cannot overwrite one another's staging bytes.
+        let temporary = destination.with_extension(format!("{}.tmp", Uuid::new_v4()));
+        let write_result = (|| -> AiepResult<()> {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temporary)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            std::fs::rename(&temporary, &destination)?;
+            // Persist the directory entry as well as the file contents on
+            // Unix filesystems. Windows does not expose directory fsync here.
+            #[cfg(unix)]
+            if let Some(parent) = destination.parent() {
+                File::open(parent)?.sync_all()?;
+            }
+            Ok(())
+        })();
+        if write_result.is_err() {
+            let _ = std::fs::remove_file(&temporary);
+        }
+        write_result?;
         Ok(ArtifactRef {
             artifact_id: artifact.artifact_id,
             kind: artifact.kind.clone(),
@@ -1226,8 +1443,17 @@ impl Runtime {
         })
     }
 
-    async fn fail_running_task(&self, task_id: TaskId, error: &str) -> AiepResult<TaskRecord> {
+    /// Fail an execution only while it owns the current lease and attempt.
+    /// Late workers from an expired/retried attempt become harmless no-ops.
+    async fn fail_running_attempt(
+        &self,
+        task_id: TaskId,
+        lease_id: LeaseId,
+        attempt_id: AttemptId,
+        error: &str,
+    ) -> AiepResult<TaskRecord> {
         let record = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState {
                 tasks,
@@ -1238,22 +1464,24 @@ impl Runtime {
             let record = tasks
                 .get_mut(&task_id)
                 .ok_or_else(|| AiepError::NotFound(format!("task {task_id}")))?;
-            let prior = record.status;
-            // If another path already failed or cancelled the task (for example
-            // lease expiry), do not emit a second task.failed event.
-            if prior != TaskStatus::Running {
+            let owns_current_attempt = record.status == TaskStatus::Running
+                && record.active_lease == Some(lease_id)
+                && record.attempts.last().map(|attempt| attempt.id) == Some(attempt_id)
+                && leases
+                    .get(&lease_id)
+                    .map(|lease| lease.is_active() && !lease.is_expired(utc_now()))
+                    .unwrap_or(false);
+            if !owns_current_attempt {
                 return Ok(record.clone());
             }
-            let next = transition(prior, TaskStatus::Failed)?;
+            let next = transition(record.status, TaskStatus::Failed)?;
             record.status = next;
             record.history.push(next);
             record.last_error = Some(error.to_string());
             record.updated_at = utc_now();
-            let lease_id = record.active_lease.take();
-            if let Some(lease_id) = lease_id {
-                if let Some(lease) = leases.get_mut(&lease_id) {
-                    lease.released_at = Some(utc_now());
-                }
+            record.active_lease = None;
+            if let Some(lease) = leases.get_mut(&lease_id) {
+                lease.released_at = Some(utc_now());
             }
             if let Some(attempt) = record.attempts.last_mut() {
                 attempt.status = AttemptStatus::Failed;
@@ -1275,12 +1503,9 @@ impl Runtime {
         self.emit(
             EventType::TaskFailed,
             task_id,
-            json!({
-                "task_id": task_id,
-                "from": TaskStatus::Running.as_str(),
-                "to": TaskStatus::Failed.as_str(),
-                "error": error,
-            }),
+            json!({"task_id": task_id, "from": TaskStatus::Running.as_str(),
+                "to": TaskStatus::Failed.as_str(), "lease_id": lease_id,
+                "attempt_id": attempt_id, "error": error}),
             Vec::new(),
         )
         .await?;
@@ -1290,6 +1515,7 @@ impl Runtime {
     pub async fn execute_scheduled(&self, task_id: TaskId) -> AiepResult<ExecutionOutcome> {
         let now = utc_now();
         let prepared = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState {
                 tasks,
@@ -1400,7 +1626,9 @@ impl Runtime {
             Ok(workspace) => Arc::new(workspace),
             Err(error) => {
                 let message = error.to_string();
-                let _ = self.fail_running_task(task_id, &message).await;
+                let _ = self
+                    .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                    .await;
                 return Err(error);
             }
         };
@@ -1434,7 +1662,7 @@ impl Runtime {
         };
         if timeout_ms == 0 {
             let _ = self
-                .fail_running_task(task_id, "task deadline has passed")
+                .fail_running_attempt(task_id, lease_id, attempt_id, "task deadline has passed")
                 .await;
             let _ = self
                 .emit(
@@ -1470,16 +1698,10 @@ impl Runtime {
                 let interrupted = record.status;
                 if interrupted == TaskStatus::Cancelled {
                     drop(state);
-                    let mut state = self.state.write().await;
-                    if let Some(agent) = state.agents.get_mut(&agent_id) {
-                        if agent.state == AgentState::Busy {
-                            agent.state = AgentState::Ready;
-                        }
-                    }
-                    if let Some(record) = state.tasks.get_mut(&task_id) {
-                        record.active_lease = None;
-                    }
-                    drop(state);
+                    // cancel_task already released the old lease and agent.
+                    // Do not mutate shared state here: the task may already have
+                    // been retried and assigned a fresh lease while this
+                    // cancellation notification was waiting to be processed.
                     let _ = self
                         .emit(
                             EventType::AgentStopped,
@@ -1507,13 +1729,49 @@ impl Runtime {
             }
         }
 
+        // A worker may ignore cancellation and return after its lease was
+        // revoked and a replacement attempt started. Fence it before accepting
+        // output or persisting artifacts/evidence.
+        {
+            let state = self.state.read().await;
+            let current = state
+                .tasks
+                .get(&task_id)
+                .ok_or_else(|| AiepError::NotFound(format!("task {task_id}")))?;
+            let owns_current_attempt = current.status == TaskStatus::Running
+                && current.active_lease == Some(lease_id)
+                && current.attempts.last().map(|attempt| attempt.id) == Some(attempt_id)
+                && state
+                    .leases
+                    .get(&lease_id)
+                    .map(|lease| lease.is_active() && !lease.is_expired(utc_now()))
+                    .unwrap_or(false);
+            if !owns_current_attempt {
+                drop(state);
+                let _ = self
+                    .emit(
+                        EventType::AgentStopped,
+                        agent_id,
+                        json!({"agent_id": agent_id, "task_id": task_id,
+                        "attempt_id": attempt_id, "stale_lease": true}),
+                        Vec::new(),
+                    )
+                    .await;
+                return Err(AiepError::Agent(
+                    "stale execution lease; output discarded".into(),
+                ));
+            }
+        }
+
         let output = match result {
             Ok(output) if output.success => output,
             Ok(output) => {
                 let message = output
                     .detail
                     .unwrap_or_else(|| "agent reported failure".into());
-                let _ = self.fail_running_task(task_id, &message).await;
+                let _ = self
+                    .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                    .await;
                 let _ = self
                     .emit(
                         EventType::AgentStopped,
@@ -1526,7 +1784,9 @@ impl Runtime {
             }
             Err(error) => {
                 let message = error.to_string();
-                let _ = self.fail_running_task(task_id, &message).await;
+                let _ = self
+                    .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                    .await;
                 let _ = self
                     .emit(
                         EventType::AgentStopped,
@@ -1546,7 +1806,9 @@ impl Runtime {
                 Ok(persisted) => persisted_artifacts.push(persisted),
                 Err(error) => {
                     let message = format!("artifact persistence failed: {error}");
-                    let _ = self.fail_running_task(task_id, &message).await;
+                    let _ = self
+                        .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                        .await;
                     let _ = self
                         .emit(
                             EventType::AgentStopped,
@@ -1564,7 +1826,9 @@ impl Runtime {
         for record in &output.evidence {
             if let Err(error) = self.ledger.append_evidence(record).await {
                 let message = format!("evidence persistence failed: {error}");
-                let _ = self.fail_running_task(task_id, &message).await;
+                let _ = self
+                    .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                    .await;
                 let _ = self
                     .emit(
                         EventType::AgentStopped,
@@ -1599,7 +1863,9 @@ impl Runtime {
             });
             if let Err(error) = self.ledger.append_evidence(&record).await {
                 let message = format!("artifact evidence persistence failed: {error}");
-                let _ = self.fail_running_task(task_id, &message).await;
+                let _ = self
+                    .fail_running_attempt(task_id, lease_id, attempt_id, &message)
+                    .await;
                 let _ = self
                     .emit(
                         EventType::AgentStopped,
@@ -1615,6 +1881,7 @@ impl Runtime {
 
         let outcome_artifact = persisted_artifacts.first().cloned();
         {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState {
                 tasks,
@@ -1626,6 +1893,18 @@ impl Runtime {
                 .get_mut(&task_id)
                 .ok_or_else(|| AiepError::NotFound(format!("task {task_id}")))?;
             let prior = record.status;
+            let owns_current_attempt = prior == TaskStatus::Running
+                && record.active_lease == Some(lease_id)
+                && record.attempts.last().map(|attempt| attempt.id) == Some(attempt_id)
+                && leases
+                    .get(&lease_id)
+                    .map(|lease| lease.is_active() && !lease.is_expired(utc_now()))
+                    .unwrap_or(false);
+            if !owns_current_attempt {
+                return Err(AiepError::Agent(
+                    "execution lease was fenced before verification".into(),
+                ));
+            }
             let next = transition(prior, TaskStatus::Verifying)?;
             record.status = next;
             record.history.push(next);
@@ -1727,7 +2006,8 @@ impl Runtime {
 
         if failed_report {
             {
-                let mut state = self.state.write().await;
+                self.ensure_writable()?;
+            let mut state = self.state.write().await;
                 let RuntimeState { tasks, agents, .. } = &mut *state;
                 let record = tasks
                     .get_mut(&task_id)
@@ -1784,6 +2064,7 @@ impl Runtime {
         }
 
         let record = {
+            self.ensure_writable()?;
             let mut state = self.state.write().await;
             let RuntimeState { tasks, agents, .. } = &mut *state;
             let record = tasks
@@ -1877,6 +2158,7 @@ impl Runtime {
     // -----------------------------------------------------------------------
 
     pub async fn get_lease(&self, lease_id: LeaseId) -> AiepResult<Lease> {
+        self.ensure_writable()?;
         let state = self.state.read().await;
         state
             .leases
@@ -1897,7 +2179,8 @@ impl Runtime {
     pub async fn expire_leases(&self, now: DateTime<Utc>) -> AiepResult<Vec<LeaseId>> {
         let mut expired_ids = Vec::new();
         let mut emissions: Vec<(EventType, TaskId, Value)> = Vec::new();
-        let mut state = self.state.write().await;
+        self.ensure_writable()?;
+            let mut state = self.state.write().await;
         let RuntimeState {
             tasks,
             agents,
@@ -1993,6 +2276,105 @@ impl Runtime {
     }
 
     pub async fn audit_records(&self) -> AiepResult<Vec<AuditRecord>> {
+        self.ensure_writable()?;
         self.ledger.list_audit().await
     }
+}
+
+#[cfg(test)]
+mod fencing_tests {
+    use super::*;
+    use aiep_harness::HarnessCore;
+    use aiep_ledger::{EventLedger, InMemoryLedger};
+    use aiep_verifier::IndependentVerifier;
+
+    #[tokio::test]
+    async fn stale_attempt_failure_cannot_mutate_replacement_attempt() {
+        let ledger = Arc::new(InMemoryLedger::new());
+        let runtime = Runtime::new(
+            ledger.clone(),
+            Arc::new(HarnessCore::new()),
+            Arc::new(IndependentVerifier::new(ledger.clone())),
+        )
+        .unwrap();
+
+        let task_id = new_id();
+        let agent_id = new_id();
+        let old_lease_id = new_id();
+        let old_attempt_id = new_id();
+        let current_lease_id = new_id();
+        let current_attempt_id = new_id();
+        let now = utc_now();
+
+        let mut task = TaskRecord::new(TaskSpec::new("fencing test", "preserve new attempt"));
+        task.status = TaskStatus::Running;
+        task.active_lease = Some(current_lease_id);
+        task.assigned_agent = Some(agent_id);
+        task.attempts.push(TaskAttempt {
+            id: current_attempt_id,
+            task_id,
+            attempt_number: 2,
+            agent_id,
+            status: AttemptStatus::Running,
+            lease_id: Some(current_lease_id),
+            started_at: Some(now),
+            ended_at: None,
+            error: None,
+        });
+
+        {
+            let mut state = runtime.state.write().await;
+            state.tasks.insert(task_id, task);
+            state.leases.insert(
+                current_lease_id,
+                Lease {
+                    id: current_lease_id,
+                    task_id,
+                    agent_id,
+                    issued_at: now,
+                    expires_at: now + ChronoDuration::seconds(60),
+                    released_at: None,
+                },
+            );
+        }
+
+        runtime
+            .fail_running_attempt(
+                task_id,
+                old_lease_id,
+                old_attempt_id,
+                "late failure from previous worker",
+            )
+            .await
+            .unwrap();
+
+        let current = runtime.get_task(task_id).await.unwrap();
+        assert_eq!(current.status, TaskStatus::Running);
+        assert_eq!(current.active_lease, Some(current_lease_id));
+        assert_eq!(current.attempts.last().unwrap().id, current_attempt_id);
+        assert_eq!(
+            current.attempts.last().unwrap().status,
+            AttemptStatus::Running
+        );
+        assert!(ledger.list_all().await.unwrap().is_empty());
+    }
+    #[tokio::test]
+    async fn persistence_fault_fail_stops_new_task_mutations() {
+        let ledger = Arc::new(InMemoryLedger::new());
+        let runtime = Runtime::new(
+            ledger.clone(),
+            Arc::new(HarnessCore::new()),
+            Arc::new(IndependentVerifier::new(ledger.clone())),
+        )
+        .unwrap();
+        runtime.persistence_fault.store(true, Ordering::Release);
+
+        let spec = TaskSpec::new("must not persist", "fail closed after ledger error");
+        let task_id = spec.id;
+        let result = runtime.create_task(spec).await;
+
+        assert!(matches!(result, Err(AiepError::Ledger(message)) if message.contains("fail-stopped")));
+        assert!(matches!(runtime.get_task(task_id).await, Err(AiepError::Ledger(message)) if message.contains("fail-stopped")));
+    }
+
 }

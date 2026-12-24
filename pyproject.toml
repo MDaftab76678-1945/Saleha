@@ -119,7 +119,9 @@ dev = [
     # test_fast_inference.py, test_async_ollama.py and fake_ollama.py import
     # aiohttp at module level; without it pytest aborts at collection (CI
     # run 36820449612 went red on exactly this, all six matrix jobs).
-    "aiohttp>=3.9"
+    "aiohttp>=3.9",
+    # Tests for scientific research modules import mpmath during collection.
+    "mpmath>=1.3"
 ]
 all = [
     "playwright>=1.35.0",

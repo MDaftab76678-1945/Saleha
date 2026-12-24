@@ -97,10 +97,10 @@ class ApprovalGateTests(unittest.TestCase):
     def tearDown(self) -> None:
         os.environ.pop("SALEHA_APPROVAL", None)
 
-    def test_default_mode_off_auto_approves_everything(self) -> None:
+    def test_default_mode_requires_approval_for_dangerous_actions(self) -> None:
         os.environ.pop("SALEHA_APPROVAL", None)
-        self.assertEqual(get_mode(), "off")
-        self.assertTrue(approve("shell_exec", "rm something", confirmer=lambda p: False))
+        self.assertEqual(get_mode(), "dangerous")
+        self.assertFalse(approve("shell_exec", "rm something", confirmer=lambda p: False))
 
     def test_dangerous_mode_gates_only_dangerous_actions(self) -> None:
         os.environ["SALEHA_APPROVAL"] = "dangerous"

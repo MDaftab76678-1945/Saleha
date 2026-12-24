@@ -13,6 +13,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import secrets
 import socket
 import subprocess
 import time
@@ -74,9 +75,10 @@ class NativeLifecycleResult:
 class AIEPNativeRuntimeClient:
     """Small stdlib HTTP client for the aiep-server JSON API."""
 
-    def __init__(self, base_url: str, timeout_s: float = 15.0) -> None:
+    def __init__(self, base_url: str, timeout_s: float = 15.0, api_token: Optional[str] = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout_s = float(timeout_s)
+        self.api_token = api_token or os.environ.get("AIEP_API_TOKEN")
 
     def request(
         self, method: str, path: str, payload: Optional[Dict[str, Any]] = None
@@ -86,6 +88,8 @@ class AIEPNativeRuntimeClient:
             return NativeHttpResponse(False, 0, None, f"unsupported base URL: {self.base_url}")
         body = None
         headers: Dict[str, str] = {}
+        if self.api_token:
+            headers["Authorization"] = f"Bearer {self.api_token}"
         if payload is not None:
             body = json.dumps(payload).encode("utf-8")
             headers["Content-Type"] = "application/json"
@@ -171,7 +175,7 @@ class AIEPNativeRuntimeRunner:
         self.base_url = base_url or os.environ.get("AIEP_NATIVE_URL") or ""
         self.server_bin = Path(server_bin) if server_bin is not None else None
 
-    def _start_server(self, timeout_s: float) -> tuple[Optional[subprocess.Popen[str]], str, str]:
+    def _start_server(self, timeout_s: float, api_token: str) -> tuple[Optional[subprocess.Popen[str]], str, str]:
         binary = self.server_bin or _find_server_binary(self.repo_root)
         if binary is None or not binary.is_file():
             return None, "127.0.0.1", (
@@ -180,7 +184,10 @@ class AIEPNativeRuntimeRunner:
         port = _free_port()
         env = os.environ.copy()
         env["AIEP_BIND"] = f"127.0.0.1:{port}"
+        env["AIEP_API_TOKEN"] = api_token
+        env["AIEP_DEV_EPHEMERAL"] = "1"
         env.pop("AIEP_DATABASE_URL", None)
+        env.pop("AIEP_ARTIFACT_DIR", None)
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
         try:
             proc = subprocess.Popen(
@@ -197,7 +204,7 @@ class AIEPNativeRuntimeRunner:
         except OSError as exc:
             return None, "127.0.0.1", f"could not launch {binary}: {exc}"
         url = f"http://127.0.0.1:{port}"
-        client = AIEPNativeRuntimeClient(url, timeout_s=2.0)
+        client = AIEPNativeRuntimeClient(url, timeout_s=2.0, api_token=api_token)
         deadline = time.monotonic() + timeout_s
         last_error = "server did not answer /health"
         while time.monotonic() < deadline:
@@ -244,19 +251,31 @@ class AIEPNativeRuntimeRunner:
             return result
         task_title = title.strip() if isinstance(title, str) and title.strip() else objective[:80]
         proc: Optional[subprocess.Popen[str]] = None
+        api_token = os.environ.get("AIEP_API_TOKEN") or secrets.token_hex(32)
         if self.base_url:
+            if not os.environ.get("AIEP_API_TOKEN"):
+                result.available = False
+                result.error = "AIEP_API_TOKEN is required when connecting to an external AIEP server"
+                return result
             url = self.base_url
             result.server_mode = "external"
             result.server_detail = url
         else:
-            proc, url, detail = self._start_server(min(10.0, max(1.0, float(timeout_s))))
+            proc, url, detail = self._start_server(
+                min(10.0, max(1.0, float(timeout_s))),
+                api_token,
+            )
             result.server_mode = "launched"
             result.server_detail = detail
             if proc is None:
                 result.available = False
                 result.error = detail
                 return result
-        client = AIEPNativeRuntimeClient(url, timeout_s=min(30.0, max(1.0, float(timeout_s))))
+        client = AIEPNativeRuntimeClient(
+            url,
+            timeout_s=min(30.0, max(1.0, float(timeout_s))),
+            api_token=api_token,
+        )
         if result.server_mode == "external":
             health = client.health()
             if not health.ok:

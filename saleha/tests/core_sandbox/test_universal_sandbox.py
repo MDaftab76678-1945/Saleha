@@ -20,7 +20,15 @@ from saleha.core.sandbox.universal_sandbox import IS_WINDOWS, UniversalSandbox
 
 class TestUniversalSandbox(unittest.TestCase):
     def setUp(self) -> None:
+        self.previous_mode = os.environ.get("SALEHA_SANDBOX")
+        os.environ["SALEHA_SANDBOX"] = "local"
         self.sandbox = UniversalSandbox(memory_limit_mb=64, timeout_sec=3.0)
+
+    def tearDown(self) -> None:
+        if self.previous_mode is None:
+            os.environ.pop("SALEHA_SANDBOX", None)
+        else:
+            os.environ["SALEHA_SANDBOX"] = self.previous_mode
 
     def test_safe_code_executes_successfully(self) -> None:
         code = "print('UNIVERSAL_SANDBOX_OK'); x = sum([1, 2, 3, 4, 5]); print(f'Sum: {x}')"

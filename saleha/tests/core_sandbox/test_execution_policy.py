@@ -31,7 +31,7 @@ def test_get_sandbox_mode_defaults_and_aliases() -> None:
     try:
         # Default
         os.environ.pop("SALEHA_SANDBOX", None)
-        assert get_sandbox_mode() == "auto"
+        assert get_sandbox_mode() == "require-docker"
 
         # Explicit standard values
         os.environ["SALEHA_SANDBOX"] = "local"
@@ -51,7 +51,7 @@ def test_get_sandbox_mode_defaults_and_aliases() -> None:
         assert get_sandbox_mode() == "local"
 
         os.environ["SALEHA_SANDBOX"] = "invalid_mode_value"
-        assert get_sandbox_mode() == "auto"
+        assert get_sandbox_mode() == "require-docker"
     finally:
         if prev is None:
             os.environ.pop("SALEHA_SANDBOX", None)
@@ -78,18 +78,18 @@ def test_docker_available_caching_and_reset() -> None:
 def test_resolve_backend_modes_with_mock() -> None:
     prev = os.environ.get("SALEHA_SANDBOX")
     try:
-        # 1. Local / Auto mode always returns subprocess
+        # 1. Explicit trusted-local mode uses subprocess
         os.environ["SALEHA_SANDBOX"] = "local"
         backend, reason = resolve_backend()
         assert backend == "subprocess"
         assert "subprocess" in reason
 
-        # 2. Docker mode when Docker is DOWN -> degrade to subprocess
+        # 2. Docker mode when Docker is DOWN -> fail closed
         os.environ["SALEHA_SANDBOX"] = "docker"
         with patch("saleha.core.sandbox.execution_policy.docker_available", return_value=False):
             backend, reason = resolve_backend()
-            assert backend == "subprocess"
-            assert "degraded" in reason
+            assert backend == "none"
+            assert "never used as a fallback" in reason
 
         # 3. Docker mode when Docker is UP -> docker
         with patch("saleha.core.sandbox.execution_policy.docker_available", return_value=True):
@@ -137,9 +137,13 @@ def test_build_docker_command_hardening() -> None:
     assert "64" in cmd[cmd.index("--pids-limit") + 1]
 
     # Workspace mount verification
-    assert "-v" in cmd
+    assert "--mount" in cmd
+    assert "readonly" in cmd[cmd.index("--mount") + 1]
+    assert "--read-only" in cmd
+    assert "--cap-drop" in cmd
+    assert "ALL" in cmd[cmd.index("--cap-drop") + 1]
     assert "-w" in cmd
-    assert "/sandbox" in cmd[cmd.index("-w") + 1]
+    assert "/tmp" in cmd[cmd.index("-w") + 1]
 
     # Custom args verification
     assert "--verbose" in cmd
@@ -179,3 +183,14 @@ def test_execution_policy_fail_closed_decision() -> None:
         assert decision.sandbox_mode == "require-docker"
         assert decision.command is None
         assert "refused" in decision.reason
+
+
+def test_build_command_refuses_when_isolation_is_unavailable() -> None:
+    policy = ExecutionPolicy(mode="require-docker")
+    with patch.object(policy, "is_docker_available", return_value=False):
+        try:
+            policy.build_command("untrusted.py")
+        except RuntimeError as error:
+            assert "no isolated backend" in str(error)
+        else:
+            raise AssertionError("must not fall back to host subprocess")

@@ -4,6 +4,10 @@
 //! success. Errors are returned as `{"error": {"code": ..., "message": ...}}`
 //! with the HTTP status mapped from the runtime error class.
 
+use axum::body::Body;
+use axum::extract::{DefaultBodyLimit, Extension};
+use axum::http::Request;
+use axum::middleware::{self, Next};
 use std::sync::Arc;
 
 use aiep_core::{
@@ -199,7 +203,7 @@ impl Agent for WorkspaceEchoAgent {
 
 #[derive(Debug, Deserialize)]
 pub struct AuthorizeRequest {
-    pub authorized_by: String,
+    // Identity is intentionally not accepted from request payloads; the authenticated token is authoritative.
     #[serde(default)]
     pub reason: Option<String>,
 }
@@ -272,11 +276,12 @@ async fn plan_task(
 
 async fn authorize_task(
     State(state): State<AppState>,
+    Extension(principal): Extension<AuthenticatedPrincipal>,
     Path(task_id): Path<TaskId>,
     payload: Result<Json<AuthorizeRequest>, JsonRejection>,
 ) -> ApiResult<Json<TaskRecord>> {
     let Json(request) = payload.map_err(ApiError::invalid_json)?;
-    let mut authorization = Authorization::new(request.authorized_by);
+    let mut authorization = Authorization::new(principal.0);
     authorization.reason = request.reason;
     Ok(Json(state.runtime.authorize(task_id, authorization).await?))
 }
@@ -410,6 +415,58 @@ async fn audit_records(State(state): State<AppState>) -> ApiResult<Json<Vec<Audi
     Ok(Json(state.runtime.audit_records().await?))
 }
 
+#[derive(Clone, Debug)]
+struct AuthenticatedPrincipal(String);
+
+/// Bearer-token authentication for every control-plane route except liveness.
+/// The token is a single-operator credential; deployments needing multiple
+/// users should replace this with an OIDC/JWT verifier and role mapping.
+fn constant_time_token_eq(left: &[u8], right: &[u8]) -> bool {
+    let mut difference = left.len() ^ right.len();
+    for index in 0..left.len().max(right.len()) {
+        let a = left.get(index).copied().unwrap_or(0);
+        let b = right.get(index).copied().unwrap_or(0);
+        difference |= (a ^ b) as usize;
+    }
+    difference == 0
+}
+
+async fn require_api_token(mut request: Request<Body>, next: Next) -> Response {
+    if request.uri().path() == "/health" {
+        return next.run(request).await;
+    }
+    let Some(expected) = std::env::var("AIEP_API_TOKEN")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+    else {
+        return ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "auth_not_configured",
+            "AIEP_API_TOKEN is not configured",
+        )
+        .into_response();
+    };
+    let supplied = request
+        .headers()
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "));
+    if !supplied
+        .map(|value| constant_time_token_eq(value.as_bytes(), expected.as_bytes()))
+        .unwrap_or(false)
+    {
+        return ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "valid bearer token required",
+        )
+        .into_response();
+    }
+    request
+        .extensions_mut()
+        .insert(AuthenticatedPrincipal("aiep-api-token".into()));
+    next.run(request).await
+}
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
@@ -438,6 +495,8 @@ pub fn build_app(runtime: Arc<Runtime>) -> Router {
         .route("/leases", get(list_leases))
         .route("/leases/expire", post(expire_leases))
         .route("/audit", get(audit_records))
+        .layer(DefaultBodyLimit::max(1_048_576))
+        .layer(middleware::from_fn(require_api_token))
         .with_state(AppState { runtime })
 }
 
@@ -457,7 +516,10 @@ mod tests {
         uri: &str,
         body: Option<&str>,
     ) -> (StatusCode, Value) {
-        let mut builder = Request::builder().method(method).uri(uri);
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("authorization", "Bearer test-token");
         if body.is_some() {
             builder = builder.header("content-type", "application/json");
         }
@@ -490,12 +552,33 @@ mod tests {
     }
 
     fn app() -> Router {
+        std::env::set_var("AIEP_API_TOKEN", "test-token");
         let ledger = Arc::new(InMemoryLedger::new());
         let harness = Arc::new(HarnessCore::new());
         let verifier = Arc::new(IndependentVerifier::new(ledger.clone()));
         let runtime =
             Arc::new(Runtime::new(ledger, harness, verifier).expect("runtime should initialize"));
         build_app(runtime)
+    }
+
+    #[tokio::test]
+    async fn control_plane_requires_bearer_authentication() {
+        let app = app();
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri("/tasks")
+            .body(Body::empty())
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri("/health")
+            .body(Body::empty())
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
     }
 
     #[tokio::test]
